@@ -3,6 +3,7 @@
 // config file, passwords included, and are not encrypted yet (item 558).
 // Folders are 0700 and files 0600, whatever the process umask, and a pass at
 // start-up tightens what an older version wrote 0750 and 0640.
+import type { Dirent } from "node:fs";
 import { chmod, lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -30,10 +31,16 @@ export interface TightenResult {
   failed: { path: string; reason: string }[];
 }
 
-/** The file system calls of the pass (tests replace chmod). */
+/** The file system calls of the pass (tests replace them). */
 export interface TightenOps {
   chmod: (path: string, mode: number) => Promise<void>;
+  readdir: (path: string) => Promise<Dirent[]>;
 }
+
+const REAL_OPS: TightenOps = {
+  chmod,
+  readdir: (path) => readdir(path, { withFileTypes: true }),
+};
 
 const reasonOf = (error: unknown): string =>
   (error as NodeJS.ErrnoException).code ??
@@ -48,8 +55,9 @@ const reasonOf = (error: unknown): string =>
  */
 export async function tightenTree(
   root: string,
-  ops: TightenOps = { chmod },
+  replaced: Partial<TightenOps> = {},
 ): Promise<TightenResult> {
+  const ops = { ...REAL_OPS, ...replaced };
   const result: TightenResult = { changed: 0, skippedLink: false, failed: [] };
   const fail = (path: string, error: unknown) =>
     result.failed.push({ path, reason: reasonOf(error) });
@@ -76,7 +84,7 @@ export async function tightenTree(
     await tighten(dir, PRIVATE_DIR_MODE);
     let entries;
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      entries = await ops.readdir(dir);
     } catch (error) {
       fail(dir, error);
       continue;

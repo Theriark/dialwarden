@@ -356,4 +356,49 @@ describe("cross-key import (L13)", () => {
       });
     }
   });
+
+  it("does not re-sign the rows of an import that did not verify (T1)", async () => {
+    const { c, checkpointId } = await brokenImport();
+    const ctx = c.app.ctx;
+    // Without the marker the chain is walked from its start with C's key:
+    // the imported rows still carry A's hashes, so it stays invalid.
+    ctx.store.sqlite
+      .prepare("DELETE FROM settings WHERE key = ?")
+      .run(IMPORT_BROKEN_KEY);
+    const result = ctx.audit.verify();
+    expect(result.valid).toBe(false);
+    if (result.valid) return;
+    expect(result.firstBrokenId).not.toBeNull();
+    expect(result.firstBrokenId ?? checkpointId).toBeLessThan(checkpointId);
+  });
+
+  it("refuses a marker whose checkpoint id was moved (T2)", async () => {
+    const { c, checkpointId } = await brokenImport();
+    const ctx = c.app.ctx;
+    const marker = ctx.settings.get(IMPORT_BROKEN_KEY) as Record<
+      string,
+      unknown
+    >;
+    expect(marker.checkpointId).toBe(checkpointId);
+    for (const moved of [checkpointId + 1, checkpointId - 1]) {
+      ctx.settings.set(IMPORT_BROKEN_KEY, { ...marker, checkpointId: moved });
+      expect(ctx.audit.verify()).toEqual({
+        valid: false,
+        firstBrokenId: null,
+        reason: "import_marker_invalid",
+      });
+    }
+  });
+
+  it("reports a deleted import checkpoint at its id (T3)", async () => {
+    const { c, checkpointId } = await brokenImport();
+    c.app.ctx.store.sqlite
+      .prepare("DELETE FROM audit_events WHERE id = ?")
+      .run(checkpointId);
+    expect(c.app.ctx.audit.verify()).toEqual({
+      valid: false,
+      firstBrokenId: checkpointId,
+      reason: "gap",
+    });
+  });
 });
