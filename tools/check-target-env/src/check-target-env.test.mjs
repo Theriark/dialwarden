@@ -6,6 +6,8 @@ import {
   main,
   parseEnvNames,
   readDokployEnv,
+  SELF_TEST,
+  selfTest,
 } from "./check-target-env.mjs";
 
 const fixture = (name) =>
@@ -157,6 +159,21 @@ describe("fixture mode", () => {
     expect(sink.out.stdout).toMatch(/dirty fixtures fail, clean fixtures pass/);
   });
 
+  it("the self-test fails when a fixture result differs from its expectation", () => {
+    const sink = io();
+    const wrong = [
+      ...SELF_TEST,
+      { file: "dirty-seed-owner.env", scope: "production", expect: [] },
+    ];
+    expect(selfTest(sink, wrong)).toBe(1);
+    expect(sink.out.stdout).toContain(
+      "::error::G1.7 self-test: 1 fixture result(s) differ",
+    );
+    expect(sink.out.stdout).toMatch(
+      /dirty-seed-owner\.env as production: fails on .* \(expected a pass\)/,
+    );
+  });
+
   it("refuses bad usage", async () => {
     expect(await main(["--scope", "dev", "--fixture", "x"], io())).toBe(2);
     expect(await main(["--scope", "stage"], io())).toBe(2);
@@ -257,6 +274,22 @@ describe("live mode (fake Dokploy)", () => {
     expect(sink.out.stdout).toMatch(message);
     expect(sink.out.stdout).toMatch(/was not checked, so this run stops/);
     expect(sink.all()).not.toContain(SECRET);
+  });
+
+  it("shows only its own message for an unexpected error, never the value", async () => {
+    // new URL() throws a TypeError that carries the DOKPLOY_URL value.
+    const marker = "unparseable-dokploy-url-Zq7Xk9-marker";
+    const sink = io();
+    const code = await main(
+      ["--scope", "production", "--application-id", ID],
+      sink,
+      { ...DOKPLOY, DOKPLOY_URL: marker },
+      dokploy("A=1").fetchImpl,
+    );
+    expect(code).not.toBe(0);
+    expect(sink.out.stdout).toContain("the environment could not be read");
+    expect(sink.out.stderr).toContain("the environment could not be read");
+    expect(sink.all()).not.toContain(marker);
   });
 
   it("fails closed without credentials", async () => {

@@ -54,6 +54,8 @@ them without Dokploy.
     `DIALWARDEN_LICENCE`. It is bound to `PRODUCTION_DOKPLOY_APPLICATION_ID` in
     `release.yml`, empty while Dialwarden has no Production application: the
     step then prints a warning and runs the fixture self-test only.
+  - Any change that adds a Production Dokploy deploy must set
+    PRODUCTION_DOKPLOY_APPLICATION_ID in the same PR.
 
 ## Merge gate (CI)
 

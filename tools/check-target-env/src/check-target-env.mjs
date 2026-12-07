@@ -305,9 +305,13 @@ function report(io, label, scope, result) {
   return 1;
 }
 
-function selfTest(io) {
+/**
+ * Runs fixtures against their expected results (the committed SELF_TEST by
+ * default); exit 1 with a ::error:: line when any result differs.
+ */
+export function selfTest(io, items = SELF_TEST) {
   let failures = 0;
-  for (const item of SELF_TEST) {
+  for (const item of items) {
     const text = readFileSync(new URL(item.file, FIXTURES), "utf8");
     const got = checkEnvText(text, item.scope).offending;
     const same = JSON.stringify(got) === JSON.stringify(item.expect);
