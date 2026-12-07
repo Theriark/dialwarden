@@ -2,9 +2,9 @@
 // secret setting to another value says how many in its answer
 // (secretsRestored) and in its audit event. A restore whose secrets are
 // identical to the live ones answers 0 and its audit event has no flag.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apiOf,
   change,
@@ -16,6 +16,7 @@ import {
 
 /* eslint-disable security/detect-non-literal-fs-filename -- temporary test folders */
 import { secretsChanged } from "./plan.js";
+import { restoredSecrets } from "./service.js";
 import { INT_SETTING, teamFixture, type TeamFixture } from "../../test/team.js";
 
 let t: TeamFixture;
@@ -115,48 +116,148 @@ describe("restoring secret settings (L9)", () => {
 
   // F2: a version whose secrets cannot be located (the file does not parse)
   // never answers 0 when the bytes differ.
-  it("flags a restore between two unparseable versions", async () => {
+  /** The OptionSettings line without its closing ")": it no longer parses. */
+  function broken(original: string, marker: string): string {
+    return original
+      .split("\n")
+      .map((line) =>
+        line.startsWith("OptionSettings=")
+          ? line
+              .replace('AdminPassword=""', `AdminPassword="${marker}"`)
+              .replace(/\)$/, "")
+          : line,
+      )
+      .join("\n");
+  }
+
+  /** The settings snapshots of the history entries of one cause, newest first. */
+  async function snapshotsOf(api: Api, slug: string, cause: string) {
+    return (await history(api, slug)).entries
+      .filter((entry) => entry.cause === cause)
+      .map((entry) =>
+        entry.snapshots.find((item) => item.fileId === "settings"),
+      );
+  }
+
+  // F2: a version whose secrets cannot be located (here the live file does
+  // not parse) never answers 0 for a restore that writes.
+  it("flags a restore of a clean version over an unparseable one", async () => {
     const owner = apiOf(t.app, t.owner);
     const slug = t.servers.a;
     const file = join(t.servers.rootA, PALWORLD_SETTINGS);
     const original = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
     expect(original).toContain('AdminPassword=""');
-    // The OptionSettings line without its closing ")": it no longer parses.
-    const broken = (marker: string) =>
-      original
-        .split("\n")
-        .map((line) =>
-          line.startsWith("OptionSettings=")
-            ? line
-                .replace('AdminPassword=""', `AdminPassword="${marker}"`)
-                .replace(/\)$/, "")
-            : line,
-        )
-        .join("\n");
-    // Two outside edits, each recorded on read as an external snapshot.
-    const read = () => owner.get(`/api/v1/servers/${slug}/settings`);
-    await writeFile(file, broken("firstmarker"));
-    await read();
-    await writeFile(file, broken("secondmarker"));
-    await read();
-    const external = (await history(owner, slug)).entries
-      .filter((entry) => entry.cause === "external")
-      .map((entry) =>
-        entry.snapshots.find((item) => item.fileId === "settings"),
-      );
-    expect(external).toHaveLength(2);
-    // Newest first: the older one holds "firstmarker".
-    const first = external[1];
-    if (first === undefined) throw new Error("no external snapshot");
+    await writeFile(file, broken(original, "livemarker"));
+    await owner.get(`/api/v1/servers/${slug}/settings`);
+    const [imported] = await snapshotsOf(owner, slug, "import");
+    if (imported === undefined) throw new Error("no import snapshot");
 
     const editor = apiOf(t.app, t.editor);
-    const restored = await editor.post(`/api/v1/snapshots/${first.id}/restore`);
+    const restored = await editor.post(
+      `/api/v1/snapshots/${imported.id}/restore`,
+    );
     expect(restored.statusCode, restored.body).toBe(200);
-    const body = restored.json<{ secretsRestored: number }>();
+    const body = restored.json<{ status: string; secretsRestored: number }>();
+    expect(body.status).toBe("applied");
     expect(body.secretsRestored).toBeGreaterThan(0);
-    expect(restored.body).not.toContain("firstmarker");
+    expect(restored.body).not.toContain("livemarker");
     expect(restoreEvent()).toMatchObject({
       secretsRestored: body.secretsRestored,
+    });
+  });
+
+  // L9-A: a restore that wrote nothing reports no restored secret, in the
+  // answer or the audit event.
+  describe("a restore that writes nothing (L9-A)", () => {
+    /** The owner rotates AdminPassword; the before snapshot holds the old. */
+    async function rotated(): Promise<string> {
+      const owner = apiOf(t.app, t.owner);
+      await change(owner, t.servers.a, { AdminPassword: "oldvaluemarker" });
+      const made = await change(owner, t.servers.a, {
+        AdminPassword: "rotatedvaluemarker",
+      });
+      return beforeOf(owner, t.servers.a, made.id);
+    }
+
+    async function restoreAsEditor(snapshot: string) {
+      const editor = apiOf(t.app, t.editor);
+      const response = await editor.post(
+        `/api/v1/snapshots/${snapshot}/restore`,
+      );
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json<{ status: string; secretsRestored: number }>();
+    }
+
+    it("conflict: the file changed on the same line during the write", async () => {
+      const snapshot = await rotated();
+      const file = join(t.servers.rootA, PALWORLD_SETTINGS);
+      const servers = t.app.ctx.servers;
+      const use = servers.use.bind(servers);
+      let calls = 0;
+      // The restore reads under one use, then writes under the next: an
+      // outside edit of the same line lands in between.
+      const spy = vi
+        .spyOn(servers, "use")
+        .mockImplementation(async (server, task) => {
+          calls += 1;
+          if (calls === 2) {
+            const text = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
+            await writeFile(
+              file,
+              text.replace(/ServerPlayerMaxNum=\d+/, "ServerPlayerMaxNum=7"),
+            );
+          }
+          return use(server, task);
+        });
+      try {
+        const body = await restoreAsEditor(snapshot);
+        expect(body).toMatchObject({ status: "conflict", secretsRestored: 0 });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(restoreEvent()).not.toHaveProperty("secretsRestored");
+    });
+
+    it("failed: the connector refuses the write", async () => {
+      const snapshot = await rotated();
+      const folder = dirname(join(t.servers.rootA, PALWORLD_SETTINGS));
+      await chmod(folder, 0o555);
+      try {
+        const body = await restoreAsEditor(snapshot);
+        expect(body).toMatchObject({ status: "failed", secretsRestored: 0 });
+      } finally {
+        await chmod(folder, 0o755);
+      }
+      expect(restoreEvent()).not.toHaveProperty("secretsRestored");
+      const text = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
+      expect(text).toContain("rotatedvaluemarker");
+    });
+
+    it("failed: the restored version does not pass validation", async () => {
+      const owner = apiOf(t.app, t.owner);
+      const slug = t.servers.a;
+      const file = join(t.servers.rootA, PALWORLD_SETTINGS);
+      const original = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
+      const read = () => owner.get(`/api/v1/servers/${slug}/settings`);
+      await writeFile(file, broken(original, "firstmarker"));
+      await read();
+      await writeFile(file, broken(original, "secondmarker"));
+      await read();
+      const external = await snapshotsOf(owner, slug, "external");
+      const first = external[1];
+      if (first === undefined) throw new Error("no external snapshot");
+      const body = await restoreAsEditor(first.id);
+      expect(body).toMatchObject({ status: "failed", secretsRestored: 0 });
+      expect(restoreEvent()).not.toHaveProperty("secretsRestored");
+    });
+
+    it("counts only for applied and pending change sets", () => {
+      expect(restoredSecrets("applied", 2)).toBe(2);
+      // A parked change set is written later by the flush.
+      expect(restoredSecrets("pending", 2)).toBe(2);
+      for (const status of ["conflict", "failed", "draft", "reverted"]) {
+        expect(restoredSecrets(status, 2), status).toBe(0);
+      }
     });
   });
 

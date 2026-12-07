@@ -145,6 +145,15 @@ interface Payload {
 }
 
 /** A pack file of a server as it was just read; null bytes: no such file. */
+/**
+ * The secret settings a restore reports as restored (L9-A): the count only
+ * when the change set wrote, or will write (applied, or pending for the
+ * parked flush); 0 when it ended in conflict or failed and wrote nothing.
+ */
+export function restoredSecrets(status: string, count: number): number {
+  return status === "applied" || status === "pending" ? count : 0;
+}
+
 export interface FileState {
   readonly fileId: string;
   readonly path: string;
@@ -1656,7 +1665,10 @@ export class ChangeSetService {
       if (result.status === "applied" && snapshot.kind === "before") {
         if (undone !== null) this.#revert(undone, server.id);
       }
-      return { ...this.#view(result), secretsRestored };
+      return {
+        ...this.#view(result),
+        secretsRestored: restoredSecrets(result.status, secretsRestored),
+      };
     });
   }
 
