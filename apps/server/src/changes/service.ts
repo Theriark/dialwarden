@@ -74,6 +74,7 @@ import {
   lineChip,
   lintEntries,
   maskedDiff,
+  secretsChanged,
   semanticChips,
   shown,
 } from "./plan.js";
@@ -1601,7 +1602,10 @@ export class ChangeSetService {
    * writes the snapshot's bytes through the same write path. Restoring the
    * version before a change set marks that change set reverted.
    */
-  async restore(snapshotId: string, author: string): Promise<ChangeSetView> {
+  async restore(
+    snapshotId: string,
+    author: string,
+  ): Promise<ChangeSetView & { secretsRestored: number }> {
     const snapshot = this.#snapshots.find(snapshotId);
     if (snapshot === null) throw new ApiError(404, "snapshot_not_found");
     const server = this.#servers.require(snapshot.serverId);
@@ -1623,6 +1627,14 @@ export class ChangeSetService {
       }
       const plans = [{ state, after: bytes }];
       const described = describe(pack, states, plans);
+      // L9: the secret settings this restore sets to another value, also
+      // when a version does not parse and its secrets cannot be read (F2).
+      const secretsRestored = secretsChanged(
+        pack,
+        snapshot.fileId,
+        state.bytes,
+        bytes,
+      );
       const base = new Map([
         [state.fileId, { path: state.path, sha256: state.sha256 }],
       ]);
@@ -1644,7 +1656,7 @@ export class ChangeSetService {
       if (result.status === "applied" && snapshot.kind === "before") {
         if (undone !== null) this.#revert(undone, server.id);
       }
-      return this.#view(result);
+      return { ...this.#view(result), secretsRestored };
     });
   }
 

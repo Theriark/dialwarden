@@ -27,6 +27,12 @@ import { z } from "zod";
 import { ENCRYPTED_COLUMNS, type Aead } from "../crypto/aead.js";
 import { latestMigration } from "../db/migrate.js";
 import { DB_FILE, LOCK_FILE } from "../db/store.js";
+import {
+  PRIVATE_DIR_MODE,
+  PRIVATE_FILE_MODE,
+  privateDir,
+  privateFile,
+} from "./private-modes.js";
 
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is built from the data folder, a validated backup id, or a SHA-256 blob name */
 
@@ -208,13 +214,17 @@ export async function runBackup(
   options: RunBackupOptions,
 ): Promise<BackupResult> {
   const root = backupsDir(options.dataDir);
-  await mkdir(root, { recursive: true, mode: 0o750 });
+  await mkdir(root, { recursive: true, mode: PRIVATE_DIR_MODE });
+  await privateDir(root);
   const id = await freeBackupDir(root, backupStamp(options.now));
   const dir = join(root, id);
-  await mkdir(dir, { mode: 0o750 });
+  await mkdir(dir, { mode: PRIVATE_DIR_MODE });
+  await privateDir(dir);
   try {
     const dbPath = join(dir, DB_FILE);
     await options.sqlite.backup(dbPath);
+    // The SQLite copy is made with the process umask (normally 0644).
+    await privateFile(dbPath);
     const copy = new Database(dbPath);
     let check: string;
     let counts: Record<string, number | null>;
@@ -247,13 +257,15 @@ export async function runBackup(
       }
       await mkdir(join(dir, SNAPSHOTS_DIR, sha.slice(0, 2)), {
         recursive: true,
-        mode: 0o750,
+        mode: PRIVATE_DIR_MODE,
       });
       try {
         await link(source, target);
       } catch {
         await copyFile(source, target);
       }
+      // A hard link shares the blob's mode: both become 0600.
+      await privateFile(target);
       const info = await stat(target);
       blobs.push({
         path: relative,
@@ -279,7 +291,9 @@ export async function runBackup(
       integrity: "ok",
     };
     const text = `${JSON.stringify(manifest, null, 2)}\n`;
-    await writeFile(join(dir, MANIFEST_FILE), text, { mode: 0o640 });
+    const manifestPath = join(dir, MANIFEST_FILE);
+    await writeFile(manifestPath, text, { mode: PRIVATE_FILE_MODE });
+    await privateFile(manifestPath);
     return { id, dir, manifest };
   } catch (error) {
     await rm(dir, { recursive: true, force: true });
@@ -393,16 +407,18 @@ export async function restoreBackup(
     throw new BackupError(`the backup does not verify: ${names}`);
   }
   const manifest = await readManifest(dir);
-  await mkdir(target, { recursive: true, mode: 0o750 });
+  await mkdir(target, { recursive: true, mode: PRIVATE_DIR_MODE });
   await copyFile(join(dir, DB_FILE), join(target, DB_FILE));
+  await privateFile(join(target, DB_FILE));
   for (const blob of manifest.blobs) {
     const parts = blob.path.split("/");
     const destination = join(target, ...parts);
     await mkdir(join(target, ...parts.slice(0, -1)), {
       recursive: true,
-      mode: 0o750,
+      mode: PRIVATE_DIR_MODE,
     });
     await copyFile(join(dir, ...parts), destination);
+    await privateFile(destination);
   }
 }
 

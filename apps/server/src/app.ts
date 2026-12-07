@@ -7,6 +7,7 @@
 // everything; app.close() closes it again.
 import { hkdfSync, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import fastifyCookie from "@fastify/cookie";
 import fastifySwagger from "@fastify/swagger";
 import {
@@ -27,6 +28,8 @@ import { SetupToken } from "./auth/first-run.js";
 import { LoginLimiter } from "./auth/limiter.js";
 import { AuthService } from "./auth/service.js";
 import { SessionService } from "./auth/sessions.js";
+import { backupsDir, SNAPSHOTS_DIR } from "./backup/engine.js";
+import { tightenTree } from "./backup/private-modes.js";
 import { BackupService } from "./backup/service.js";
 import { loadBuildInfo } from "./build-info.js";
 import { ChangeSetService } from "./changes/service.js";
@@ -261,6 +264,34 @@ export async function buildApp(
     recentlyEdited: () => servers.recentlyEdited(),
     exists: (id) => servers.exists(id),
   });
+  // L12 step 1: snapshots and backups written 0750/0640 by older versions
+  // become owner-only before anything reads or adds to them.
+  // A path it cannot change is logged, never fatal (Delivery, 7 Dec).
+  let tightened = 0;
+  const untightened: { path: string; reason: string }[] = [];
+  for (const folder of [
+    join(config.dataDir, SNAPSHOTS_DIR),
+    backupsDir(config.dataDir),
+  ]) {
+    const result = await tightenTree(folder);
+    tightened += result.changed;
+    untightened.push(...result.failed);
+    if (result.skippedLink) {
+      app.log.warn(
+        { folder },
+        "snapshot or backup folder is a symbolic link: its modes were not tightened",
+      );
+    }
+  }
+  if (tightened > 0) {
+    app.log.info({ changed: tightened }, "snapshot and backup modes tightened");
+  }
+  if (untightened.length > 0) {
+    app.log.warn(
+      { paths: untightened },
+      "some snapshot or backup files could not be made owner-only",
+    );
+  }
   const snapshots = new SnapshotStore(store, config.dataDir, now);
   // The hooks of P6-B (contract C7): the per-server hook configuration, the
   // status probes and the hook runs. The change set service holds a server's

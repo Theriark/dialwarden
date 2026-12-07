@@ -153,6 +153,11 @@ declare module "fastify" {
     serverLevel: GrantLevel | null;
     /** The game server of a server-scoped route (the audit log names it). */
     serverId: string | null;
+    /**
+     * Counts a route adds to its audit event (for example secretsRestored,
+     * L9). Numbers only: no value, name or secret enters the chain.
+     */
+    auditData: Record<string, number> | null;
   }
   interface FastifyContextConfig {
     auth?: AuthLevel;

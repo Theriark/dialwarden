@@ -88,6 +88,14 @@ export const changeSetSchema = z.object({
   error: z.object({ code: z.string(), message: z.string() }).nullable(),
 });
 
+/**
+ * The answer of a restore: the change set, and how many secret settings it
+ * sets to another value (0: none; L9).
+ */
+export const restoreSchema = changeSetSchema.extend({
+  secretsRestored: z.number().int().min(0),
+});
+
 export const historySchema = z.object({
   entries: z.array(
     z.object({
@@ -253,7 +261,7 @@ export function changeRoutes(app: FastifyInstance): void {
       schema: {
         tags: ["changes"],
         params: idParams,
-        response: { 200: changeSetSchema },
+        response: { 200: restoreSchema },
       },
     },
     async (request) => {
@@ -263,7 +271,13 @@ export function changeRoutes(app: FastifyInstance): void {
       }
       const actor = actorOf(request);
       try {
-        return await app.ctx.changes.restore(id, actor);
+        const restored = await app.ctx.changes.restore(id, actor);
+        // L9: a restore that puts back other secret values says how many,
+        // in the answer and in its audit event.
+        if (restored.secretsRestored > 0) {
+          request.auditData = { secretsRestored: restored.secretsRestored };
+        }
+        return restored;
       } catch (error) {
         throw connectorFailure(error);
       }
