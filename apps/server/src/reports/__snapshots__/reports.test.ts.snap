@@ -3,7 +3,7 @@
 exports[`report renderers > renders Markdown 1`] = `
 "# Dialwarden change report
 
-Generated 2026-12-01 12:00 UTC: 3 change sets on 2 servers, 2026-12-01T00:00:00.000Z to 2026-12-01T23:59:59.000Z.
+Generated 2026-12-01 12:00 UTC: 3 change sets on 2 servers, 2026-12-01 00:00 UTC to 2026-12-01 23:59 UTC.
 
 ## Pal \\<main\\> \\*one\\* (Palworld)
 
@@ -31,7 +31,7 @@ No changes.
 `;
 
 exports[`report renderers > renders a Discord message body that pings nobody 1`] = `
-"**Dialwarden change report** (3 change sets on 2 servers, 2026-12-01T00:00:00.000Z to 2026-12-01T23:59:59.000Z)
+"**Dialwarden change report** (3 change sets on 2 servers, 2026-12-01 00:00 UTC to 2026-12-01 23:59 UTC)
 **Pal \\<main\\> \\*one\\***
 - 2026-12-01 10:15 UTC, schedule: Max players: 32 to 20 (restart required); Admin password: changed (secret, hidden) (restart required)
 - 2026-12-01 09:00 UTC, external: Settings file: 3 lines (restart required)
@@ -66,7 +66,7 @@ ul { margin: 0; padding-left: 1.1rem; }
 </style></head>
 <body>
 <h1>Dialwarden change report</h1>
-<p class="meta">Generated 2026-12-01 12:00 UTC: 3 change sets on 2 servers, 2026-12-01T00:00:00.000Z to 2026-12-01T23:59:59.000Z.</p>
+<p class="meta">Generated 2026-12-01 12:00 UTC: 3 change sets on 2 servers, 2026-12-01 00:00 UTC to 2026-12-01 23:59 UTC.</p>
 <h2>Pal &lt;main&gt; *one* (Palworld)</h2>
 <table><thead><tr><th>When</th><th>Cause</th><th>Status</th>
 <th>By</th><th>Changes</th></tr></thead><tbody>

@@ -21,6 +21,12 @@ import {
   CHALLENGE_MAX_ATTEMPTS,
   MAX_SECOND_FACTOR_FAILURES,
 } from "./service.js";
+import { sessions } from "../db/schema.js";
+import {
+  BACKGROUND_HEADER,
+  SESSION_IDLE_MS,
+  SESSION_MAX_MS,
+} from "./sessions.js";
 import { base32Decode, hotp, totpStep } from "./totp.js";
 
 let current: TestApp | undefined;
@@ -276,6 +282,121 @@ describe("session cookie and CSRF", () => {
       headers: { cookie: owner.cookie },
     });
     expect(after.statusCode).toBe(401);
+  });
+});
+
+// L14 (ASVS L2 V3.3, Ruben 7 Dec): 30 minutes idle, 12 hours absolute, and
+// background polls (X-Dialwarden-Background: 1) do not count as activity.
+describe("session lifetime", () => {
+  const MINUTE = 60 * 1000;
+
+  function sessionRead(
+    app: FastifyInstance,
+    cookie: string,
+    background = false,
+  ) {
+    return app.inject({
+      method: "GET",
+      url: "/api/v1/auth/session",
+      headers: background ? { cookie, [BACKGROUND_HEADER]: "1" } : { cookie },
+    });
+  }
+
+  it("is 30 minutes idle and 12 hours absolute", () => {
+    expect(SESSION_IDLE_MS).toBe(30 * MINUTE);
+    expect(SESSION_MAX_MS).toBe(12 * 60 * MINUTE);
+  });
+
+  it("sets the cookie to expire 12 hours after sign-in", async () => {
+    const clock = manualClock();
+    current = await testApp({ now: clock.now });
+    const owner = await setupOwner(current.app);
+    const signedIn = await login(current.app, owner.email, owner.password);
+    const cookie = signedIn.cookies.find((c) => c.name === "dw_session");
+    expect(cookie?.expires?.getTime()).toBe(
+      clock.now().getTime() + SESSION_MAX_MS,
+    );
+  });
+
+  it("does not let background polls extend the idle window", async () => {
+    const clock = manualClock();
+    current = await testApp({ now: clock.now });
+    const { app } = current;
+    const owner = await setupOwner(app);
+    clock.advance(5 * MINUTE);
+    expect((await sessionRead(app, owner.cookie)).statusCode).toBe(200);
+    // Polls every minute until the window of the last real request ends.
+    for (let minute = 1; minute < 30; minute += 1) {
+      clock.advance(MINUTE);
+      const poll = await sessionRead(app, owner.cookie, true);
+      expect(poll.statusCode, `poll at minute ${minute}`).toBe(200);
+    }
+    clock.advance(MINUTE);
+    expect((await sessionRead(app, owner.cookie, true)).statusCode).toBe(401);
+    // The session is gone, for a real request too.
+    expect((await sessionRead(app, owner.cookie)).statusCode).toBe(401);
+  });
+
+  it("lets a real request extend the idle window", async () => {
+    const clock = manualClock();
+    current = await testApp({ now: clock.now });
+    const { app } = current;
+    const owner = await setupOwner(app);
+    clock.advance(25 * MINUTE);
+    expect((await sessionRead(app, owner.cookie)).statusCode).toBe(200);
+    // 50 minutes after sign-in, 25 after the last real request.
+    clock.advance(25 * MINUTE);
+    expect((await sessionRead(app, owner.cookie)).statusCode).toBe(200);
+    clock.advance(30 * MINUTE);
+    expect((await sessionRead(app, owner.cookie)).statusCode).toBe(401);
+  });
+
+  it("ends 12 hours after sign-in even with constant activity", async () => {
+    const clock = manualClock();
+    current = await testApp({ now: clock.now });
+    const { app } = current;
+    const owner = await setupOwner(app);
+    for (let at = 20; at < 12 * 60; at += 20) {
+      clock.advance(20 * MINUTE);
+      const read = await sessionRead(app, owner.cookie);
+      expect(read.statusCode, `request at minute ${at}`).toBe(200);
+    }
+    // 11 h 40 min so far; the last real request was just now.
+    clock.advance(19 * MINUTE);
+    expect((await sessionRead(app, owner.cookie)).statusCode).toBe(200);
+    clock.advance(MINUTE);
+    expect((await sessionRead(app, owner.cookie)).statusCode).toBe(401);
+  });
+
+  it("cuts a session made under the old 30-day maximum to 12 hours", async () => {
+    const clock = manualClock();
+    current = await testApp({ now: clock.now });
+    const { app } = current;
+    const owner = await setupOwner(app);
+    const other = await login(app, owner.email, owner.password);
+    const otherCookie = sessionCookie(other);
+    // Both sessions as the old code stored them: expiring after 30 days.
+    const oldExpiry = new Date(
+      clock.now().getTime() + 30 * 24 * 60 * MINUTE,
+    ).toISOString();
+    app.ctx.store.db.update(sessions).set({ expiresAt: oldExpiry }).run();
+    const live = () => app.ctx.store.db.select().from(sessions).all().length;
+    expect(live()).toBe(2);
+
+    for (let at = 20; at <= 12 * 60; at += 20) {
+      clock.advance(20 * MINUTE);
+      const read = await sessionRead(app, owner.cookie);
+      const want = at < 12 * 60 ? 200 : 401;
+      expect(read.statusCode, `request at minute ${at}`).toBe(want);
+    }
+    // The other session, older than 12 h but seen just now and expiring in
+    // 30 days, is purged by the next sign-in.
+    expect(live()).toBe(1);
+    const now = clock.now().toISOString();
+    app.ctx.store.db.update(sessions).set({ lastSeenAt: now }).run();
+    await login(app, owner.email, owner.password);
+    expect(live()).toBe(1);
+    expect((await sessionRead(app, otherCookie)).statusCode).toBe(401);
   });
 });
 

@@ -20,6 +20,7 @@ import {
   call,
   INT_SETTING,
   inviteAndAccept,
+  keepSignedIn,
   teamFixture,
   toFree,
   toPaid,
@@ -39,6 +40,7 @@ const iso = (minutes: number) => at(minutes).toISOString();
 /** Moves the clock to START plus minutes and runs one scheduler tick. */
 async function tickAt(minutes: number): Promise<void> {
   clock = START + minutes * MINUTE;
+  keepSignedIn(t.app, new Date(clock));
   await t.app.ctx.schedules.tick();
 }
 

@@ -65,7 +65,10 @@ function readSession(app: FastifyInstance, request: FastifyRequest): void {
   if (!unsigned.valid || unsigned.value === null) {
     return;
   }
-  request.session = app.ctx.sessions.resolve(unsigned.value);
+  request.session = app.ctx.sessions.resolve(unsigned.value, {
+    // BACKGROUND_HEADER: a background poll is not session activity (L14).
+    background: request.headers["x-dialwarden-background"] === "1",
+  });
   if (request.session !== null) {
     request.principal = app.ctx.team.principalOf(request.session.user);
   }

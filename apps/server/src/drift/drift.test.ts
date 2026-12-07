@@ -21,6 +21,7 @@ import {
 } from "../../test/servers.js";
 import {
   call,
+  keepSignedIn,
   teamFixture,
   toFree,
   toPaid,
@@ -41,6 +42,7 @@ const iso = (minutes: number) =>
 
 async function tickAt(minutes: number): Promise<void> {
   clock = START + minutes * MINUTE;
+  keepSignedIn(t.app, new Date(clock));
   await t.app.ctx.drift.tick();
 }
 

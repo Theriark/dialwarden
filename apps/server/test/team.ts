@@ -6,6 +6,7 @@
 // into the image. Every credential here is generated when the test runs.
 import { customerLicence } from "@dialwarden/entitlement/testing";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
+import { sessions } from "../src/db/schema.js";
 import {
   headersOf,
   randomPassword,
@@ -177,6 +178,18 @@ export interface TeamFixture {
   loner: Member;
   /** demo-a: E writes, V reads. demo-b: neither has a grant. */
   servers: { a: string; b: string; rootA: string; rootB: string };
+}
+
+/**
+ * Marks every open session active at the given time, as if each user had
+ * just made a request: a test whose fake clock jumps past the 30-minute idle
+ * limit (L14) keeps its users, and the cookies they hold, signed in.
+ */
+export function keepSignedIn(app: FastifyInstance, now: Date): void {
+  app.ctx.store.db
+    .update(sessions)
+    .set({ lastSeenAt: now.toISOString() })
+    .run();
 }
 
 /** The common fixture of p8-threat-specs, on a Paid app. */
