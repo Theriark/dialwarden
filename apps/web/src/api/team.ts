@@ -118,10 +118,41 @@ export function redeemPasswordReset(
 export function createToken(
   name: string,
   role: AssignableRole,
+  expiresAt: string | null,
 ): Promise<NewToken> {
   return api<NewToken>("/api/v1/tokens", {
     method: "POST",
-    body: { name, role },
+    body: { name, role, expiresAt },
+  });
+}
+
+/**
+ * The proof the session routes ask for (X4-R): the current password, or
+ * nothing for an account that signs in through single sign-on and did so
+ * within the last ten minutes.
+ */
+function reauthBody(currentPassword: string): { currentPassword?: string } {
+  return currentPassword === "" ? {} : { currentPassword };
+}
+
+/** DELETE /api/v1/auth/sessions/:id: ends one of the user's own sessions. */
+export function endOwnSession(
+  id: string,
+  currentPassword: string,
+): Promise<undefined> {
+  return api<undefined>(`/api/v1/auth/sessions/${id}`, {
+    method: "DELETE",
+    body: reauthBody(currentPassword),
+  });
+}
+
+/** POST /api/v1/auth/sessions/sign-out-others: every session but this one. */
+export function signOutOtherSessions(
+  currentPassword: string,
+): Promise<{ ended: number }> {
+  return api<{ ended: number }>("/api/v1/auth/sessions/sign-out-others", {
+    method: "POST",
+    body: reauthBody(currentPassword),
   });
 }
 

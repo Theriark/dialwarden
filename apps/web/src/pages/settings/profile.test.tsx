@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../../api/queries";
-import type { SignedIn } from "../../api/schema";
+import type { OwnSession, SignedIn } from "../../api/schema";
 import {
   bodyOf,
   cardOf,
@@ -15,6 +15,8 @@ import {
   withSession,
   type Answer,
 } from "../../test/render";
+import { entitlement } from "../../test/fixtures";
+import { startRouter } from "../../test/start";
 import { ProfilePage } from "./profile";
 
 // The QR code is drawn from the otpauth URI; the drawing itself is not under
@@ -51,7 +53,38 @@ interface World {
   session: SignedIn;
   sessionReads: number;
   bodies: Map<string, unknown[]>;
+  sessions: OwnSession[];
+  sso: boolean;
 }
+
+const FIREFOX =
+  "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+
+const SESSIONS: OwnSession[] = [
+  {
+    id: "a".repeat(32),
+    createdAt: "2026-12-07T08:00:00Z",
+    lastSeenAt: "2026-12-07T09:30:00Z",
+    userAgent: FIREFOX,
+    current: true,
+  },
+  {
+    id: "b".repeat(32),
+    createdAt: "2026-12-07T07:00:00Z",
+    lastSeenAt: "2026-12-07T09:10:00Z",
+    userAgent: IPHONE,
+    current: false,
+  },
+  {
+    id: "c".repeat(32),
+    createdAt: "2026-12-07T06:00:00Z",
+    lastSeenAt: "2026-12-07T06:05:00Z",
+    userAgent: null,
+    current: false,
+  },
+];
 
 type Extra = (method: string, path: string) => Answer | undefined;
 
@@ -97,12 +130,34 @@ function stubProfile(world: World, extra?: Extra) {
       world.session = OWNER;
       return { status: 204 };
     }
+    if (method === "GET" && path === "/api/v1/auth/sessions") {
+      return { status: 200, body: { items: world.sessions } };
+    }
+    if (method === "GET" && path === "/api/v1/auth/oidc") {
+      return { status: 200, body: { enabled: world.sso } };
+    }
+    if (method === "DELETE" && path.startsWith("/api/v1/auth/sessions/")) {
+      const id = path.slice("/api/v1/auth/sessions/".length);
+      world.sessions = world.sessions.filter((item) => item.id !== id);
+      return { status: 204 };
+    }
+    if (method === "POST" && path === "/api/v1/auth/sessions/sign-out-others") {
+      const ended = world.sessions.filter((item) => !item.current).length;
+      world.sessions = world.sessions.filter((item) => item.current);
+      return { status: 200, body: { ended } };
+    }
     return undefined;
   });
 }
 
 function world(session: SignedIn = OWNER): World {
-  return { session, sessionReads: 0, bodies: new Map() };
+  return {
+    session,
+    sessionReads: 0,
+    bodies: new Map(),
+    sessions: [...SESSIONS],
+    sso: false,
+  };
 }
 
 function renderProfile(session: SignedIn = OWNER) {
@@ -305,5 +360,227 @@ describe("ProfilePage", () => {
       "The code is wrong or was already used.",
     );
     expect(within(card).getByText("On")).toBeDefined();
+  });
+  // P10-A L18: a password on the common list is the new password's fault.
+  it("lands a common new password on its field", async () => {
+    stubProfile(world(), (method, path) => {
+      if (method === "POST" && path === "/api/v1/auth/password") {
+        return { status: 422, body: { error: "password_too_common" } };
+      }
+      return undefined;
+    });
+    const { container } = renderProfile();
+    const user = userEvent.setup();
+    const card = cardOf(container, "Password");
+    await user.type(fieldIn(card, "Current password"), PASSWORD);
+    await user.type(fieldIn(card, "New password"), "password1234");
+    await user.type(fieldIn(card, "New password again"), "password1234");
+    await user.click(buttonIn(card, "Change password"));
+    await within(card).findByText(/on a list of common passwords/);
+    expect(fieldIn(card, "New password").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(
+      fieldIn(card, "Current password").getAttribute("aria-invalid"),
+    ).toBeNull();
+    expect(within(card).getAllByText(/common passwords/)).toHaveLength(1);
+  });
+});
+
+// P10-A X4: the account's own sessions, with the current password asked
+// before any of them ends (X4-R).
+describe("SessionsCard", () => {
+  it("lists the sessions with this device marked and names the browsers", async () => {
+    stubProfile(world());
+    const { container } = renderProfile();
+    const card = cardOf(container, "Sessions");
+    const list = await within(card).findByRole("list", {
+      name: "Your sessions",
+    });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    const [mine, phone, bare] = rows as [HTMLElement, HTMLElement, HTMLElement];
+    expect(within(mine).getByText("Firefox on Linux")).toBeDefined();
+    expect(within(mine).getByText("This device")).toBeDefined();
+    // The full user agent stays readable next to the short name.
+    expect(within(mine).getByText(FIREFOX)).toBeDefined();
+    expect(within(phone).getByText("Safari on iOS")).toBeDefined();
+    expect(within(phone).queryByText("This device")).toBeNull();
+    expect(within(bare).getByText("Unknown browser")).toBeDefined();
+    expect(
+      within(bare).getByText("The browser sent no user agent."),
+    ).toBeDefined();
+    expect(
+      within(card).getByRole("button", { name: "Sign out this device" }),
+    ).toBeDefined();
+  });
+
+  it("signs out every other session with the current password", async () => {
+    const state = world();
+    stubProfile(state);
+    const { container } = renderProfile();
+    const user = userEvent.setup();
+    const card = cardOf(container, "Sessions");
+    await within(card).findByText("Safari on iOS");
+    await user.click(buttonIn(card, "Sign out all other sessions"));
+    const dialog = await alertDialogNamed("Sign out every other session?");
+    const confirm = buttonIn(dialog, "Sign out others");
+    // Without the password nothing can be sent.
+    expect(confirm.disabled).toBe(true);
+    await user.type(fieldIn(dialog, "Current password"), PASSWORD);
+    await user.click(confirm);
+    await screen.findByText("2 other sessions signed out");
+    expect(state.bodies.get("/api/v1/auth/sessions/sign-out-others")).toEqual([
+      { currentPassword: PASSWORD },
+    ]);
+    await waitFor(() => {
+      expect(within(card).queryByText("Safari on iOS")).toBeNull();
+    });
+    expect(buttonIn(card, "Sign out all other sessions").disabled).toBe(true);
+    expect(
+      within(card).getByText(/this browser is the only one/),
+    ).toBeDefined();
+  });
+
+  it("keeps the dialog on a wrong password and on the limit, then signs out", async () => {
+    const state = world();
+    const phone = `/api/v1/auth/sessions/${"b".repeat(32)}`;
+    let attempts = 0;
+    stubProfile(state, (method, path) => {
+      if (method === "DELETE" && path === phone) {
+        attempts += 1;
+        if (attempts === 1) {
+          return { status: 401, body: { error: "invalid_credentials" } };
+        }
+        if (attempts === 2) {
+          return {
+            status: 429,
+            body: { error: "rate_limited", retryAfter: 60 },
+          };
+        }
+      }
+      return undefined;
+    });
+    const { container } = renderProfile();
+    const user = userEvent.setup();
+    const card = cardOf(container, "Sessions");
+    await within(card).findByText("Safari on iOS");
+    await user.click(
+      within(card).getByRole("button", { name: /^Sign out Safari on iOS/ }),
+    );
+    const dialog = await alertDialogNamed("Sign out this session?");
+    expect(
+      within(dialog).getByText(/Safari on iOS, last active/),
+    ).toBeDefined();
+    await user.type(fieldIn(dialog, "Current password"), "wrong");
+    await user.click(buttonIn(dialog, "Sign out"));
+    await within(dialog).findByText("The current password is wrong.");
+    expect(
+      fieldIn(dialog, "Current password").getAttribute("aria-invalid"),
+    ).toBe("true");
+    await user.click(buttonIn(dialog, "Sign out"));
+    await within(dialog).findByText(
+      "Too many attempts. Try again in 60 seconds.",
+    );
+    await user.click(buttonIn(dialog, "Sign out"));
+    await screen.findByText("Session signed out");
+    expect(state.bodies.get(phone)).toEqual([
+      { currentPassword: "wrong" },
+      { currentPassword: "wrong" },
+      { currentPassword: "wrong" },
+    ]);
+    await waitFor(() => {
+      expect(within(card).queryByText("Safari on iOS")).toBeNull();
+    });
+  });
+
+  it("sends a single sign-on account back through the provider when asked", async () => {
+    const state = world();
+    state.sso = true;
+    stubProfile(state, (method, path) => {
+      if (
+        method === "POST" &&
+        path === "/api/v1/auth/sessions/sign-out-others"
+      ) {
+        return { status: 401, body: { error: "reauth_required" } };
+      }
+      return undefined;
+    });
+    const { container } = renderProfile();
+    const user = userEvent.setup();
+    const card = cardOf(container, "Sessions");
+    await within(card).findByText("Safari on iOS");
+    await user.click(buttonIn(card, "Sign out all other sessions"));
+    const dialog = await alertDialogNamed("Sign out every other session?");
+    // With single sign-on on, an empty password may be sent.
+    await within(dialog).findByText(/Leave it empty/);
+    const confirm = buttonIn(dialog, "Sign out others");
+    expect(confirm.disabled).toBe(false);
+    await user.click(confirm);
+    await within(dialog).findByText("Sign in again first");
+    const link = within(dialog).getByRole("link", {
+      name: "Sign in with single sign-on",
+    });
+    expect(link.getAttribute("href")).toBe(
+      "/api/v1/auth/oidc/start?returnTo=%2Fsettings%2Fprofile",
+    );
+    // No password typed: the body carries none.
+    expect(state.bodies.get("/api/v1/auth/sessions/sign-out-others")).toEqual([
+      {},
+    ]);
+  });
+
+  it("treats a session another tab already ended as done", async () => {
+    stubProfile(world(), (method, path) => {
+      if (method === "DELETE" && path.startsWith("/api/v1/auth/sessions/")) {
+        return { status: 404, body: { error: "session_not_found" } };
+      }
+      return undefined;
+    });
+    const { container } = renderProfile();
+    const user = userEvent.setup();
+    const card = cardOf(container, "Sessions");
+    await within(card).findByText("Safari on iOS");
+    await user.click(
+      within(card).getByRole("button", { name: /^Sign out Safari on iOS/ }),
+    );
+    const dialog = await alertDialogNamed("Sign out this session?");
+    await user.type(fieldIn(dialog, "Current password"), PASSWORD);
+    await user.click(buttonIn(dialog, "Sign out"));
+    await screen.findByText("That session had already ended");
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("alertdialog", { name: "Sign out this session?" }),
+      ).toBeNull();
+    });
+  });
+
+  it("goes to sign-in after ending this device's own session", async () => {
+    const state = world();
+    stubProfile(state, (method, path) => {
+      if (method === "GET" && path === "/api/v1/setup") {
+        return { status: 200, body: { required: false } };
+      }
+      if (method === "GET" && path === "/api/v1/entitlement") {
+        return { status: 200, body: entitlement() };
+      }
+      return undefined;
+    });
+    const { router, client } = startRouter("/settings/profile");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Sign out this device" }),
+    );
+    const dialog = await alertDialogNamed("Sign out this device?");
+    await user.type(fieldIn(dialog, "Current password"), PASSWORD);
+    await user.click(buttonIn(dialog, "Sign out"));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/login");
+    });
+    expect(client.getQueryData(keys.session)).toBeNull();
+    expect(state.bodies.get(`/api/v1/auth/sessions/${"a".repeat(32)}`)).toEqual(
+      [{ currentPassword: PASSWORD }],
+    );
+    await screen.findByRole("button", { name: "Sign in" });
   });
 });

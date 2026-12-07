@@ -3,7 +3,8 @@
 // live check (F1, F3), who may restore what - a viewer reads, an editor
 // restores plain files, a shell-read file needs an admin - and the state of
 // a server address that is not in the caller's fleet.
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryEntry, HistorySnapshot, SignedIn } from "../api/schema";
 import { entitlement, OWNER } from "../test/fixtures";
@@ -508,6 +509,74 @@ describe("ServerHistoryPage", () => {
     }) as HTMLButtonElement;
     expect(stop.disabled).toBe(false);
     expect(stop.getAttribute("title")).toBeNull();
+  });
+
+  // P10-A L9: the server counts the secret settings a restore set back; the
+  // page says so in plain words and keeps it until dismissed.
+  it("tells plainly when a restore put secrets back to an earlier value (L9)", async () => {
+    stubViewport(1280);
+    const restored = (secretsRestored: number) => ({
+      status: 200,
+      body: {
+        id: "cs-r",
+        serverId: "home",
+        status: "applied",
+        cause: "rollback",
+        author: "Owner Person",
+        createdAt: "2026-12-07T10:00:00Z",
+        updatedAt: "2026-12-07T10:00:00Z",
+        appliedAt: "2026-12-07T10:00:00Z",
+        restoreOf: "snap-1",
+        diff: { semantic: [], text: [] },
+        lint: [],
+        conflict: null,
+        error: null,
+        secretsRestored,
+      },
+    });
+    let secrets = 2;
+    stubWorld(OWNER, ([method, path]) =>
+      method === "POST" && path === "/api/v1/snapshots/snap-1/restore"
+        ? restored(secrets)
+        : undefined,
+    );
+    startRouter("/servers/home/history");
+    const user = userEvent.setup();
+    const buttons = await screen.findAllByRole("button", {
+      name: "Restore this version",
+    });
+    await user.click(buttons[0] as HTMLElement);
+    await screen.findByText("Version restored");
+    // Once in the toast, once on the page where it stays.
+    expect(
+      screen.getAllByText(
+        /This restore put back 2 secret settings to an earlier value\./,
+      ),
+    ).toHaveLength(2);
+    expect(
+      screen.getByText(/A password or key now holds an older value/),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/A password or key now holds an older value/),
+      ).toBeNull();
+    });
+    // A restore that sets no secret back says nothing about secrets.
+    secrets = 0;
+    await user.click(
+      (
+        await screen.findAllByRole("button", {
+          name: "Restore this version",
+        })
+      )[0] as HTMLElement,
+    );
+    await waitFor(() => {
+      expect(screen.getAllByText("Version restored").length).toBeGreaterThan(0);
+    });
+    expect(
+      screen.queryByText(/A password or key now holds an older value/),
+    ).toBeNull();
   });
 
   it("lets the owner restore every version", async () => {

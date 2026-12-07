@@ -9,7 +9,8 @@ import {
   setCsrf,
 } from "./client";
 import { errorMessage, fieldErrors, issueSentence } from "./errors";
-import { fetchSession } from "./queries";
+import { markInboxRead } from "./fleet";
+import { fetchSession, inboxQuery } from "./queries";
 
 type Call = [string, RequestInit];
 
@@ -72,6 +73,40 @@ describe("api client", () => {
     expect(postHeaders.get("content-type")).toBe("application/json");
     expect(post?.[1].body).toBe('{"a":1}');
     expect(post?.[1].credentials).toBe("same-origin");
+  });
+
+  // P10-A L14 (server PR 38): a background poll says so, so it never keeps
+  // a session alive; whatever the person does never carries the header.
+  it("marks only a background poll with the background header", async () => {
+    const fetchMock = vi.fn(async () => answer(200, { items: [], unread: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+    setCsrf("csrf-value");
+    await api("/api/v1/thing");
+    await api("/api/v1/thing", { method: "POST", body: {} });
+    await api("/api/v1/thing", { background: true });
+    const sent = calls(fetchMock).map(([, init]) =>
+      new Headers(init.headers).get("x-dialwarden-background"),
+    );
+    expect(sent).toEqual([null, null, "1"]);
+  });
+
+  it("sends the bell's poll as background and the mark-read as activity", async () => {
+    const fetchMock = vi.fn(async () =>
+      answer(200, { items: [], unread: 0, hasMore: false }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setCsrf("csrf-value");
+    const poll = inboxQuery();
+    await poll.queryFn?.({} as never);
+    await markInboxRead(5);
+    const [pollCall, readCall] = calls(fetchMock);
+    expect(pollCall?.[0]).toBe("/api/v1/notifications?limit=50");
+    expect(
+      new Headers(pollCall?.[1].headers).get("x-dialwarden-background"),
+    ).toBe("1");
+    expect(
+      new Headers(readCall?.[1].headers).get("x-dialwarden-background"),
+    ).toBeNull();
   });
 
   it("throws an ApiError with the server code and details", async () => {

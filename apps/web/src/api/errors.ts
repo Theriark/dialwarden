@@ -49,6 +49,20 @@ const MESSAGES = new Map<string, string>([
   ["reset_invalid", "This reset link is no longer valid."],
   ["token_limit", "You hold the most API tokens an account may have."],
   ["token_not_found", "This token no longer exists."],
+  ["token_expired", "This API token has expired. Make a new one."],
+  [
+    "token_expiry_past",
+    "The expiry date has already passed. Pick a date in the future.",
+  ],
+  [
+    "password_too_common",
+    "This password is on a list of common passwords that attackers try first. Choose a longer or less usual one.",
+  ],
+  ["session_not_found", "This session has already ended."],
+  [
+    "reauth_required",
+    "Sign in again through single sign-on, then try once more.",
+  ],
   ["invalid_role_mapping", "A group maps to a role that cannot be given."],
   ["base_url_required", "Set BASE_URL on the server first."],
   ["oidc_url_refused", "The provider address is not allowed."],
@@ -229,9 +243,19 @@ export function errorMessage(error: unknown): string {
   return "Something went wrong.";
 }
 
-/** Field errors of a 400 validation answer, keyed by the field path. */
+/**
+ * Field errors of a 400 validation answer, keyed by the field path. A 422
+ * password_too_common (P10-A L18) belongs to the new password, whichever
+ * name the form sends it under, so it is set on both.
+ */
 export function fieldErrors(error: unknown): Map<string, string> {
   const out = new Map<string, string>();
+  if (error instanceof ApiError && error.code === "password_too_common") {
+    const words = MESSAGES.get(error.code) ?? "";
+    out.set("password", words);
+    out.set("newPassword", words);
+    return out;
+  }
   if (error instanceof ApiError && error.code === "validation") {
     for (const issue of error.body?.issues ?? []) {
       if (!out.has(issue.path)) {

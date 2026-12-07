@@ -255,6 +255,16 @@ export function TimelineRow({
 }
 
 /**
+ * The plain sentence for a restore that put secrets back (P10-A L9): the
+ * server counts the secret settings set to a value other than the live one.
+ */
+export function secretsRestoredWords(count: number): string {
+  return count === 1
+    ? "This restore put back 1 secret setting to an earlier value."
+    : `This restore put back ${count} secret settings to an earlier value.`;
+}
+
+/**
  * The pending list (dev-work-plan P6-C step 3): the change sets of this
  * server waiting for it to stop, oldest first, from GET pending (contract
  * C5), with the stop hook at hand when one can run it.
@@ -431,6 +441,9 @@ export function ServerHistoryPage() {
     [meta.data],
   );
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  // Stays on the page until dismissed or the next restore: a toast alone
+  // is gone before anyone acts on it.
+  const [secretsBack, setSecretsBack] = useState(0);
 
   const restore = useMutation({
     mutationFn: async (entry: Entry) => {
@@ -440,17 +453,20 @@ export function ServerHistoryPage() {
       // HTTP 200, and a partial restore must not claim success.
       let last: ChangeSet | null = null;
       let written = 0;
+      let secrets = 0;
       for (const snapshot of snapshotsToRestore(entry)) {
         last = await restoreSnapshot(snapshot.id);
+        secrets += last.secretsRestored ?? 0;
         if (last.status !== "applied" && last.status !== "pending") {
           break;
         }
         written += 1;
       }
-      return { last, written };
+      return { last, written, secrets };
     },
     onMutate: (entry) => {
       setRestoringId(entry.changeSetId);
+      setSecretsBack(0);
     },
     onSettled: () => {
       setRestoringId(null);
@@ -458,7 +474,9 @@ export function ServerHistoryPage() {
       void client.invalidateQueries({ queryKey: p4keys.settings(slug) });
       void client.invalidateQueries({ queryKey: p4keys.servers });
     },
-    onSuccess: ({ last, written }) => {
+    onSuccess: ({ last, written, secrets }) => {
+      setSecretsBack(secrets);
+      const secretNote = secrets > 0 ? ` ${secretsRestoredWords(secrets)}` : "";
       // The toast tells the truth about the files: pending means nothing
       // is written yet (the save dialog says the same), and a failure after
       // an earlier file applied says so instead of claiming nothing moved.
@@ -466,7 +484,7 @@ export function ServerHistoryPage() {
         toast.push({
           kind: "success",
           title: "Version restored",
-          description: "The files hold the older values again.",
+          description: `The files hold the older values again.${secretNote}`,
         });
         return;
       }
@@ -474,8 +492,7 @@ export function ServerHistoryPage() {
         toast.push({
           kind: "success",
           title: "Restore saved as pending",
-          description:
-            "The older values are written when the server is stopped next.",
+          description: `The older values are written when the server is stopped next.${secretNote}`,
         });
         return;
       }
@@ -548,6 +565,28 @@ export function ServerHistoryPage() {
           className="mb-4"
         />
       )}
+      {secretsBack > 0 ? (
+        <Alert
+          kind="warning"
+          title={secretsRestoredWords(secretsBack)}
+          className="mb-6"
+          action={
+            <Button
+              size="md"
+              variant="ghost"
+              onClick={() => {
+                setSecretsBack(0);
+              }}
+            >
+              Dismiss
+            </Button>
+          }
+        >
+          A password or key now holds an older value than before. Anyone or
+          anything that signs in with the newer one needs the older one again,
+          or change it once more.
+        </Alert>
+      ) : null}
       <div className="mb-6 empty:hidden">
         <PendingList slug={slug} access={access} />
       </div>
