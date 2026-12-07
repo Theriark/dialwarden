@@ -27,10 +27,10 @@ import {
 
 afterEach(resetAfterEach);
 
-function serverItem(access: "read" | "write") {
+function serverItem(access: "read" | "write", id = "home", name = "Home") {
   return {
-    id: "home",
-    name: "Home",
+    id,
+    name,
     packId: "palworld",
     displayName: "Palworld",
     os: "linux",
@@ -376,6 +376,69 @@ describe("SchedulesPage", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
+  // P10-B2 review L1: the grant is per server. An editor who writes A and
+  // reads B edits and deletes on A's row only, picks only A in the form and
+  // gets no read-only sentence.
+  it("decides per server for an editor with mixed grants (L1)", async () => {
+    stubViewport(1440);
+    stubWorld(([method, path]) => {
+      if (method === "GET" && path === "/api/v1/auth/session") {
+        return {
+          status: 200,
+          body: { ...OWNER, user: { ...OWNER.user, role: "editor" } },
+        };
+      }
+      if (method === "GET" && path === "/api/v1/servers") {
+        return {
+          status: 200,
+          body: {
+            items: [
+              serverItem("write", "alpha", "Alpha"),
+              serverItem("read", "bravo", "Bravo"),
+            ],
+          },
+        };
+      }
+      if (method === "GET" && path === "/api/v1/schedules") {
+        return {
+          status: 200,
+          body: {
+            items: [
+              schedule({ name: "On alpha", serverId: "alpha" }),
+              schedule({ name: "On bravo", serverId: "bravo" }),
+            ],
+          },
+        };
+      }
+      return undefined;
+    });
+    startRouter("/schedules");
+    await screen.findByText("On alpha");
+    expect(screen.queryByText(/You are signed in as/)).toBeNull();
+
+    const alpha = screen.getByText("On alpha").closest("li");
+    const bravo = screen.getByText("On bravo").closest("li");
+    expect(alpha).not.toBeNull();
+    expect(bravo).not.toBeNull();
+    if (alpha === null || bravo === null) return;
+    expect(within(alpha).getByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(within(alpha).getByRole("button", { name: "Delete" })).toBeTruthy();
+    expect(within(bravo).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(bravo).queryByRole("button", { name: "Delete" })).toBeNull();
+
+    const button = screen.getByRole("button", {
+      name: "New schedule",
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    const form = await screen.findByRole("form", { name: "New schedule" });
+    const picker = within(form).getByLabelText("Server") as HTMLSelectElement;
+    const offered = [...picker.options]
+      .map((option) => option.value)
+      .filter((value) => value !== "");
+    expect(offered).toEqual(["alpha"]);
+  });
+
   // P10-B2 review M1: an empty fleet is not a read grant. The owner keeps
   // the New button (disabled, nothing to pick) and sees no read-only
   // sentence.
@@ -400,7 +463,57 @@ describe("SchedulesPage", () => {
     expect(buttons.length).toBeGreaterThan(0);
     expect(buttons.every((button) => button.disabled)).toBe(true);
     expect(buttons[0]?.getAttribute("title")).toBe("Add a server first");
+    // The reason is visible text the disabled button points to (L2).
+    expect(
+      screen.getByText(
+        "Add a server first: a new schedule runs on a server you can write.",
+      ),
+    ).toBeTruthy();
+    expect(buttons[0]?.getAttribute("aria-describedby")).toBe(
+      "schedule-new-hint",
+    );
   });
+
+  // P10-B2 review L2: only the owner adds a server, so an admin or an editor
+  // with no grant is told to ask the owner, not to add one.
+  it.each(["admin", "editor"])(
+    "tells %s with an empty fleet to ask the owner (L2)",
+    async (role) => {
+      stubViewport(1440);
+      stubWorld(([method, path]) => {
+        if (method === "GET" && path === "/api/v1/auth/session") {
+          return {
+            status: 200,
+            body: { ...OWNER, user: { ...OWNER.user, role } },
+          };
+        }
+        if (method === "GET" && path === "/api/v1/servers") {
+          return { status: 200, body: { items: [] } };
+        }
+        if (method === "GET" && path === "/api/v1/schedules") {
+          return { status: 200, body: { items: [] } };
+        }
+        return undefined;
+      });
+      startRouter("/schedules");
+      await screen.findByText("No schedule yet");
+      expect(screen.queryByText(/You are signed in as/)).toBeNull();
+      expect(
+        screen.getByText(
+          "Ask the owner for a server or a write grant: a new schedule runs on a server you can write.",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByText(/Add a server first/)).toBeNull();
+      const buttons = screen.getAllByRole("button", {
+        name: "New schedule",
+      }) as HTMLButtonElement[];
+      expect(buttons.length).toBeGreaterThan(0);
+      expect(buttons.every((button) => button.disabled)).toBe(true);
+      expect(buttons[0]?.getAttribute("title")).toBe(
+        "Ask the owner for a server or a write grant",
+      );
+    },
+  );
 
   it("shows the error state, not a read grant, when the servers cannot be loaded (M1)", async () => {
     stubViewport(1440);

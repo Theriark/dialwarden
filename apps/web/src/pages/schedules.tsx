@@ -504,12 +504,22 @@ export function SchedulesPage() {
     return left.localeCompare(right);
   });
 
+  // Nothing to pick (P10-B2 review L2): only the owner adds a server
+  // (POST /api/v1/servers is owner-only), so an admin or an editor is told
+  // who to ask, in visible text the disabled button points to.
+  const noServerHint =
+    canWrite && writable.length === 0
+      ? user?.role === "owner"
+        ? "Add a server first"
+        : "Ask the owner for a server or a write grant"
+      : null;
   const newButton = canWrite ? (
     <Button
       variant="primary"
       icon={<Plus className="size-4" aria-hidden="true" />}
-      disabled={writable.length === 0}
-      title={writable.length === 0 ? "Add a server first" : undefined}
+      disabled={noServerHint !== null}
+      title={noServerHint ?? undefined}
+      aria-describedby={noServerHint === null ? undefined : "schedule-new-hint"}
       onClick={() => {
         setForm("new");
       }}
@@ -534,6 +544,13 @@ export function SchedulesPage() {
           where="every server listed here"
           className="mb-4"
         />
+      )}
+      {noServerHint === null ? null : (
+        <Alert kind="info" className="mb-4">
+          <span id="schedule-new-hint">
+            {noServerHint}: a new schedule runs on a server you can write.
+          </span>
+        </Alert>
       )}
       {all.length === 0 ? (
         <EmptyState
