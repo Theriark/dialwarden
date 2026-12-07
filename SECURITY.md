@@ -43,7 +43,8 @@ setups; do not leave them set on a production instance.
   access to the game folder only (a chrooted panel account is best).
 - SFTP reads stop at 16 MiB, also for a file that grows while it is read or
   whose size the server understates. A folder with more than 10 000
-  entries, or more than 4 MiB of names, is not listed.
+  entries (not counting `.` and `..`), or more than 4 MiB of names, is not
+  listed.
 - The data folder holds the snapshots (`snapshots/`) and backups
   (`backups/`) of your game files as plain files. Protect them like the key
   file: owner-only permissions (files 0600, folders 0700) and no other user

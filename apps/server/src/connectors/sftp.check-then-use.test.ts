@@ -478,6 +478,75 @@ describe("SFTP read, check then use (P10-A L1)", () => {
   });
 });
 
+// Test check T1: each of the five fields the check compares refuses on its
+// own. The folder is swapped for a link to a file outside the root that
+// differs from the real one in exactly that field, and swapped back before
+// the check, so only the field comparison can tell them apart.
+describe("SFTP read, the fields the check compares (P10-A L1, T1)", () => {
+  const differing: [string, (node: FileNode) => void][] = [
+    ["mode", (node) => (node.mode = S_IFREG | 0o600)],
+    ["size", (node) => (node.data = Buffer.from("a=22\n"))],
+    ["mtime", (node) => (node.mtime += 1)],
+    ["uid", (node) => (node.uid = 0)],
+    ["gid", (node) => (node.gid = 0)],
+  ];
+
+  it.each(differing)(
+    "drops the bytes when only %s differs",
+    async (_field, change) => {
+      const fs = new FakeFs();
+      fs.add(`${ROOT}/cfg/a.ini`, file("a=1\n"));
+      // Same length as the real file, so only the changed field differs.
+      const outside = file("a=2\n");
+      change(outside);
+      fs.add(`${OUTSIDE}/a.ini`, outside);
+      let swapped = false;
+      const { sftp } = await fakeServer(fs, {
+        beforeOpen: (path) => {
+          if (path !== `${ROOT}/cfg/a.ini`) return;
+          fs.swap(`${ROOT}/cfg`, OUTSIDE);
+          swapped = true;
+        },
+        beforeRead: () => {
+          if (!swapped) return;
+          fs.unswap(`${ROOT}/cfg`);
+          swapped = false;
+        },
+      });
+      try {
+        expect((await failureOf(sftp.read("cfg/a.ini")))?.code).toBe(
+          "PathEscape",
+        );
+      } finally {
+        await sftp.close();
+      }
+    },
+  );
+
+  // Test check T2: a link to another folder inside the root. The file it
+  // reaches looks the same in every field, so only "the path still
+  // resolves to itself" refuses it.
+  it("drops the bytes when the folder becomes a link to another folder inside the root", async () => {
+    const fs = new FakeFs();
+    fs.add(`${ROOT}/cfg/a.ini`, file("a=1\n"));
+    fs.add(`${ROOT}/other/a.ini`, file("b=9\n"));
+    const { sftp, served } = await fakeServer(fs, {
+      beforeOpen: (path) => {
+        if (path === `${ROOT}/cfg/a.ini`)
+          fs.swap(`${ROOT}/cfg`, `${ROOT}/other`);
+      },
+    });
+    try {
+      expect((await failureOf(sftp.read("cfg/a.ini")))?.code).toBe(
+        "PathEscape",
+      );
+    } finally {
+      await sftp.close();
+    }
+    expect(served.sent).toBeGreaterThan(0);
+  });
+});
+
 describe("SFTP write, check then use (P10-A L1, L2)", () => {
   it("writes a new and an existing file when nothing is swapped", async () => {
     const fs = gameFolder();
@@ -596,6 +665,61 @@ describe("SFTP folder list bound (P10-A L3)", () => {
       await sftp.close();
     }
     expect(served.open.size).toBe(0);
+  });
+
+  // Test check T3: a real server lists . and .. too; they are not entries.
+  // Exactly LIMITS.maxListEntries listable entries pass, one more is refused.
+  const withDots = (count: number) => (call: number) => {
+    if (call > Math.ceil(count / 1000)) return null;
+    const batch = names(
+      (call - 1) * 1000,
+      Math.min(1000, count - (call - 1) * 1000),
+    );
+    return call === 1
+      ? [{ filename: "." }, { filename: ".." }, ...batch]
+      : batch;
+  };
+
+  it("lists exactly the most entries, with . and .. in the answer", async () => {
+    const { sftp, served } = await fakeServer(new FakeFs(), {
+      readdir: withDots(LIMITS.maxListEntries),
+    });
+    try {
+      const listed = await sftp.list("");
+      expect(listed).toHaveLength(LIMITS.maxListEntries);
+      expect(listed.some((entry) => entry.name.startsWith("."))).toBe(false);
+    } finally {
+      await sftp.close();
+    }
+    expect(served.open.size).toBe(0);
+  });
+
+  it("refuses one entry more than the most, with . and .. in the answer", async () => {
+    const { sftp, served } = await fakeServer(new FakeFs(), {
+      readdir: withDots(LIMITS.maxListEntries + 1),
+    });
+    try {
+      refusedList(await failureOf(sftp.list("")));
+    } finally {
+      await sftp.close();
+    }
+    expect(served.open.size).toBe(0);
+  });
+
+  it("keeps reading after an answer of only . and ..", async () => {
+    const { sftp } = await fakeServer(new FakeFs(), {
+      readdir: (call) =>
+        call === 1
+          ? [{ filename: "." }, { filename: ".." }]
+          : call === 2
+            ? names(0, 3)
+            : null,
+    });
+    try {
+      expect(await sftp.list("")).toHaveLength(3);
+    } finally {
+      await sftp.close();
+    }
   });
 
   it("refuses a folder that never ends, and closes the handle", async () => {

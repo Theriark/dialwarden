@@ -148,6 +148,23 @@ function plainName(name: string): boolean {
   return name !== "" && name !== "." && name !== ".." && !name.includes("/");
 }
 
+/**
+ * READDIR on an open folder handle without ssh2's filter of . and ..
+ * (ssh2's full option, which @types/ssh2 does not declare).
+ */
+function readdirFull(
+  sftp: SFTPWrapper,
+  handle: Buffer,
+  callback: (error: Error | undefined, list: FileEntryWithStats[]) => void,
+): void {
+  const readdir = sftp.readdir.bind(sftp) as unknown as (
+    where: Buffer,
+    options: { readonly full: boolean },
+    done: typeof callback,
+  ) => void;
+  readdir(handle, { full: true }, callback);
+}
+
 /** The errors #request made for a drop; dropped() checks this, not text. */
 const DROPS = new WeakSet<ConnectorError>();
 
@@ -561,8 +578,9 @@ export class SftpConnector implements Connector {
   /**
    * The entries of a folder, read one READDIR answer at a time (ssh2's
    * readdir(path) would hold every entry of an endless folder in memory
-   * first, P10-A L3). More than LIMITS.maxListEntries entries or
-   * MAX_LIST_BYTES of names is refused; the handle is always closed.
+   * first, P10-A L3). The folder's own . and .. are skipped before anything
+   * is counted; more than LIMITS.maxListEntries other entries or
+   * MAX_LIST_BYTES of their names is refused. The handle is always closed.
    */
   async #listOf(
     sftp: SFTPWrapper,
@@ -574,13 +592,18 @@ export class SftpConnector implements Connector {
     })(sftp);
     try {
       const entries: { filename: string; attrs: { mode: number } }[] = [];
+      // One . and one .. per folder; a server that sends more gets them
+      // counted, so it cannot keep the loop going with them.
+      const dots = new Set<string>();
       let count = 0;
       let bytes = 0;
       for (;;) {
         const batch = await this.#request<FileEntryWithStats[] | null>(
           rel,
           (s, done) => {
-            s.readdir(handle, (error, list) => {
+            // full: ssh2 would drop . and .. itself, and an answer of only
+            // those would then look like an empty one, the end below.
+            readdirFull(s, handle, (error, list) => {
               // ssh2 reports the end of the folder as an EOF status error.
               if (
                 error !== undefined &&
@@ -598,18 +621,21 @@ export class SftpConnector implements Connector {
         // list instead is taken at its word, so it cannot keep the loop
         // going either.
         if (batch === null || batch.length === 0) return entries;
-        count += batch.length;
         for (const entry of batch) {
-          bytes += entry.filename.length + entry.longname.length + ENTRY_COST;
-        }
-        if (count > LIMITS.maxListEntries || bytes > MAX_LIST_BYTES) {
-          throw new ConnectorError(
-            "Connection",
-            `${rel || "."} is too large to list (more than ${LIMITS.maxListEntries} entries or ${MAX_LIST_BYTES / 1024 / 1024} MiB of names)`,
-          );
-        }
-        for (const entry of batch) {
-          entries.push({ filename: entry.filename, attrs: entry.attrs });
+          const name = entry.filename;
+          if ((name === "." || name === "..") && !dots.has(name)) {
+            dots.add(name);
+            continue;
+          }
+          count += 1;
+          bytes += name.length + entry.longname.length + ENTRY_COST;
+          if (count > LIMITS.maxListEntries || bytes > MAX_LIST_BYTES) {
+            throw new ConnectorError(
+              "Connection",
+              `${rel || "."} is too large to list (more than ${LIMITS.maxListEntries} entries or ${MAX_LIST_BYTES / 1024 / 1024} MiB of names)`,
+            );
+          }
+          entries.push({ filename: name, attrs: entry.attrs });
         }
       }
     } finally {
