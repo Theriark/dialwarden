@@ -5,6 +5,14 @@ settings:
   excludeLinksFromLockfile: false
   injectWorkspacePackages: true
 
+overrides:
+  dompurify: ^3.5.1
+
+patchedDependencies:
+  monaco-editor@0.58.0:
+    hash: b538296cef2dbb84598b0b95c52e2ff68f8d78cd8d030589eb3ec151d6a3b2e4
+    path: patches/monaco-editor@0.58.0.patch
+
 importers:
 
   .:
@@ -129,7 +137,7 @@ importers:
         version: 5.3.0
       '@monaco-editor/react':
         specifier: ^4.7.0
-        version: 4.7.0(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 4.7.0(monaco-editor@0.58.0(patch_hash=b538296cef2dbb84598b0b95c52e2ff68f8d78cd8d030589eb3ec151d6a3b2e4))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-alert-dialog':
         specifier: ^1.1.0
         version: 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -174,7 +182,7 @@ importers:
         version: 0.577.0(react@19.3.1)
       monaco-editor:
         specifier: ^0.58.0
-        version: 0.58.0
+        version: 0.58.0(patch_hash=b538296cef2dbb84598b0b95c52e2ff68f8d78cd8d030589eb3ec151d6a3b2e4)
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -1993,8 +2001,8 @@ packages:
   dom-accessibility-api@0.5.16:
     resolution: {integrity: sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.1:
+    resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
   drizzle-orm@0.45.4:
     resolution: {integrity: sha512-NiM1YZpJ2UxyeE67DpDDZ+Tsw4YLX3trSlkNT7Tm9eKoUNb1LvaAaQzXgYQsWs+AQ9TUmmwMmBOCXuqqxUWKKQ==}
@@ -3919,10 +3927,10 @@ snapshots:
     dependencies:
       state-local: 1.0.7
 
-  '@monaco-editor/react@4.7.0(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@monaco-editor/react@4.7.0(monaco-editor@0.58.0(patch_hash=b538296cef2dbb84598b0b95c52e2ff68f8d78cd8d030589eb3ec151d6a3b2e4))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@monaco-editor/loader': 1.7.0
-      monaco-editor: 0.58.0
+      monaco-editor: 0.58.0(patch_hash=b538296cef2dbb84598b0b95c52e2ff68f8d78cd8d030589eb3ec151d6a3b2e4)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
@@ -5190,7 +5198,7 @@ snapshots:
 
   dom-accessibility-api@0.5.16: {}
 
-  dompurify@3.4.17:
+  dompurify@3.5.1:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -5781,10 +5789,10 @@ snapshots:
 
   mkdirp@3.0.1: {}
 
-  monaco-editor@0.58.0:
+  monaco-editor@0.58.0(patch_hash=b538296cef2dbb84598b0b95c52e2ff68f8d78cd8d030589eb3ec151d6a3b2e4):
     dependencies:
       '@vscode/diff': 0.0.2-145
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       marked: 14.0.0
 
   ms@2.1.3: {}

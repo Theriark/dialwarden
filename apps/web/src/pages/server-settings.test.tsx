@@ -6,7 +6,8 @@
 // shows inline until the user edits that value (the code review findings
 // H2 and M3 of THE-2518, M6 and L4 of THE-2526).
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { entitlement, OWNER } from "../test/fixtures";
 import {
   resetAfterEach,
@@ -17,6 +18,25 @@ import {
 import { startRouter } from "../test/start";
 
 afterEach(resetAfterEach);
+
+// The setting fields' text controls are recorded (ids "setting-<key>"; the
+// page's own search box is left out), so a test can tell which fields one
+// keystroke re-renders on the real page, with the page's own handlers
+// (PR 37 test check T1).
+const fieldRenders = vi.hoisted(() => ({ ids: new Set<string>() }));
+vi.mock("../components/ui/field", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../components/ui/field")>();
+  return {
+    ...original,
+    TextField: (props: Parameters<typeof original.TextField>[0]) => {
+      if (props.id.startsWith("setting-") && props.id !== "setting-search") {
+        fieldRenders.ids.add(props.id);
+      }
+      return createElement(original.TextField, props);
+    },
+  };
+});
 
 const SETTING = {
   key: "expRate",
@@ -202,6 +222,48 @@ describe("ServerSettingsPage", () => {
     expect(field.disabled).toBe(false);
     expect(screen.queryByText(/You are signed in as/)).toBeNull();
   });
+
+  // The P10 target on the page itself: SettingField is memoised and the
+  // page hands it stable handlers (useCallback), so one keystroke in a
+  // 400-setting file re-renders the one field it touches. An unstable
+  // onFieldChange or onFieldReset re-renders all 400 and fails this.
+  it("re-renders only the edited field of 400 settings on a keystroke", async () => {
+    stubViewport(1280);
+    const many = Array.from({ length: 400 }, (_, index) => ({
+      ...SETTING,
+      key: `rate${index}`,
+      label: `Rate ${index}`,
+      locator: { kind: "ini", section: null, key: `Rate${index}` },
+    }));
+    const values = Object.fromEntries(many.map((item) => [item.key, 1]));
+    stubWorld(([method, path]) => {
+      if (method === "GET" && path === "/api/v1/servers/home/settings") {
+        return { status: 200, body: settingsAnswer({ values }) };
+      }
+      if (method === "GET" && path === "/api/v1/games/testpack/settings-meta") {
+        return { status: 200, body: { ...META, settings: many } };
+      }
+      return undefined;
+    });
+    startRouter("/servers/home/settings");
+    // By id: getByLabelText walks all 400 labels on every poll.
+    const field = await waitFor(() => {
+      const found = document.querySelector("#setting-rate217");
+      if (!(found instanceof HTMLInputElement)) {
+        throw new Error("the field of rate217 is not there yet");
+      }
+      return found;
+    });
+    // The first edit marks the field edited and shows the save bar; the
+    // second is a plain keystroke. Each re-renders that one field only.
+    for (const value of ["2", "3"]) {
+      fieldRenders.ids.clear();
+      fireEvent.change(field, { target: { value } });
+      expect(field.value).toBe(value);
+      expect([...fieldRenders.ids]).toEqual(["setting-rate217"]);
+    }
+    expect(screen.getByText("1 setting changed")).toBeTruthy();
+  }, 120_000);
 
   it("Reset discards the edit and the field falls back to the server answer", async () => {
     stubViewport(1280);
