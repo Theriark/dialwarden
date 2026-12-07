@@ -808,6 +808,7 @@ export class TeamService {
         prefix: apiTokens.prefix,
         createdAt: apiTokens.createdAt,
         lastUsedAt: apiTokens.lastUsedAt,
+        expiresAt: apiTokens.expiresAt,
       })
       .from(apiTokens)
       .where(eq(apiTokens.userId, userId))

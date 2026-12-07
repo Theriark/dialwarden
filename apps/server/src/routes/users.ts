@@ -4,6 +4,7 @@
 // and work on every plan (contract C1). The owner and admins manage users:
 // an admin only editors and viewers (D3); nobody changes their own role or
 // the owner. No route here takes an API token (D15).
+import { refuseCommonPassword } from "../auth/common-passwords.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ApiError } from "../http/errors.js";
@@ -206,6 +207,8 @@ export function userRoutes(app: FastifyInstance): void {
       },
     },
     async (request, reply) => {
+      // Before the link is used, so it stays valid for a better password.
+      refuseCommonPassword(request.body.password);
       const user = await team().useReset(request.body, request.ip);
       if (user.totpSecretEnc !== null || app.ctx.oidc.active()) {
         return reply.code(204).send(null);

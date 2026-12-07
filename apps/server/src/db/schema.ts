@@ -352,6 +352,8 @@ export const apiTokens = sqliteTable(
     prefix: text("prefix").notNull(),
     createdAt: text("created_at").notNull(),
     lastUsedAt: text("last_used_at"),
+    /** When the token stops working (L23); null: it never expires. */
+    expiresAt: text("expires_at"),
   },
   (table) => [index("api_tokens_user").on(table.userId)],
 );

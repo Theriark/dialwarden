@@ -24,6 +24,7 @@ import { ActivityService } from "./activity/service.js";
 import { registerAuditRecording } from "./audit/record.js";
 import { AuditService } from "./audit/service.js";
 import { bootstrapOwner, openFirstRunSetup } from "./auth/bootstrap.js";
+import { loadCommonPasswords } from "./auth/common-passwords.js";
 import { SetupToken } from "./auth/first-run.js";
 import { LoginLimiter } from "./auth/limiter.js";
 import { AuthService } from "./auth/service.js";
@@ -203,6 +204,8 @@ export async function buildApp(
 
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- the configured data folder
   mkdirSync(config.dataDir, { recursive: true, mode: 0o750 });
+  // L18: a missing or changed common-password list stops the start.
+  loadCommonPasswords();
   const appKey = loadAppKey(config.dataDir, config.appSecretKey);
   if (appKey.generated) {
     app.log.warn(

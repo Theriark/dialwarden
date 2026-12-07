@@ -1,5 +1,6 @@
 // First-run setup, sign-in, sign-out, profile, password and TOTP
 // (dev-work-plan P1-A step 3). P1-B builds the screens against these.
+import { refuseCommonPassword } from "../auth/common-passwords.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Readable } from "node:stream";
 import { z } from "zod";
@@ -150,6 +151,7 @@ export function authRoutes(app: FastifyInstance): void {
       },
     },
     async (request, reply) => {
+      refuseCommonPassword(request.body.password);
       const user = await app.ctx.auth.setup(request.body);
       closeFirstRunSetup(app, request);
       void reply.code(201);
@@ -286,6 +288,79 @@ export function authRoutes(app: FastifyInstance): void {
     },
   );
 
+  // The signed-in user's own sessions (X4, ASVS V3.3.4): list them, end one,
+  // or end every other one. Nobody sees or ends another user's sessions, and
+  // no API token reaches these routes (/api/v1/auth/).
+  const sessionListSchema = z.object({
+    items: z.array(
+      z.object({
+        id: z.string(),
+        createdAt: z.string(),
+        lastSeenAt: z.string(),
+        userAgent: z.string().nullable(),
+        current: z.boolean(),
+      }),
+    ),
+  });
+
+  api.get(
+    "/api/v1/auth/sessions",
+    {
+      config: { tokens: false },
+      schema: { tags: ["auth"], response: { 200: sessionListSchema } },
+    },
+    async (request) => {
+      const session = request.session;
+      if (session === null) throw new ApiError(401, "unauthenticated");
+      return {
+        items: app.ctx.sessions.listFor(session.user.id, session.id),
+      };
+    },
+  );
+
+  api.post(
+    "/api/v1/auth/sessions/sign-out-others",
+    {
+      config: { tokens: false },
+      schema: {
+        tags: ["auth"],
+        response: { 200: z.object({ ended: z.number().int() }) },
+      },
+    },
+    async (request) => {
+      const session = request.session;
+      if (session === null) throw new ApiError(401, "unauthenticated");
+      const ended = app.ctx.sessions.destroyForUser(
+        session.user.id,
+        session.id,
+      );
+      return { ended };
+    },
+  );
+
+  api.delete(
+    "/api/v1/auth/sessions/:id",
+    {
+      config: { tokens: false },
+      schema: {
+        tags: ["auth"],
+        params: z.object({ id: z.string().regex(/^[0-9a-f]{32}$/) }),
+      },
+    },
+    async (request, reply) => {
+      const session = request.session;
+      if (session === null) throw new ApiError(401, "unauthenticated");
+      const ended = app.ctx.sessions.destroyRef(
+        session.user.id,
+        request.params.id,
+      );
+      if (!ended.found) throw new ApiError(404, "session_not_found");
+      // Ending the current session signs this browser out.
+      if (ended.id === session.id) clearSessionCookie(app, reply);
+      return reply.code(204).send();
+    },
+  );
+
   // Public so an expired session still gets its cookie cleared; the guard
   // still checks the CSRF header whenever a session exists.
   api.post(
@@ -333,6 +408,7 @@ export function authRoutes(app: FastifyInstance): void {
         throw new ApiError(401, "unauthenticated");
       }
       const { currentPassword, newPassword } = request.body;
+      refuseCommonPassword(newPassword);
       await app.ctx.auth.changePassword(
         session.user.id,
         currentPassword,

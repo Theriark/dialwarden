@@ -15,6 +15,9 @@ const tokenViewSchema = z.object({
   prefix: z.string(),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),
+  /** When the token stops working; null: never (L23). */
+  expiresAt: z.string().nullable(),
+  expired: z.boolean(),
 });
 
 const idParams = z.object({ id: z.uuid() });
@@ -47,6 +50,8 @@ export function apiAccessRoutes(app: FastifyInstance): void {
         body: z.object({
           name: z.string().trim().min(1).max(100),
           role: z.enum(ASSIGNABLE_ROLES),
+          // Optional (L23): omitted or null, the token never expires.
+          expiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
         }),
         response: { 201: tokenViewSchema.extend({ token: z.string() }) },
       },

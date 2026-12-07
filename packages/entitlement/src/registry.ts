@@ -198,6 +198,10 @@ export const ALWAYS_FREE_ROUTES: readonly string[] = [
   "POST /api/v1/auth/logout",
   "PATCH /api/v1/auth/profile",
   "POST /api/v1/auth/password",
+  // The user's own sessions (P10-A X4): seeing and ending them is security.
+  "GET /api/v1/auth/sessions",
+  "POST /api/v1/auth/sessions/sign-out-others",
+  "DELETE /api/v1/auth/sessions/:id",
   "POST /api/v1/auth/totp/enrol",
   "POST /api/v1/auth/totp/enable",
   "POST /api/v1/auth/totp/disable",

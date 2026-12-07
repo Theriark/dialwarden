@@ -53,6 +53,26 @@ export interface NewSession {
 export const sessionId = (value: string): string =>
   createHash("sha256").update(value, "utf8").digest("hex");
 
+/**
+ * The id a session is shown and ended by (X4): derived from the stored id,
+ * so the list never names the database key.
+ */
+export const sessionRef = (id: string): string =>
+  createHash("sha256")
+    .update(`dialwarden-session-ref|${id}`, "utf8")
+    .digest("hex")
+    .slice(0, 32);
+
+/** One of the signed-in user's own sessions, as listed (X4). */
+export interface SessionView {
+  id: string;
+  createdAt: string;
+  lastSeenAt: string;
+  userAgent: string | null;
+  /** True for the session of the request that lists them. */
+  current: boolean;
+}
+
 export class SessionService {
   readonly #store: Store;
   readonly #now: () => Date;
@@ -149,15 +169,72 @@ export class SessionService {
     };
   }
 
+  /**
+   * The active sessions of a user, newest activity first (ASVS V3.3.4). A
+   * session past either limit is left out (and goes at the next purge).
+   */
+  listFor(userId: string, currentId: string): SessionView[] {
+    const now = this.#now().getTime();
+    return this.#store.db
+      .select({
+        id: sessions.id,
+        createdAt: sessions.createdAt,
+        lastSeenAt: sessions.lastSeenAt,
+        expiresAt: sessions.expiresAt,
+        userAgent: sessions.userAgent,
+      })
+      .from(sessions)
+      .where(eq(sessions.userId, userId))
+      .all()
+      .filter((row) => {
+        const expiresAt = Math.min(
+          Date.parse(row.expiresAt),
+          Date.parse(row.createdAt) + SESSION_MAX_MS,
+        );
+        const idle = now - Date.parse(row.lastSeenAt);
+        return now < expiresAt && idle < SESSION_IDLE_MS;
+      })
+      .sort((a, b) => (a.lastSeenAt < b.lastSeenAt ? 1 : -1))
+      .map((row) => ({
+        id: sessionRef(row.id),
+        createdAt: row.createdAt,
+        lastSeenAt: row.lastSeenAt,
+        userAgent: row.userAgent,
+        current: row.id === currentId,
+      }));
+  }
+
+  /**
+   * Ends one session of a user by its listed id; false when the user has no
+   * such session (another user's session is never found).
+   */
+  destroyRef(userId: string, ref: string): { found: boolean; id?: string } {
+    const rows = this.#store.db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.userId, userId))
+      .all();
+    const row = rows.find((item) => sessionRef(item.id) === ref);
+    if (row === undefined) return { found: false };
+    this.#store.db
+      .delete(sessions)
+      .where(and(eq(sessions.id, row.id), eq(sessions.userId, userId)))
+      .run();
+    return { found: true, id: row.id };
+  }
+
   destroy(id: string): void {
     this.#store.db.delete(sessions).where(eq(sessions.id, id)).run();
   }
 
-  /** Ends every session of a user, except the one given (password change). */
-  destroyForUser(userId: string, keep: string | null = null): void {
+  /**
+   * Ends every session of a user, except the one given (password change,
+   * sign out all other sessions). Returns how many ended.
+   */
+  destroyForUser(userId: string, keep: string | null = null): number {
     const mine = eq(sessions.userId, userId);
     const where = keep === null ? mine : and(mine, ne(sessions.id, keep));
-    this.#store.db.delete(sessions).where(where).run();
+    return this.#store.db.delete(sessions).where(where).run().changes;
   }
 
   #purgeExpired(now: Date): void {

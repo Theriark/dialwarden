@@ -204,6 +204,8 @@ export function renderNotices(packages, version, licenceText) {
     "It ships the third-party packages below, each under its own licence.",
     "This file is generated at build time from `pnpm licenses list --prod`.",
     "",
+    "SecLists common-password list: MIT, see docs/licences.md",
+    "",
   ];
   for (const pkg of packages) {
     parts.push("-".repeat(78));

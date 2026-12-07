@@ -430,6 +430,11 @@ const parkedBy = `
 ALTER TABLE change_sets ADD COLUMN parked_by TEXT;
 `;
 
+// P10-A L23 (Ruben, 7 Dec): an optional expiry per API token; null is never.
+const tokenExpiry = `
+ALTER TABLE api_tokens ADD COLUMN expires_at TEXT;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: init },
   { id: "0002_recovery_key", sql: recoveryKey },
@@ -442,6 +447,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0009_fleet", sql: fleet },
   { id: "0010_notifications", sql: notifications },
   { id: "0011_parked_by", sql: parkedBy },
+  { id: "0012_token_expiry", sql: tokenExpiry },
 ];
 
 /** The id of the newest migration this build knows. */

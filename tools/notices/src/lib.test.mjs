@@ -153,5 +153,9 @@ describe("renderNotices", () => {
     const text = renderNotices([abc], "27.0.0", licenceText);
     expect(text).toContain("THIRD-PARTY NOTICES for Dialwarden 27.0.0");
     expect(text).toContain("abc 1.0.0\nLicence: ISC\n\nISC text\n");
+    // P10-A L18: the bundled common-password list (Legal's line).
+    expect(text).toContain(
+      "SecLists common-password list: MIT, see docs/licences.md",
+    );
   });
 });
