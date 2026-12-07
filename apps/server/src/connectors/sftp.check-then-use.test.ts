@@ -706,6 +706,35 @@ describe("SFTP folder list bound (P10-A L3)", () => {
     expect(served.open.size).toBe(0);
   });
 
+  // Test check T4: only the folder's first . and first .. are free. A server
+  // that answers every READDIR with more of them gets them counted, so the
+  // list is refused instead of looping. The fake stops after a bounded number
+  // of answers (EOF), so a connector that skipped every dot ends with an
+  // empty list and the test fails fast instead of hanging.
+  it.each([".", ".."])(
+    "refuses a server that answers %s without end, and closes the handle",
+    async (dot) => {
+      const perAnswer = 100;
+      const most = LIMITS.maxListEntries / perAnswer + 50;
+      let calls = 0;
+      const { sftp, served } = await fakeServer(new FakeFs(), {
+        readdir: (call) => {
+          calls = call;
+          if (call > most) return null;
+          return Array.from({ length: perAnswer }, () => ({ filename: dot }));
+        },
+      });
+      try {
+        refusedList(await failureOf(sftp.list("")));
+      } finally {
+        await sftp.close();
+      }
+      expect(calls).toBeLessThanOrEqual(LIMITS.maxListEntries / perAnswer + 1);
+      expect(served.open.size).toBe(0);
+    },
+    10_000,
+  );
+
   it("keeps reading after an answer of only . and ..", async () => {
     const { sftp } = await fakeServer(new FakeFs(), {
       readdir: (call) =>
