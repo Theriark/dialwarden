@@ -4,10 +4,24 @@
 // validation, the secret masking, and the group accordion staying responsive.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useState } from "react";
+import { createElement, useCallback, useState } from "react";
 import type { Setting } from "@dialwarden/packs-schema";
 import { GroupSection } from "../../pages/server-settings";
 import { SettingField } from "./setting-field";
+
+// Every text control the fields draw is counted, so the 400-setting test
+// can tell how many fields one keystroke re-renders without a clock.
+const textFieldRenders = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../ui/field", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../ui/field")>();
+  return {
+    ...original,
+    TextField: (props: Parameters<typeof original.TextField>[0]) => {
+      textFieldRenders.count += 1;
+      return createElement(original.TextField, props);
+    },
+  };
+});
 
 afterEach(cleanup);
 
@@ -220,10 +234,12 @@ describe("GroupSection", () => {
     expect(screen.getByText("2 settings")).toBeTruthy();
   });
 
-  // The first render of 400 fields in jsdom is slow and not what is measured;
-  // the keystroke is. The field is memoised, so one keystroke re-renders one
-  // field, and the lookup goes by id because getByLabelText walks every label.
-  it("stays responsive with 400 settings (the P10 target is 200 ms)", () => {
+  // Responsiveness without a stopwatch: the field is memoised and the page
+  // hands it stable handlers, so one keystroke re-renders the edited field
+  // only, never the other 399. A wall-clock limit flaked on a loaded CI box
+  // (238 and 276 ms against 200 ms) without any real slowdown; the render
+  // count is what keeps the P10 target, and it does not depend on the box.
+  it("re-renders only the edited field of 400 settings on a keystroke (the P10 target)", () => {
     const many: Setting[] = Array.from({ length: 400 }, (_, index) =>
       setting({
         key: `rate${index}`,
@@ -237,10 +253,16 @@ describe("GroupSection", () => {
     for (const item of many) {
       values[item.key] = 1;
     }
-    // The harness holds the draft the way the page does, so the keystroke
-    // re-renders all 400 fields like it does in the real editor.
+    // The harness holds the draft and stable handlers the way the
+    // page does (useCallback in server-settings.tsx).
     function Harness() {
       const [draft, setDraft] = useState<Record<string, unknown>>({});
+      const onChange = useCallback((key: string, value: unknown) => {
+        setDraft((current) => ({ ...current, [key]: value }));
+      }, []);
+      const onReset = useCallback(() => {
+        /* not used here */
+      }, []);
       return (
         <GroupSection
           group={{ name: "Big", settings: many }}
@@ -249,25 +271,25 @@ describe("GroupSection", () => {
           issues={new Map()}
           disabled={false}
           phone={false}
-          onChange={(key, value) => {
-            setDraft((current) => ({ ...current, [key]: value }));
-          }}
-          onReset={() => {
-            /* not used here */
-          }}
+          onChange={onChange}
+          onReset={onReset}
         />
       );
     }
+    textFieldRenders.count = 0;
     const { container } = render(<Harness />);
+    expect(textFieldRenders.count).toBe(400);
     const input = container.querySelector("#setting-rate217");
     if (!(input instanceof HTMLInputElement)) {
       throw new Error("the field of rate217 is missing");
     }
-    fireEvent.change(input, { target: { value: "4" } });
-    const start = performance.now();
-    fireEvent.change(input, { target: { value: "42" } });
-    const took = performance.now() - start;
-    expect(input.value).toBe("42");
-    expect(took).toBeLessThan(200);
+    // The first edit marks the field edited; the second is a plain
+    // keystroke. Each re-renders the one field.
+    for (const value of ["4", "42"]) {
+      textFieldRenders.count = 0;
+      fireEvent.change(input, { target: { value } });
+      expect(input.value).toBe(value);
+      expect(textFieldRenders.count).toBe(1);
+    }
   }, 120_000);
 });
