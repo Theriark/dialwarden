@@ -5,6 +5,8 @@
 // v1/api endpoints. The shutdown message is a fixed string of the client,
 // never text from the UI. Redirects are never followed.
 import { isIPv6 } from "node:net";
+import { type Agent, fetch as undiciFetch } from "undici";
+import { pinHost, pinnedAgent, type ControlNetwork } from "./address.js";
 import {
   ControlError,
   LIMITS,
@@ -17,7 +19,7 @@ import {
 import { readCapped } from "./http.js";
 import { stateOf } from "./source-rcon.js";
 
-export interface PalworldRestOptions extends ControlTimeouts {
+export interface PalworldRestOptions extends ControlTimeouts, ControlNetwork {
   readonly host: string;
   readonly port: number;
   /** The REST user (the game only knows admin). */
@@ -116,9 +118,29 @@ export class PalworldRest implements GameControl {
       "utf8",
     ).toString("base64");
     const timeoutMs = this.#options.readMs ?? LIMITS.readMs;
+    // Resolved and checked once; the request goes to these addresses only.
+    const pinned = await pinHost(this.#options.host, this.#options);
+    const agent = pinnedAgent(
+      pinned,
+      this.#options.connectMs ?? LIMITS.connectMs,
+    );
+    try {
+      return await this.#send(url, request, authorization, timeoutMs, agent);
+    } finally {
+      await agent.destroy().catch(() => undefined);
+    }
+  }
+
+  async #send(
+    url: URL,
+    request: Request,
+    authorization: string,
+    timeoutMs: number,
+    agent: Agent,
+  ): Promise<string> {
     let response: Response;
     try {
-      response = await fetch(url, {
+      const answer = await undiciFetch(url, {
         method: request.method,
         headers: {
           authorization: `Basic ${authorization}`,
@@ -129,7 +151,9 @@ export class PalworldRest implements GameControl {
         ...(request.body === undefined ? {} : { body: request.body }),
         redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
+        dispatcher: agent,
       });
+      response = answer as unknown as Response;
     } catch (error) {
       throw new ControlError(
         "Connection",

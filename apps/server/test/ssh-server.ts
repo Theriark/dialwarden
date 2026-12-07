@@ -88,6 +88,10 @@ export async function startSshServer(
     { hostKeys: [options.hostKey.privateKey] },
     (client) => {
       clients.add(client);
+      // SFTP is request and answer: without this, Nagle's algorithm holds
+      // each small answer for the client's delayed ACK.
+      // (ssh2 has Connection.setNoDelay; @types/ssh2 does not declare it.)
+      (client as unknown as { setNoDelay(on: boolean): void }).setNoDelay(true);
       client.on("close", () => clients.delete(client));
       // A client that stops at the host key check drops the socket.
       client.on("error", () => undefined);

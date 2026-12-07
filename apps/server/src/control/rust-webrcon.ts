@@ -9,6 +9,8 @@
 // told apart on the wire, so the probe reports unknown. The URL holds the
 // password, so no error text ever names the address.
 import { connect, isIPv6 } from "node:net";
+import { WebSocket as UndiciWebSocket, type Dispatcher } from "undici";
+import { pinHost, pinnedAgent, type ControlNetwork } from "./address.js";
 import {
   allowedCommand,
   ControlError,
@@ -22,7 +24,7 @@ import {
 } from "./types.js";
 import { stateOf } from "./source-rcon.js";
 
-/** The WebSocket this client needs; Node 24 provides it globally. */
+/** The WebSocket this client needs (undici's, so it takes a dispatcher). */
 interface Socket {
   send(data: string): void;
   close(): void;
@@ -34,14 +36,6 @@ interface Socket {
     type: "message",
     listener: (event: { readonly data: unknown }) => void,
   ): void;
-}
-
-function webSocket(): new (url: string) => Socket {
-  const found = (globalThis as { WebSocket?: unknown }).WebSocket;
-  if (typeof found !== "function") {
-    throw new ControlError("Unsupported", "no WebSocket runtime");
-  }
-  return found as new (url: string) => Socket;
 }
 
 interface Waiter {
@@ -58,8 +52,12 @@ class Console {
   #identifier = 0;
   #waiters: Waiter[] = [];
 
-  constructor(url: string, connectMs: number) {
-    const socket = new (webSocket())(url);
+  /**
+   * The dispatcher connects to the pinned addresses only (P10-A X1); it is
+   * closed with the socket.
+   */
+  constructor(url: string, connectMs: number, dispatcher: Dispatcher) {
+    const socket: Socket = new UndiciWebSocket(url, { dispatcher });
     this.#socket = socket;
     socket.addEventListener("error", () => undefined);
     this.#opened = new Promise((resolve, reject) => {
@@ -114,6 +112,7 @@ class Console {
       waiter?.take(message);
     });
     socket.addEventListener("close", () => {
+      void dispatcher.close().catch(() => undefined);
       this.#failAll(
         new ControlError("Connection", "the Rust web console closed"),
       );
@@ -170,7 +169,7 @@ class Console {
   }
 }
 
-export interface RustWebRconOptions extends ControlTimeouts {
+export interface RustWebRconOptions extends ControlTimeouts, ControlNetwork {
   readonly host: string;
   readonly port: number;
   readonly password: string;
@@ -251,8 +250,14 @@ export class RustWebRcon implements GameControl {
     // only say that the handshake never happened, which also covers a
     // refused password. The TCP probe tells the two apart.
     const connectMs = this.#options.connectMs ?? LIMITS.connectMs;
+    // Resolved and checked once; both connections go to these addresses.
+    const pinned = await pinHost(this.#options.host, this.#options);
     await new Promise<void>((resolve, reject) => {
-      const socket = connect(this.#options.port, this.#options.host);
+      const socket = connect({
+        host: this.#options.host,
+        port: this.#options.port,
+        lookup: pinned.lookup,
+      });
       const timer = setTimeout(() => {
         socket.destroy();
         reject(
@@ -275,10 +280,12 @@ export class RustWebRcon implements GameControl {
         resolve();
       });
     });
+    const agent = pinnedAgent(pinned, connectMs);
     let session: Console;
     try {
-      session = new Console(url.href, connectMs);
+      session = new Console(url.href, connectMs, agent);
     } catch (error) {
+      void agent.destroy().catch(() => undefined);
       // The WebSocket constructor throws a SyntaxError on a URL it cannot
       // use; as a ControlError it answers control_error, never a 500.
       throw new ControlError(

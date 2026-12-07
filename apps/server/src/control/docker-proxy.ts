@@ -8,6 +8,8 @@
 // a found container gives running or stopped. The container is looked up
 // again right before every action, and the id is validated before it goes
 // into a path, so nothing but the labelled container is ever touched.
+import { type Agent, fetch as undiciFetch } from "undici";
+import { pinHost, pinnedAgent, type ControlNetwork } from "./address.js";
 import { readCapped } from "./http.js";
 import {
   ControlError,
@@ -39,7 +41,7 @@ function usableLabel(label: string): boolean {
   );
 }
 
-export interface DockerProxyOptions extends ControlTimeouts {
+export interface DockerProxyOptions extends ControlTimeouts, ControlNetwork {
   /** The base URL of the docker-socket-proxy, http or https, no path. */
   readonly url: string;
   /** Only containers carrying this label are ever touched. */
@@ -55,8 +57,11 @@ interface ContainerEntry {
 export class DockerProxy implements GameControl {
   readonly kind = "dockerProxy" as const;
   readonly #base: string;
+  readonly #host: string;
   readonly #label: string;
   readonly #readMs: number;
+  readonly #connectMs: number;
+  readonly #network: ControlNetwork;
 
   constructor(options: DockerProxyOptions) {
     const url = URL.parse(options.url);
@@ -79,8 +84,11 @@ export class DockerProxy implements GameControl {
       throw new ControlError("Refused", "the container label is not usable");
     }
     this.#base = `${url.protocol}//${url.host}`;
+    this.#host = host;
     this.#label = options.containerLabel;
     this.#readMs = options.readMs ?? LIMITS.readMs;
+    this.#connectMs = options.connectMs ?? LIMITS.connectMs;
+    this.#network = options;
   }
 
   async probe(): Promise<ProbeResult> {
@@ -164,13 +172,30 @@ export class DockerProxy implements GameControl {
    * already in that state; both are success and return "".
    */
   async #request(method: "GET" | "POST", path: string): Promise<string> {
+    // Resolved and checked once; the request goes to these addresses only.
+    const pinned = await pinHost(this.#host, this.#network);
+    const agent = pinnedAgent(pinned, this.#connectMs);
+    try {
+      return await this.#send(method, path, agent);
+    } finally {
+      await agent.destroy().catch(() => undefined);
+    }
+  }
+
+  async #send(
+    method: "GET" | "POST",
+    path: string,
+    agent: Agent,
+  ): Promise<string> {
     let response: Response;
     try {
-      response = await fetch(`${this.#base}${path}`, {
+      const answer = await undiciFetch(`${this.#base}${path}`, {
         method,
         redirect: "error",
         signal: AbortSignal.timeout(this.#readMs),
+        dispatcher: agent,
       });
+      response = answer as unknown as Response;
     } catch (error) {
       throw new ControlError("Connection", "the proxy is unreachable", error);
     }

@@ -28,12 +28,23 @@ setups; do not leave them set on a production instance.
 
 ## Known limitations
 
-- SFTP servers: a file is checked against the server folder when it is
-  opened, not again after an atomic rename, and reads and folder lists have
-  no size limit yet. A process on the game host that can write the config
-  folder could use the gap between the check and the read or write. Give the
-  SFTP account access to the game folder only (a chrooted panel account is
-  best).
+- SFTP servers: SFTP offers no open file to check, so a path is checked
+  against the server folder before it is used and checked again afterwards.
+  A read is dropped unless the path still leads to the same place inside the
+  server folder and names a file with the size, time, owner and mode of the
+  one read. A write whose file ends up outside the server folder after the
+  rename is reported as refused, but it is not undone: removing it by path
+  would follow the same link. This narrows the gap between the check and the
+  use but cannot close it. A process on the game host that can write the
+  config folder can still swap a folder for a link just before a save and
+  back before the check after it, and so put the config file wherever the
+  SFTP account can write; a read outside the folder still gets through when
+  that file has the same size, time, owner and mode. Give the SFTP account
+  access to the game folder only (a chrooted panel account is best).
+- SFTP reads stop at 16 MiB, also for a file that grows while it is read or
+  whose size the server understates. A folder with more than 10 000
+  entries (not counting `.` and `..`), or more than 4 MiB of names, is not
+  listed.
 - The data folder holds the snapshots (`snapshots/`) and backups
   (`backups/`) of your game files as plain files. Protect them like the key
   file: owner-only permissions (files 0600, folders 0700) and no other user
