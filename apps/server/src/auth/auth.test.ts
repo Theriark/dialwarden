@@ -337,6 +337,29 @@ describe("session lifetime", () => {
     expect((await sessionRead(app, owner.cookie)).statusCode).toBe(401);
   });
 
+  it("counts any other header value as activity", async () => {
+    const clock = manualClock();
+    current = await testApp({ now: clock.now });
+    const { app } = current;
+    const owner = await setupOwner(app);
+    const read = (value: string) =>
+      app.inject({
+        method: "GET",
+        url: "/api/v1/auth/session",
+        headers: { cookie: owner.cookie, [BACKGROUND_HEADER]: value },
+      });
+    // Only "1" marks a background poll; "0" and an empty value extend the
+    // idle window like a normal request.
+    clock.advance(25 * MINUTE);
+    expect((await read("0")).statusCode).toBe(200);
+    clock.advance(25 * MINUTE);
+    expect((await read("")).statusCode).toBe(200);
+    clock.advance(25 * MINUTE);
+    expect((await read("0")).statusCode).toBe(200);
+    clock.advance(30 * MINUTE);
+    expect((await read("0")).statusCode).toBe(401);
+  });
+
   it("lets a real request extend the idle window", async () => {
     const clock = manualClock();
     current = await testApp({ now: clock.now });

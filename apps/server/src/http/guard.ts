@@ -25,6 +25,7 @@ import { timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  BACKGROUND_HEADER,
   SESSION_COOKIE,
   sessionCookieName,
   type NewSession,
@@ -66,8 +67,9 @@ function readSession(app: FastifyInstance, request: FastifyRequest): void {
     return;
   }
   request.session = app.ctx.sessions.resolve(unsigned.value, {
-    // BACKGROUND_HEADER: a background poll is not session activity (L14).
-    background: request.headers["x-dialwarden-background"] === "1",
+    // A background poll is not session activity (L14).
+    // eslint-disable-next-line security/detect-object-injection -- constant header name
+    background: request.headers[BACKGROUND_HEADER] === "1",
   });
   if (request.session !== null) {
     request.principal = app.ctx.team.principalOf(request.session.user);
