@@ -131,6 +131,12 @@ export interface ControlTimeouts {
 export type AllowList = readonly string[];
 
 const HOST_LABEL = /^[A-Za-z0-9-]{1,63}$/;
+/**
+ * A last label that is all digits or 0x hex. inet_aton reads such a name as
+ * an IPv4 address (2852039166, 0xa9fea9fe, 169.254.43518, 0x7f.1 are all
+ * 169.254.169.254 or 127.0.0.1), and no public name ends in one (P10-A N3).
+ */
+const NUMERIC_LABEL = /^(?:[0-9]+|0x[0-9a-f]*)$/i;
 
 /**
  * Address ranges no control client reaches (P10-A L6): link-local (where
@@ -145,7 +151,7 @@ const REFUSED_RANGES = new Set([
 ]);
 
 /** True when an IP address literal is outside REFUSED_RANGES. */
-function usableAddress(value: string): boolean {
+export function usableAddress(value: string): boolean {
   const bare = value.split("%")[0] ?? "";
   if (!ipaddr.isValid(bare)) return false;
   let address = ipaddr.parse(bare);
@@ -168,19 +174,20 @@ function usableAddress(value: string): boolean {
  * port, user, brackets or path), the rule the SFTP connector applies
  * (routes/connectors.ts isHost). A host like evil.example/x? would otherwise
  * move a request, credentials included, to another address. An address in
- * a refused range (link-local, metadata) is not usable either (P10-A L6).
+ * a refused range (link-local, metadata) is not usable either (P10-A L6),
+ * nor is a name the resolver would read as a numeric IPv4 address (P10-A
+ * N3). What a name resolves to is checked when a client connects
+ * (address.ts pinHost).
  */
 export function usableHost(value: string): boolean {
   if (isIP(value) !== 0) return usableAddress(value);
   if (value === "" || value.length > 253) return false;
-  return value
-    .split(".")
-    .every(
-      (label) =>
-        HOST_LABEL.test(label) &&
-        !label.startsWith("-") &&
-        !label.endsWith("-"),
-    );
+  const labels = value.split(".");
+  if (NUMERIC_LABEL.test(labels.at(-1) ?? "")) return false;
+  return labels.every(
+    (label) =>
+      HOST_LABEL.test(label) && !label.startsWith("-") && !label.endsWith("-"),
+  );
 }
 
 /** A TCP or UDP port: an integer from 1 to 65535. */

@@ -214,6 +214,12 @@ describe("control resolver: overrides cannot redirect a client", () => {
     "http://evil.example",
     "[::1]:80",
     "",
+    // P10-A N3: numeric IPv4 spellings of 169.254.169.254 and 127.0.0.1.
+    "2852039166",
+    "0xA9FEA9FE",
+    "0251.0376.0251.0376",
+    "169.254.43518",
+    "0x7f.1",
   ])("refuses the override host %j", async (host) => {
     await expect(
       probeOptions({
@@ -223,6 +229,34 @@ describe("control resolver: overrides cannot redirect a client", () => {
       }),
     ).rejects.toMatchObject({ code: "Refused" });
   });
+
+  // P10-A N3: hostOf refuses a numeric spelling of the server's own host
+  // too, and keeps LAN addresses and plain names.
+  it.each(["2852039166", "0x7f.1"])(
+    "refuses the server host %j",
+    async (host) => {
+      await expect(
+        probeOptions({ probe: palworldProbe, context: context(values, host) }),
+      ).rejects.toMatchObject({ code: "Refused" });
+    },
+  );
+
+  it.each(["10.0.0.5", "game.example.com", "my-host"])(
+    "keeps the host %j",
+    async (host) => {
+      const resolved = await probeOptions({
+        probe: palworldProbe,
+        override: { host },
+        context: context(values),
+      });
+      expect(resolved?.options).toMatchObject({ host });
+      const fallback = await probeOptions({
+        probe: palworldProbe,
+        context: context(values, host),
+      });
+      expect(fallback?.options).toMatchObject({ host });
+    },
+  );
 
   it.each([0, 70_000, 1.5, -1])(
     "refuses the override port %j",

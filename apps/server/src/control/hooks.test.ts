@@ -980,7 +980,18 @@ describe("the hook run API and its roles (contract C7)", () => {
     });
     expect(metadata.statusCode).toBe(422);
     expect(metadata.json()).toMatchObject({ error: "hook_command_not_usable" });
-    for (const host of ["169.254.169.254", "fe80::1", "0.0.0.0", "224.0.0.1"]) {
+    // P10-A N3: numeric IPv4 spellings of 169.254.169.254 and 127.0.0.1.
+    for (const host of [
+      "169.254.169.254",
+      "fe80::1",
+      "0.0.0.0",
+      "224.0.0.1",
+      "2852039166",
+      "0xA9FEA9FE",
+      "0251.0376.0251.0376",
+      "169.254.43518",
+      "0x7f.1",
+    ]) {
       const probe = await putHooks(api, slug, {
         probes: { palworldRest: { host } },
       });
@@ -989,7 +1000,13 @@ describe("the hook run API and its roles (contract C7)", () => {
         error: "probe_host_not_usable",
       });
     }
-    for (const host of ["10.0.0.8", "127.0.0.1"]) {
+    for (const host of [
+      "10.0.0.8",
+      "127.0.0.1",
+      "10.0.0.5",
+      "game.example.com",
+      "my-host",
+    ]) {
       const probe = await putHooks(api, slug, {
         probes: { palworldRest: { host } },
       });

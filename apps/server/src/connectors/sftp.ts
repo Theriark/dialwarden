@@ -17,6 +17,13 @@
 // A server whose realpath does not resolve symbolic links is not trusted
 // with them: a link where a file is expected is refused.
 //
+// SFTP has no descriptor to check, so a folder swapped for a symbolic link
+// between the check and the use is caught afterwards (P10-A L1, L2): a read
+// is dropped unless the path still resolves to itself and names a file with
+// the size, time, owner and mode of the open handle; a write whose target
+// resolves elsewhere after the rename is reported as escaped and nothing is
+// removed. This narrows the gap; a chrooted SFTP account closes it.
+//
 // Writes: a temp file next to the target (created exclusively, 0600), the
 // bytes, the owner and group, the mode, fsync when the server offers
 // fsync@openssh.com, then posix-rename@openssh.com over the target. Without
@@ -26,15 +33,22 @@
 //
 // Time and size bounds: the handshake has readyTimeout, every request has an
 // operation timeout after which the connection is dropped, files are at most
-// LIMITS.maxFileBytes. A drop is a request that timed out, or one that failed
-// without an SFTP status answer (ssh2 fails the requests in flight with "No
-// response from server" when the channel closes, sometimes before the client
-// reports the loss). A dropped connection is opened again on the next call;
+// LIMITS.maxFileBytes, and a folder list is refused once it passes
+// LIMITS.maxListEntries entries or MAX_LIST_BYTES of names (P10-A L3). A
+// drop is a request that timed out, or one that failed without an SFTP
+// status answer (ssh2 fails the requests in flight with "No response from
+// server" when the channel closes, sometimes before the client reports the
+// loss). A dropped connection is opened again on the next call;
 // reads (stat, read, list, realpath) are retried once after a drop, writes
 // never.
 import { randomBytes } from "node:crypto";
 import { posix } from "node:path";
-import type { ConnectConfig, SFTPWrapper, Stats } from "ssh2";
+import type {
+  ConnectConfig,
+  FileEntryWithStats,
+  SFTPWrapper,
+  Stats,
+} from "ssh2";
 import SftpClient from "ssh2-sftp-client";
 import { hostKeyId } from "./host-key.js";
 import { sha256Hex } from "./local.js";
@@ -81,7 +95,12 @@ export interface SftpOptions {
 /** SFTP status codes (draft-ietf-secsh-filexfer-02). */
 const NO_SUCH_FILE = 2;
 const PERMISSION_DENIED = 3;
+const EOF = 1;
 const CHUNK = 32 * 1024;
+/** The most bytes of names a folder list reads (P10-A L3). */
+const MAX_LIST_BYTES = 4 * 1024 * 1024;
+/** What one listed entry costs besides its names (attributes, the object). */
+const ENTRY_COST = 64;
 const S_IFMT = 0o170000;
 const S_IFDIR = 0o040000;
 const S_IFREG = 0o100000;
@@ -394,7 +413,7 @@ export class SftpConnector implements Connector {
     try {
       const root = await this.#run(async (sftp) => {
         const found = await this.#rootOf(sftp);
-        await this.#readdir(sftp, found, "the server root");
+        await this.#listOf(sftp, found, "the server root");
         return found;
       }, true);
       const result: ConnectorTestResult = { ok: true, root };
@@ -441,6 +460,19 @@ export class SftpConnector implements Connector {
     }, true);
   }
 
+  #fstatOf(sftp: SFTPWrapper, handle: Buffer, rel: string): Promise<Stats> {
+    return this.#request<Stats>(rel, (s, done) => {
+      s.fstat(handle, (error, stats) => done(error, stats));
+    })(sftp);
+  }
+
+  /**
+   * Reads the file at path, a real path #existing checked. A folder swapped
+   * for a link between that check and the open makes the open follow it,
+   * so afterwards the path must still resolve to itself, inside the root,
+   * and name a file that looks like the open one (P10-A L1); otherwise the
+   * bytes are dropped.
+   */
   async #readFile(
     sftp: SFTPWrapper,
     path: string,
@@ -450,9 +482,7 @@ export class SftpConnector implements Connector {
       s.open(path, "r", (error, h) => done(error, h));
     })(sftp);
     try {
-      const stats = await this.#request<Stats>(rel, (s, done) => {
-        s.fstat(handle, (error, st) => done(error, st));
-      })(sftp);
+      const stats = await this.#fstatOf(sftp, handle, rel);
       if ((stats.mode & S_IFMT) !== S_IFREG) {
         throw new ConnectorError("NotFound", `${rel} is not a file`);
       }
@@ -469,7 +499,7 @@ export class SftpConnector implements Connector {
             if (
               error !== undefined &&
               error !== null &&
-              statusOf(error) === 1
+              statusOf(error) === EOF
             ) {
               done(undefined, 0);
             } else {
@@ -484,10 +514,41 @@ export class SftpConnector implements Connector {
           throw new ConnectorError("Connection", `${rel} is too large to read`);
         }
       }
+      const opened = await this.#fstatOf(sftp, handle, rel);
+      await this.#assertStillAt(sftp, path, opened, rel);
       const bytes = new Uint8Array(Buffer.concat(chunks, total));
       return { bytes, sha256: sha256Hex(bytes) };
     } finally {
       await this.#close(sftp, handle, rel).catch(() => undefined);
+    }
+  }
+
+  /** PathEscape unless path still resolves to itself and names opened. */
+  async #assertStillAt(
+    sftp: SFTPWrapper,
+    path: string,
+    opened: Stats,
+    rel: string,
+  ): Promise<void> {
+    const root = await this.#rootOf(sftp);
+    const again = await this.#realpathOf(sftp, path, rel);
+    const named =
+      again === path && insideRoot(root, again)
+        ? await this.#lstatOf(sftp, again, rel)
+        : null;
+    if (
+      named === null ||
+      (named.mode & S_IFMT) !== S_IFREG ||
+      named.mode !== opened.mode ||
+      named.size !== opened.size ||
+      named.mtime !== opened.mtime ||
+      named.uid !== opened.uid ||
+      named.gid !== opened.gid
+    ) {
+      throw new ConnectorError(
+        "PathEscape",
+        `${rel} leads out of the server root or changed while it was read`,
+      );
     }
   }
 
@@ -497,13 +558,63 @@ export class SftpConnector implements Connector {
     })(sftp);
   }
 
-  #readdir(sftp: SFTPWrapper, path: string, rel: string) {
-    return this.#request<{ filename: string; attrs: { mode: number } }[]>(
-      rel,
-      (s, done) => {
-        s.readdir(path, (error, list) => done(error, list));
-      },
-    )(sftp);
+  /**
+   * The entries of a folder, read one READDIR answer at a time (ssh2's
+   * readdir(path) would hold every entry of an endless folder in memory
+   * first, P10-A L3). More than LIMITS.maxListEntries entries or
+   * MAX_LIST_BYTES of names is refused; the handle is always closed.
+   */
+  async #listOf(
+    sftp: SFTPWrapper,
+    path: string,
+    rel: string,
+  ): Promise<{ filename: string; attrs: { mode: number } }[]> {
+    const handle = await this.#request<Buffer>(rel, (s, done) => {
+      s.opendir(path, (error, h) => done(error, h));
+    })(sftp);
+    try {
+      const entries: { filename: string; attrs: { mode: number } }[] = [];
+      let count = 0;
+      let bytes = 0;
+      for (;;) {
+        const batch = await this.#request<FileEntryWithStats[] | null>(
+          rel,
+          (s, done) => {
+            s.readdir(handle, (error, list) => {
+              // ssh2 reports the end of the folder as an EOF status error.
+              if (
+                error !== undefined &&
+                error !== null &&
+                statusOf(error) === EOF
+              ) {
+                done(undefined, null);
+              } else {
+                done(error, list);
+              }
+            });
+          },
+        )(sftp);
+        // A real server ends a folder with EOF; one that answers an empty
+        // list instead is taken at its word, so it cannot keep the loop
+        // going either.
+        if (batch === null || batch.length === 0) return entries;
+        count += batch.length;
+        for (const entry of batch) {
+          bytes += entry.filename.length + entry.longname.length + ENTRY_COST;
+        }
+        if (count > LIMITS.maxListEntries || bytes > MAX_LIST_BYTES) {
+          throw new ConnectorError(
+            "Connection",
+            `${rel || "."} is too large to list (more than ${LIMITS.maxListEntries} entries or ${MAX_LIST_BYTES / 1024 / 1024} MiB of names)`,
+          );
+        }
+        for (const entry of batch) {
+          entries.push({ filename: entry.filename, attrs: entry.attrs });
+        }
+      }
+    } finally {
+      await this.#close(sftp, handle, rel).catch(() => undefined);
+    }
   }
 
   #rename(
@@ -586,11 +697,41 @@ export class SftpConnector implements Connector {
       const token = randomBytes(6).toString("hex");
       const temp = tempName(target, token);
       await this.#writeTemp(sftp, temp, bytes, { mode, uid, gid }, rel);
+      let aside: string | null;
       try {
-        await this.#replace(sftp, temp, target, existing !== null, token, rel);
+        aside = await this.#replace(
+          sftp,
+          temp,
+          target,
+          existing !== null,
+          token,
+          rel,
+        );
       } catch (error) {
         await this.#unlink(sftp, temp, rel).catch(() => undefined);
         throw error;
+      }
+      // The rename went by path: a folder swapped for a link before it put
+      // the file where the link points. The target's real path then differs;
+      // the write is reported as escaped and nothing is removed, not even
+      // the old file set aside, because an unlink by path would follow the
+      // same link (P10-A L1, as local.ts).
+      const landed = await this.#realpathOf(sftp, target, rel).catch(
+        (error: unknown) => {
+          if (error instanceof ConnectorError && error.code === "NotFound") {
+            return null;
+          }
+          throw error;
+        },
+      );
+      if (landed !== target || !insideRoot(await this.#rootOf(sftp), landed)) {
+        throw new ConnectorError(
+          "PathEscape",
+          `${rel} leads out of the server root`,
+        );
+      }
+      if (aside !== null) {
+        await this.#unlink(sftp, aside, rel).catch(() => undefined);
       }
       return sha256Hex(bytes);
     }, false);
@@ -649,6 +790,11 @@ export class SftpConnector implements Connector {
     }
   }
 
+  /**
+   * Puts temp in target's place. Returns the old file's aside name when the
+   * plain-rename fallback set it aside; the caller removes it once the
+   * target is checked.
+   */
   async #replace(
     sftp: SFTPWrapper,
     temp: string,
@@ -656,11 +802,11 @@ export class SftpConnector implements Connector {
     targetExists: boolean,
     token: string,
     rel: string,
-  ): Promise<void> {
-    if (await this.#posixRename(sftp, temp, target, rel)) return;
+  ): Promise<string | null> {
+    if (await this.#posixRename(sftp, temp, target, rel)) return null;
     if (!targetExists) {
       await this.#rename(sftp, temp, target, rel);
-      return;
+      return null;
     }
     const aside = asideName(target, token);
     await this.#rename(sftp, target, aside, rel);
@@ -670,21 +816,20 @@ export class SftpConnector implements Connector {
       await this.#rename(sftp, aside, target, rel).catch(() => undefined);
       throw error;
     }
-    await this.#unlink(sftp, aside, rel).catch(() => undefined);
+    return aside;
   }
 
   async list(rel: string): Promise<ListEntry[]> {
     return this.#run(async (sftp) => {
       const real = await this.#existing(sftp, rel);
-      const entries = await this.#readdir(sftp, real, rel);
+      const entries = await this.#listOf(sftp, real, rel);
       return entries
         .filter((entry) => plainName(entry.filename))
         .map((entry) => ({
           name: entry.filename,
           type: typeOfMode(entry.attrs.mode),
         }))
-        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-        .slice(0, LIMITS.maxListEntries);
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     }, true);
   }
 

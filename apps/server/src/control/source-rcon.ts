@@ -11,6 +11,7 @@
 // operation waits for.
 import { randomInt } from "node:crypto";
 import { connect, type Socket } from "node:net";
+import { pinHost, type ControlNetwork } from "./address.js";
 import {
   allowedCommand,
   checkLineSafePassword,
@@ -122,7 +123,7 @@ class FrameReader {
   }
 }
 
-export interface SourceRconOptions extends ControlTimeouts {
+export interface SourceRconOptions extends ControlTimeouts, ControlNetwork {
   readonly host: string;
   readonly port: number;
   readonly password: string;
@@ -145,8 +146,10 @@ async function operate(
   checkLineSafePassword(options.password);
   const connectMs = options.connectMs ?? LIMITS.connectMs;
   const readMs = options.readMs ?? LIMITS.readMs;
+  // Resolved and checked once; the socket goes to these addresses only.
+  const { lookup } = await pinHost(options.host, options);
   const socket = await new Promise<Socket>((resolve, reject) => {
-    const made = connect(options.port, options.host);
+    const made = connect({ host: options.host, port: options.port, lookup });
     const timer = setTimeout(() => {
       made.destroy();
       reject(new ControlError("Timeout", "the RCON port did not answer"));

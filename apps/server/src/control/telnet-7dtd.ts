@@ -9,6 +9,7 @@
 // the socket goes quiet. Telnet IAC negotiation bytes are stripped; nothing
 // else about the stream is interpreted.
 import { connect, type Socket } from "node:net";
+import { pinHost, type ControlNetwork } from "./address.js";
 import {
   allowedCommand,
   checkLineSafePassword,
@@ -163,7 +164,7 @@ class Console {
   }
 }
 
-export interface Telnet7dtdOptions extends ControlTimeouts {
+export interface Telnet7dtdOptions extends ControlTimeouts, ControlNetwork {
   readonly host: string;
   readonly port: number;
   /** The telnet password; the pack probe reads it from serverconfig.xml. */
@@ -178,8 +179,10 @@ export interface Telnet7dtdOptions extends ControlTimeouts {
 
 /** Connects and hands over the console; probe and actions share it. */
 async function connectConsole(options: Telnet7dtdOptions): Promise<Console> {
+  // Resolved and checked once; the socket goes to these addresses only.
+  const { lookup } = await pinHost(options.host, options);
   const socket = await new Promise<Socket>((resolve, reject) => {
-    const made = connect(options.port, options.host);
+    const made = connect({ host: options.host, port: options.port, lookup });
     const timer = setTimeout(() => {
       made.destroy();
       reject(new ControlError("Timeout", "the telnet port did not answer"));
