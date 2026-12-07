@@ -3,8 +3,13 @@
 // behind https). The database keeps only its SHA-256, so a database copy holds
 // no usable session. Each session has its own CSRF token, which every state
 // changing request must send back in the X-CSRF-Token header.
+//
+// Lifetime (L14, ASVS L2 V3.3, Ruben 7 Dec): a session ends after 30 minutes
+// without a real request, and 12 hours after sign-in whatever the activity.
+// A request with X-Dialwarden-Background: 1 (the web app's background polls)
+// is authenticated as usual but does not count as activity.
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, lt, ne, or } from "drizzle-orm";
+import { and, eq, lte, ne, or } from "drizzle-orm";
 import { sessions, users } from "../db/schema.js";
 import type { Store } from "../db/store.js";
 
@@ -18,8 +23,10 @@ export function sessionCookieName(baseUrl: string | null): string {
   return secure ? SECURE_SESSION_COOKIE : SESSION_COOKIE;
 }
 export const CSRF_HEADER = "x-csrf-token";
-export const SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
-export const SESSION_MAX_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESSION_IDLE_MS = 30 * 60 * 1000;
+export const SESSION_MAX_MS = 12 * 60 * 60 * 1000;
+/** A request with this header set to "1" does not extend the idle window. */
+export const BACKGROUND_HEADER = "x-dialwarden-background";
 const TOUCH_EVERY_MS = 60 * 1000;
 
 export interface SessionUser {
@@ -80,12 +87,21 @@ export class SessionService {
     return { value, csrfToken, expiresAt };
   }
 
-  resolve(value: string): ActiveSession | null {
+  /**
+   * The live session of a cookie value, or null. A background request
+   * (options.background) never moves lastSeenAt, so polling alone cannot
+   * keep a session alive.
+   */
+  resolve(
+    value: string,
+    options: { background?: boolean } = {},
+  ): ActiveSession | null {
     const id = sessionId(value);
     const row = this.#store.db
       .select({
         id: sessions.id,
         csrfToken: sessions.csrfToken,
+        createdAt: sessions.createdAt,
         lastSeenAt: sessions.lastSeenAt,
         expiresAt: sessions.expiresAt,
         userId: users.id,
@@ -103,11 +119,16 @@ export class SessionService {
     }
     const now = this.#now().getTime();
     const lastSeen = Date.parse(row.lastSeenAt);
-    if (now >= Date.parse(row.expiresAt) || now - lastSeen >= SESSION_IDLE_MS) {
+    // Sessions made under the older, longer maximum end at the current one.
+    const expiresAt = Math.min(
+      Date.parse(row.expiresAt),
+      Date.parse(row.createdAt) + SESSION_MAX_MS,
+    );
+    if (now >= expiresAt || now - lastSeen >= SESSION_IDLE_MS) {
       this.#store.db.delete(sessions).where(eq(sessions.id, id)).run();
       return null;
     }
-    if (now - lastSeen >= TOUCH_EVERY_MS) {
+    if (options.background !== true && now - lastSeen >= TOUCH_EVERY_MS) {
       const lastSeenAt = new Date(now).toISOString();
       this.#store.db
         .update(sessions)
@@ -141,12 +162,15 @@ export class SessionService {
 
   #purgeExpired(now: Date): void {
     const idleSince = new Date(now.getTime() - SESSION_IDLE_MS).toISOString();
+    const madeBefore = new Date(now.getTime() - SESSION_MAX_MS).toISOString();
     this.#store.db
       .delete(sessions)
       .where(
         or(
-          lt(sessions.expiresAt, now.toISOString()),
-          lt(sessions.lastSeenAt, idleSince),
+          // The same bounds as resolve: a limit reached is a session ended.
+          lte(sessions.expiresAt, now.toISOString()),
+          lte(sessions.lastSeenAt, idleSince),
+          lte(sessions.createdAt, madeBefore),
         ),
       )
       .run();

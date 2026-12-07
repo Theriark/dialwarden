@@ -84,9 +84,14 @@ export function chipText(chip: Chip, secret: boolean): string {
   }
 }
 
-/** "2026-11-25 22:10 UTC" from an ISO time. */
+/**
+ * "2026-11-25 22:10 UTC" from an ISO time; a time with an offset (the report
+ * range of the query) is turned to UTC first.
+ */
 export function timeText(iso: string): string {
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+  const ms = Date.parse(iso);
+  const utc = Number.isNaN(ms) ? iso : new Date(ms).toISOString();
+  return `${utc.slice(0, 10)} ${utc.slice(11, 16)} UTC`;
 }
 
 export class ReportService {
@@ -182,12 +187,17 @@ function md(text: string): string {
   return text.replace(/[\\`*_[\]<>#|~]/g, (found) => `\\${found}`);
 }
 
+/** One end of the report range, in the same form as the entry times. */
+function rangeEnd(iso: string | null, open: string): string {
+  return iso === null ? open : timeText(iso);
+}
+
 function summary(report: Report): string {
   const servers = report.servers.length;
   const range =
     report.from === null && report.to === null
       ? ""
-      : `, ${report.from ?? "start"} to ${report.to ?? "now"}`;
+      : `, ${rangeEnd(report.from, "the start")} to ${rangeEnd(report.to, "now")}`;
   const more = report.truncated ? ` (first ${MAX_REPORT_ENTRIES})` : "";
   return `${report.entryCount} change sets${more} on ${servers} servers${range}`;
 }

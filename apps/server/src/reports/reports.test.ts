@@ -186,6 +186,29 @@ describe("report renderers", () => {
     expect(content).toMatch(/\.\.\. and \d+ more change sets\.$/);
   });
 
+  it("shows the range readably and the same in Markdown and Discord", () => {
+    const range = "2026-12-01 00:00 UTC to 2026-12-01 23:59 UTC";
+    expect(reportMarkdown(REPORT)).toContain(`2 servers, ${range}.`);
+    expect(reportDiscord(REPORT).content).toContain(`2 servers, ${range})`);
+    // A query time with an offset is shown in UTC, like the entry times.
+    const offset: Report = {
+      ...REPORT,
+      from: "2026-12-01T01:30:00+01:00",
+      to: null,
+    };
+    const open = "2026-12-01 00:30 UTC to now";
+    expect(reportMarkdown(offset)).toContain(open);
+    expect(reportDiscord(offset).content).toContain(open);
+    const fromStart = reportMarkdown({ ...REPORT, from: null });
+    expect(fromStart).toContain("the start to 2026-12-01 23:59 UTC");
+    for (const text of [
+      reportMarkdown(offset),
+      reportDiscord(offset).content,
+    ]) {
+      expect(text).not.toMatch(/\d{4}-\d\d-\d\dT/);
+    }
+  });
+
   it("renders an HTML print view without script", () => {
     const page = reportHtml(REPORT);
     expect(page).toMatchSnapshot();
@@ -233,7 +256,8 @@ describe("the reports API", () => {
     await change(api, t.servers.a, { AdminPassword: "report-secret-pass" });
     clock = START + 180_000;
     await change(api, t.servers.b, { [INT_SETTING]: 21 });
-    clock = START + 3_600_000;
+    // Within the 30-minute idle limit of the owner's session (L14).
+    clock = START + 1_200_000;
 
     const range = new URLSearchParams({
       from: new Date(START + 30_000).toISOString(),
