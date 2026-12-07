@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   auditLicences,
@@ -153,9 +154,24 @@ describe("renderNotices", () => {
     const text = renderNotices([abc], "27.0.0", licenceText);
     expect(text).toContain("THIRD-PARTY NOTICES for Dialwarden 27.0.0");
     expect(text).toContain("abc 1.0.0\nLicence: ISC\n\nISC text\n");
-    // P10-A L18: the bundled common-password list (Legal's line).
+    // P10-A L18: the bundled common-password list (Legal's line), and its
+    // full MIT text exactly as docs/licences.md has it, since the image
+    // carries THIRD_PARTY_NOTICES but not the docs (#41 review L1).
     expect(text).toContain(
-      "SecLists common-password list: MIT, see docs/licences.md",
+      "SecLists common-password list: MIT, see the end of this file",
     );
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the repository's docs/licences.md
+    const docs = readFileSync(
+      new URL("../../../docs/licences.md", import.meta.url),
+      "utf8",
+    );
+    const mit = docs.slice(docs.indexOf("MIT License\n\nCopyright (c) 2018"));
+    expect(mit.trim()).not.toBe("");
+    expect(text).toContain(mit.trim());
+    expect(text).toContain("Permission is hereby granted, free of charge");
+    expect(text).toContain(
+      'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY',
+    );
+    expect(text).toContain("xato-net-10-million-passwords-1000000.txt");
   });
 });

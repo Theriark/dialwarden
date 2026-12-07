@@ -195,6 +195,26 @@ export function findOutsideAssets(text, kind) {
   return [...new Set(found)];
 }
 
+/**
+ * The bundled common-password list (P10-A L18): its source and the full
+ * SecLists MIT text, as in docs/licences.md, so the image carries them.
+ */
+export const SECLISTS_NOTICE = [
+  "SecLists common-password list (/app/data/common-passwords.txt)",
+  "",
+  'Derived from Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt in SecLists (https://github.com/danielmiessler/SecLists), commit c205c36a445bff37f8e58a9ec829105cd4975c58. The original data comes from Mark Burnett\'s "Ten Million Passwords" dataset (xato.net, 2015). Modified by Theriark: kept only entries of 12 or more characters, lower-cased, duplicates removed, and entries that could contain personal data (emails, user:password pairs, long number runs) removed. Used only to reject weak passwords offline.',
+  "",
+  "MIT License",
+  "",
+  "Copyright (c) 2018 Daniel Miessler",
+  "",
+  'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:',
+  "",
+  "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+  "",
+  'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
+].join("\n");
+
 /** Text of THIRD_PARTY_NOTICES; licenceText(path) returns a licence file or "". */
 export function renderNotices(packages, version, licenceText) {
   const parts = [
@@ -204,7 +224,7 @@ export function renderNotices(packages, version, licenceText) {
     "It ships the third-party packages below, each under its own licence.",
     "This file is generated at build time from `pnpm licenses list --prod`.",
     "",
-    "SecLists common-password list: MIT, see docs/licences.md",
+    "SecLists common-password list: MIT, see the end of this file",
     "",
   ];
   for (const pkg of packages) {
@@ -220,5 +240,6 @@ export function renderNotices(packages, version, licenceText) {
     }
     parts.push("");
   }
+  parts.push("-".repeat(78), SECLISTS_NOTICE, "");
   return `${parts.join("\n")}\n`;
 }

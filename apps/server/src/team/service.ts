@@ -11,7 +11,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { EntitlementGate } from "@dialwarden/entitlement";
 import { and, asc, count, eq, gt, isNull, or } from "drizzle-orm";
 import type { ActivityService } from "../activity/service.js";
-import { hashPassword } from "../auth/hashing.js";
+import { hashPassword, UNUSABLE_PASSWORD } from "../auth/hashing.js";
 import type { LoginLimiter } from "../auth/limiter.js";
 import type { SessionService } from "../auth/sessions.js";
 import {
@@ -49,7 +49,7 @@ export const RESET_TTL_MS = 24 * 60 * 60 * 1000;
  * user, or an anonymised one). It is no argon2 hash, so verifyPassword
  * refuses it without throwing.
  */
-export const UNUSABLE_PASSWORD = "!unusable";
+export { UNUSABLE_PASSWORD } from "../auth/hashing.js";
 
 export interface Grant {
   server: string;

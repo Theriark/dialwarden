@@ -6,6 +6,7 @@
 // password passes.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -13,13 +14,16 @@ import {
   randomPassword,
   setupHeaders,
   setupOwner,
+  tempDir,
   testApp,
   type TestApp,
 } from "../../test/helpers.js";
 import { accept, invite, paidApp, testEmail } from "../../test/team.js";
 import {
-  COMMON_PASSWORDS_PATH,
   BLOCKLIST_SHA256,
+  COMMON_PASSWORDS_PATH,
+  CommonPasswordListError,
+  loadCommonPasswords,
   isCommonPassword,
   parseCommonPasswords,
 } from "./common-passwords.js";
@@ -79,6 +83,33 @@ describe("the common-password list", () => {
     expect(isCommonPassword(COMMON.toLowerCase())).toBe(true);
     expect(isCommonPassword(COMMON_MIXED)).toBe(true);
     expect(isCommonPassword(UNLISTED)).toBe(false);
+  });
+});
+
+describe("a changed or missing list stops the start (T2)", () => {
+  it("refuses a changed copy and a missing file, in the loader and the app", async () => {
+    const folder = await tempDir("dialwarden-l18-");
+    const changed = join(folder, "common-passwords.txt");
+    // One entry swapped, count kept: only the SHA-256 tells it apart, and
+    // it would let the swapped-out password through.
+    const lines = readFileSync(repoList, "utf8").split("\n");
+    lines.splice(-2, 1, "notonthelist-l18");
+    await writeFile(changed, lines.join("\n"));
+    expect(parseCommonPasswords(lines.join("\n")).size).toBe(
+      parseCommonPasswords(readFileSync(repoList, "utf8")).size,
+    );
+    const missing = join(folder, "missing.txt");
+    for (const path of [changed, missing]) {
+      expect(() => loadCommonPasswords(path), path).toThrow(
+        CommonPasswordListError,
+      );
+      await expect(
+        testApp({ commonPasswordsPath: path }),
+        path,
+      ).rejects.toThrow(CommonPasswordListError);
+    }
+    // The shipped list still loads.
+    expect(loadCommonPasswords().size).toBeGreaterThan(40_000);
   });
 });
 

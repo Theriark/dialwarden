@@ -95,6 +95,33 @@ describe("own sessions (X4)", () => {
     expect(ownerItems.some((item) => editorIds.has(item.id))).toBe(false);
   });
 
+  it("leaves out sessions past the idle or the absolute limit (T1)", async () => {
+    await otherBrowser(t.app, t.editor, "Idle/1.0");
+    await otherBrowser(t.app, t.editor, "Old/1.0");
+    expect(await list(t.editor)).toHaveLength(3);
+    const now = Date.now();
+    const sqlite = t.app.ctx.store.sqlite;
+    // Idle for 31 minutes (the limit is 30).
+    sqlite
+      .prepare("UPDATE sessions SET last_seen_at = ? WHERE user_agent = ?")
+      .run(new Date(now - 31 * 60_000).toISOString(), "Idle/1.0");
+    // Signed in 12 hours ago, still active, expiring later.
+    sqlite
+      .prepare(
+        "UPDATE sessions SET created_at = ?, expires_at = ? WHERE user_agent = ?",
+      )
+      .run(
+        new Date(now - 12 * 3_600_000 - 60_000).toISOString(),
+        new Date(now + 3_600_000).toISOString(),
+        "Old/1.0",
+      );
+    const items = await list(t.editor);
+    expect(items.map((item) => item.userAgent)).not.toContain("Idle/1.0");
+    expect(items.map((item) => item.userAgent)).not.toContain("Old/1.0");
+    expect(items).toHaveLength(1);
+    expect(items[0]?.current).toBe(true);
+  });
+
   it("ends one session; another user's session is not found", async () => {
     const laptop = await otherBrowser(t.app, t.editor, "Laptop/1.0");
     const target = (await list(t.editor)).find((item) => !item.current);
@@ -107,6 +134,7 @@ describe("own sessions (X4)", () => {
         someone,
         "DELETE",
         `/api/v1/auth/sessions/${target.id}`,
+        { currentPassword: someone.password },
       );
       expect(refused.statusCode).toBe(404);
       expect(refused.json()).toEqual({ error: "session_not_found" });
@@ -118,6 +146,7 @@ describe("own sessions (X4)", () => {
       method: "DELETE",
       url: `/api/v1/auth/sessions/${target.id}`,
       headers: { cookie: t.editor.cookie },
+      payload: { currentPassword: t.editor.password },
     });
     expect(noCsrf.statusCode).toBe(403);
 
@@ -126,6 +155,7 @@ describe("own sessions (X4)", () => {
       t.editor,
       "DELETE",
       `/api/v1/auth/sessions/${target.id}`,
+      { currentPassword: t.editor.password },
     );
     expect(ended.statusCode).toBe(204);
     expect((await sessionRead(laptop)).statusCode).toBe(401);
@@ -135,6 +165,7 @@ describe("own sessions (X4)", () => {
       t.editor,
       "DELETE",
       `/api/v1/auth/sessions/${target.id}`,
+      { currentPassword: t.editor.password },
     );
     expect(again.statusCode).toBe(404);
   });
@@ -145,6 +176,7 @@ describe("own sessions (X4)", () => {
       method: "DELETE",
       url: `/api/v1/auth/sessions/${current?.id ?? ""}`,
       headers: headersOf(t.editor),
+      payload: { currentPassword: t.editor.password },
     });
     expect(response.statusCode).toBe(204);
     const cleared = response.cookies.find((c) => c.name === "dw_session");
@@ -161,6 +193,7 @@ describe("own sessions (X4)", () => {
       t.editor,
       "POST",
       "/api/v1/auth/sessions/sign-out-others",
+      { currentPassword: t.editor.password },
     );
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ ended: 2 });

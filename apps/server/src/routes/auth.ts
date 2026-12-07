@@ -290,7 +290,12 @@ export function authRoutes(app: FastifyInstance): void {
 
   // The signed-in user's own sessions (X4, ASVS V3.3.4): list them, end one,
   // or end every other one. Nobody sees or ends another user's sessions, and
-  // no API token reaches these routes (/api/v1/auth/).
+  // no API token reaches these routes (/api/v1/auth/). Ending sessions needs
+  // re-authentication (X4-R): the current password, or for an OIDC account a
+  // sign-in within the last 10 minutes.
+  const sessionEndBody = z
+    .object({ currentPassword: passwordSchema.optional() })
+    .nullish();
   const sessionListSchema = z.object({
     items: z.array(
       z.object({
@@ -324,12 +329,19 @@ export function authRoutes(app: FastifyInstance): void {
       config: { tokens: false },
       schema: {
         tags: ["auth"],
+        body: sessionEndBody,
         response: { 200: z.object({ ended: z.number().int() }) },
       },
     },
     async (request) => {
       const session = request.session;
       if (session === null) throw new ApiError(401, "unauthenticated");
+      await app.ctx.auth.confirmSessionEnd(
+        session.user.id,
+        request.body?.currentPassword,
+        session.createdAt,
+        request.ip,
+      );
       const ended = app.ctx.sessions.destroyForUser(
         session.user.id,
         session.id,
@@ -345,11 +357,18 @@ export function authRoutes(app: FastifyInstance): void {
       schema: {
         tags: ["auth"],
         params: z.object({ id: z.string().regex(/^[0-9a-f]{32}$/) }),
+        body: sessionEndBody,
       },
     },
     async (request, reply) => {
       const session = request.session;
       if (session === null) throw new ApiError(401, "unauthenticated");
+      await app.ctx.auth.confirmSessionEnd(
+        session.user.id,
+        request.body?.currentPassword,
+        session.createdAt,
+        request.ip,
+      );
       const ended = app.ctx.sessions.destroyRef(
         session.user.id,
         request.params.id,

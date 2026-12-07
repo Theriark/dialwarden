@@ -9,6 +9,13 @@ export const ARGON2_OPTIONS = {
   parallelism: 1,
 } as const;
 
+/**
+ * The password hash of an account without a usable local password (an OIDC
+ * user, or an anonymised one). It is no argon2 hash, so verifyPassword
+ * refuses it without throwing.
+ */
+export const UNUSABLE_PASSWORD = "!unusable";
+
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 256;
 

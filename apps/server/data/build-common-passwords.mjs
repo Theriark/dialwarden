@@ -57,6 +57,17 @@ export function hasLongNumberRun(entry) {
 
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 
+/**
+ * Legal's last guard: fails when an entry still looks like an e-mail
+ * address or a user:pass pair (the drop rules should have removed them).
+ */
+export function assertNoPersonalData(entries) {
+  const leaked = entries.filter((e) => EMAIL.test(e) || e.includes(":"));
+  if (leaked.length > 0) {
+    throw new Error(`${leaked.length} entries look like personal data`);
+  }
+}
+
 /** The filtered entries of a source text, sorted. */
 export function filterEntries(text, personalDataRules) {
   const kept = new Set();
@@ -70,12 +81,7 @@ export function filterEntries(text, personalDataRules) {
     kept.add(entry.toLowerCase());
   }
   const entries = [...kept].sort();
-  if (personalDataRules) {
-    const leaked = entries.filter((e) => EMAIL.test(e) || e.includes(":"));
-    if (leaked.length > 0) {
-      throw new Error(`${leaked.length} entries look like personal data`);
-    }
-  }
+  if (personalDataRules) assertNoPersonalData(entries);
   return entries;
 }
 
@@ -94,7 +100,8 @@ export function render(list, entries) {
     "# dataset (xato.net, 2015). Modified by Theriark: kept only entries of",
     `# ${MIN_LENGTH} or more characters${rules}. Used only to reject weak`,
     "# passwords offline. SecLists: MIT License, Copyright (c) 2018 Daniel",
-    "# Miessler; the full licence text is in docs/licences.md.",
+    "# Miessler; the full licence text is in THIRD_PARTY_NOTICES (in the",
+    "# image: /app/THIRD_PARTY_NOTICES).",
     "#",
     `# Entries: ${entries.length}`,
   ];

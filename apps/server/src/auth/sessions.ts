@@ -40,6 +40,8 @@ export interface SessionUser {
 export interface ActiveSession {
   id: string;
   csrfToken: string;
+  /** When the session was signed in (re-authentication window, X4-R). */
+  createdAt: string;
   user: SessionUser;
 }
 
@@ -159,6 +161,7 @@ export class SessionService {
     return {
       id: row.id,
       csrfToken: row.csrfToken,
+      createdAt: row.createdAt,
       user: {
         id: row.userId,
         email: row.email,

@@ -13,7 +13,7 @@ import { ApiError } from "../http/errors.js";
 
 /** The SHA-256 of data/common-passwords.txt as committed (CI checks it). */
 export const BLOCKLIST_SHA256 =
-  "e22287597a4a7f5926b3b0d4bff7d3ad7dc2e9e07fd5e92a1140b5cd9239b91a";
+  "e66c78ea3f9779d8d49aed6818fd595865ea17ef699a46f6f639e2a5b758ed1c";
 
 export const COMMON_PASSWORDS_FILE = "common-passwords.txt";
 
@@ -58,10 +58,15 @@ export function parseCommonPasswords(text: string): Set<string> {
 
 let loaded: Set<string> | null = null;
 
-/** Reads and checks the list once; throws when it is missing or changed. */
-export function loadCommonPasswords(): Set<string> {
-  if (loaded !== null) return loaded;
-  const path = COMMON_PASSWORDS_PATH;
+/**
+ * Reads and checks the list; throws CommonPasswordListError when it is
+ * missing or changed. The shipped list (the default path) is read once.
+ */
+export function loadCommonPasswords(
+  path: string = COMMON_PASSWORDS_PATH,
+): Set<string> {
+  const shipped = path === COMMON_PASSWORDS_PATH;
+  if (shipped && loaded !== null) return loaded;
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- a fixed path next to the code
   if (!existsSync(path)) {
     throw new CommonPasswordListError(`${path} not found`);
@@ -74,8 +79,9 @@ export function loadCommonPasswords(): Set<string> {
       `${path}: SHA-256 ${sha256}, expected ${BLOCKLIST_SHA256}`,
     );
   }
-  loaded = parseCommonPasswords(bytes.toString("utf8"));
-  return loaded;
+  const entries = parseCommonPasswords(bytes.toString("utf8"));
+  if (shipped) loaded = entries;
+  return entries;
 }
 
 /** Whether a password is on the list, whatever its case. */

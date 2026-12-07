@@ -56,7 +56,7 @@ review (legal-input-1, section 1, third-party components). Copyleft licences
 
 Derived from `Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt` in SecLists (https://github.com/danielmiessler/SecLists), commit c205c36a445bff37f8e58a9ec829105cd4975c58. The original data comes from Mark Burnett's "Ten Million Passwords" dataset (xato.net, 2015). Modified by Theriark: kept only entries of 12 or more characters, lower-cased, duplicates removed, and entries that could contain personal data (emails, user:password pairs, long number runs) removed. Used only to reject weak passwords offline.
 
-The file is built by `node apps/server/data/build-common-passwords.mjs 1m <source file>` (it checks the source file's SHA-256 first, and fails if an e-mail address or user:password pair is left), ships in the image as `/app/data/common-passwords.txt`, and the server refuses to start when its SHA-256 differs from the one in `apps/server/src/auth/common-passwords.ts`.
+The file is built by `node apps/server/data/build-common-passwords.mjs 1m <source file>` (it checks the source file's SHA-256 first, and fails if an e-mail address or user:password pair is left), ships in the image as `/app/data/common-passwords.txt` (the generated `THIRD_PARTY_NOTICES` carries this section's source paragraph and the full MIT text below, `tools/notices`), and the server refuses to start when its SHA-256 differs from the one in `apps/server/src/auth/common-passwords.ts`.
 
 SecLists is licensed under the MIT License:
 
