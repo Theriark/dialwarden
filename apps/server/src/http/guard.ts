@@ -216,6 +216,7 @@ export function registerGuard(
   app.decorateRequest("principal", null);
   app.decorateRequest("serverLevel", null);
   app.decorateRequest("serverId", null);
+  app.decorateRequest("auditData", null);
   app.addHook("onRequest", async (request) => {
     if (app.ctx.maintenance && routePath(request).startsWith("/api/")) {
       throw new ApiError(503, "maintenance");

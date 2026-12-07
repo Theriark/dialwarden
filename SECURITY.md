@@ -46,9 +46,11 @@ setups; do not leave them set on a production instance.
   entries (not counting `.` and `..`), or more than 4 MiB of names, is not
   listed.
 - The data folder holds the snapshots (`snapshots/`) and backups
-  (`backups/`) of your game files as plain files. Protect them like the key
-  file: owner-only permissions (files 0600, folders 0700) and no other user
-  on the volume.
+  (`backups/`) of your game files, passwords included, gzip-compressed but
+  not encrypted. Dialwarden writes them owner-only (files 0600, folders
+  0700), and at start-up it sets files and folders that an older version
+  wrote 0640 and 0750 to the same modes. Protect the volume like the key
+  file: no other user or container on it.
 
 ## Verifying images
 

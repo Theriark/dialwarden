@@ -7,7 +7,9 @@
 // audit_actors, so the IP setting and an erasure never break the chain (D9).
 // The newest row is anchored in the settings table (an HMAC of its id and
 // hash), so deleting the newest rows is seen too; audit retention moves the
-// start of the chain forward and writes a checkpoint row.
+// start of the chain forward and writes a checkpoint row. An import from an
+// instance with another key re-signs the chain after checking it with the old
+// key (audit/rekey.ts, L13); a chain that was broken then stays reported.
 //
 // Recording never stops, on any plan: security events matter most when the
 // plan changes (R&D default D5).
@@ -20,8 +22,10 @@ import { auditAddress, IP_MODES, type IpMode } from "./ip.js";
 
 export const GENESIS = "0".repeat(64);
 const SETTINGS_KEY = "audit.settings";
-const HEAD_KEY = "audit.head";
-const BASE_KEY = "audit.base";
+export const HEAD_KEY = "audit.head";
+export const BASE_KEY = "audit.base";
+/** Set by an import whose chain did not verify with the old key (L13). */
+export const IMPORT_BROKEN_KEY = "audit.import_broken";
 const DAY_MS = 86_400_000;
 
 export interface AuditSettings {
@@ -83,13 +87,113 @@ export type Verification =
   | { valid: true; count: number; headHash: string }
   | { valid: false; firstBrokenId: number | null; reason: string };
 
-type Row = typeof auditEvents.$inferSelect;
+export type AuditRow = typeof auditEvents.$inferSelect;
+type Row = AuditRow;
 type ActorRow = typeof auditActors.$inferSelect;
 
-interface Link {
+export interface Link {
   id: number;
   hash: string;
   mac: string;
+}
+
+/** The chain key of an app key (HKDF, label dialwarden-audit-chain). */
+export function auditChainKey(appKey: Buffer): Buffer {
+  const key = hkdfSync(
+    "sha256",
+    appKey,
+    Buffer.alloc(0),
+    "dialwarden-audit-chain",
+    32,
+  );
+  return Buffer.from(key);
+}
+
+/** An HMAC-SHA256 under a chain key, hex. */
+export function chainMac(key: Buffer, text: string): string {
+  return createHmac("sha256", key).update(text, "utf8").digest("hex");
+}
+
+/** The MAC of a settings link (the head, the base or the import marker). */
+export function linkMac(key: Buffer, name: string, link: object): string {
+  if (name === IMPORT_BROKEN_KEY) {
+    const { firstBrokenId, reason } = link as ImportBroken;
+    return chainMac(key, `${name}|${String(firstBrokenId)}|${reason}`);
+  }
+  const { id, hash } = link as Link;
+  return chainMac(key, `${name}|${String(id)}|${hash}`);
+}
+
+/** A settings link as stored, or null when it is not one. */
+export function parseLink(value: unknown): Link | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, hash, mac } = value as Partial<Link>;
+  if (typeof id !== "number" || typeof hash !== "string") return null;
+  if (typeof mac !== "string") return null;
+  return { id, hash, mac };
+}
+
+export interface ImportBroken {
+  firstBrokenId: number | null;
+  reason: string;
+  mac: string;
+}
+
+/** What verify reads besides the rows: the settings links, as stored. */
+export interface ChainLinks {
+  base: unknown;
+  head: unknown;
+  importBroken: unknown;
+}
+
+/**
+ * Walks a chain from its start (the genesis, or the checkpoint audit
+ * retention left) to the anchored head under one chain key: every id follows
+ * the one before, every row names the hash of the row before, and every hash
+ * is right. A chain an import found broken stays broken.
+ */
+export function verifyChain(
+  rows: readonly Row[],
+  links: ChainLinks,
+  key: Buffer,
+): Verification {
+  if (links.importBroken !== undefined && links.importBroken !== null) {
+    const marker = links.importBroken as Partial<ImportBroken>;
+    const reason =
+      typeof marker.reason === "string" ? marker.reason : "import_broken";
+    const firstBrokenId =
+      typeof marker.firstBrokenId === "number" ? marker.firstBrokenId : null;
+    return { valid: false, firstBrokenId, reason };
+  }
+  const valid = (name: string, link: Link) =>
+    sameHex(linkMac(key, name, link), link.mac);
+  const base = parseLink(links.base);
+  if (base !== null && !valid(BASE_KEY, base)) {
+    const first = rows.at(0)?.id ?? null;
+    return { valid: false, firstBrokenId: first, reason: "base_invalid" };
+  }
+  let prev = base ?? { id: 0, hash: GENESIS };
+  for (const row of rows) {
+    const broken = (reason: string): Verification => ({
+      valid: false,
+      firstBrokenId: row.id,
+      reason,
+    });
+    if (row.id !== prev.id + 1) return broken("gap");
+    if (row.prevHash !== prev.hash) return broken("prev_mismatch");
+    const expected = chainMac(key, canonical(row));
+    if (!sameHex(expected, row.hash)) return broken("hash_mismatch");
+    prev = { id: row.id, hash: row.hash };
+  }
+  const head = parseLink(links.head);
+  const headOk =
+    head === null
+      ? rows.length === 0
+      : valid(HEAD_KEY, head) && head.id === prev.id && head.hash === prev.hash;
+  if (!headOk) {
+    return { valid: false, firstBrokenId: null, reason: "head_mismatch" };
+  }
+  return { valid: true, count: rows.length, headHash: prev.hash };
 }
 
 /** The canonical text a row's hash covers (ip and hash excluded). */
@@ -155,19 +259,12 @@ export class AuditService {
   constructor(options: AuditServiceOptions) {
     this.#store = options.store;
     this.#settings = options.settings;
-    const key = hkdfSync(
-      "sha256",
-      options.appKey,
-      Buffer.alloc(0),
-      "dialwarden-audit-chain",
-      32,
-    );
-    this.#key = Buffer.from(key);
+    this.#key = auditChainKey(options.appKey);
     this.#now = options.now ?? (() => new Date());
   }
 
   #mac(text: string): string {
-    return createHmac("sha256", this.#key).update(text, "utf8").digest("hex");
+    return chainMac(this.#key, text);
   }
 
   /** The hash a row must carry. */
@@ -176,12 +273,7 @@ export class AuditService {
   }
 
   #link(key: string): Link | null {
-    const value = this.#settings.get(key);
-    if (typeof value !== "object" || value === null) return null;
-    const { id, hash, mac } = value as Partial<Link>;
-    if (typeof id !== "number" || typeof hash !== "string") return null;
-    if (typeof mac !== "string") return null;
-    return { id, hash, mac };
+    return parseLink(this.#settings.get(key));
   }
 
   #setLink(key: string, id: number, hash: string): void {
@@ -367,46 +459,22 @@ export class AuditService {
     return this.#entries(rows);
   }
 
-  /**
-   * Walks the chain from its start (the genesis, or the checkpoint audit
-   * retention left) to the anchored head: every id follows the one before,
-   * every row names the hash of the row before, and every hash is right.
-   */
+  /** Verifies the chain under this instance's key (see verifyChain). */
   verify(): Verification {
     const rows = this.#store.db
       .select()
       .from(auditEvents)
       .orderBy(asc(auditEvents.id))
       .all();
-    const base = this.#link(BASE_KEY);
-    if (base !== null && !this.#linkValid(BASE_KEY, base)) {
-      const first = rows.at(0)?.id ?? null;
-      return { valid: false, firstBrokenId: first, reason: "base_invalid" };
-    }
-    let prev = base ?? { id: 0, hash: GENESIS };
-    for (const row of rows) {
-      const broken = (reason: string): Verification => ({
-        valid: false,
-        firstBrokenId: row.id,
-        reason,
-      });
-      if (row.id !== prev.id + 1) return broken("gap");
-      if (row.prevHash !== prev.hash) return broken("prev_mismatch");
-      const expected = this.hashOf(row);
-      if (!sameHex(expected, row.hash)) return broken("hash_mismatch");
-      prev = { id: row.id, hash: row.hash };
-    }
-    const head = this.#link(HEAD_KEY);
-    const headOk =
-      head === null
-        ? rows.length === 0
-        : this.#linkValid(HEAD_KEY, head) &&
-          head.id === prev.id &&
-          head.hash === prev.hash;
-    if (!headOk) {
-      return { valid: false, firstBrokenId: null, reason: "head_mismatch" };
-    }
-    return { valid: true, count: rows.length, headHash: prev.hash };
+    return verifyChain(
+      rows,
+      {
+        base: this.#settings.get(BASE_KEY),
+        head: this.#settings.get(HEAD_KEY),
+        importBroken: this.#settings.get(IMPORT_BROKEN_KEY),
+      },
+      this.#key,
+    );
   }
 
   /**

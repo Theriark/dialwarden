@@ -18,6 +18,8 @@ import {
   KeyMismatchError,
   type Aead,
 } from "../crypto/aead.js";
+import { rekeyAuditChain } from "../audit/rekey.js";
+import { CONTROL_PASSWORD_CONTEXT } from "../control/control.js";
 import { MIGRATIONS } from "../db/migrations.js";
 import { DB_FILE } from "../db/store.js";
 import type { AppContext } from "../http/context.js";
@@ -28,7 +30,9 @@ import {
   importArchive,
   MAX_ARCHIVE_BYTES,
 } from "./archive.js";
+import { CLIENT_SECRET_CONTEXT, OIDC_SETTING } from "../oidc/service.js";
 import { readManifest, verifyBackup } from "./engine.js";
+import { PRIVATE_DIR_MODE, privateFile } from "./private-modes.js";
 
 /* eslint-disable security/detect-non-literal-fs-filename -- staging folder inside the data folder and names from a verified manifest */
 
@@ -37,12 +41,69 @@ const TABLE_SQL = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?";
 const DB_SUFFIXES = ["", "-wal", "-shm"];
 const ASIDE = ".before-import";
 
-/** Re-encrypts every registered column from one key to another. */
+/**
+ * Re-encrypts the secrets kept inside JSON (L13): the OIDC client secret in
+ * the oidc.settings setting and each probe override's passwordEnc in
+ * server_hooks.overrides. Returns how many values changed.
+ */
+function reencryptJson(db: Database.Database, from: Aead, to: Aead): number {
+  let changed = 0;
+  if (db.prepare(TABLE_SQL).get("settings") !== undefined) {
+    const row = db
+      .prepare("SELECT value FROM settings WHERE key = ?")
+      .get(OIDC_SETTING) as { value: string } | undefined;
+    if (row !== undefined) {
+      const oidc = JSON.parse(row.value) as { clientSecretEnc?: unknown };
+      if (typeof oidc.clientSecretEnc === "string") {
+        const plain = from.decrypt(oidc.clientSecretEnc, CLIENT_SECRET_CONTEXT);
+        oidc.clientSecretEnc = to.encrypt(plain, CLIENT_SECRET_CONTEXT);
+        db.prepare("UPDATE settings SET value = ? WHERE key = ?").run(
+          JSON.stringify(oidc),
+          OIDC_SETTING,
+        );
+        changed += 1;
+      }
+    }
+  }
+  if (db.prepare(TABLE_SQL).get("server_hooks") !== undefined) {
+    const rows = db
+      .prepare("SELECT rowid AS id, overrides FROM server_hooks")
+      .all() as { id: number; overrides: string }[];
+    const update = db.prepare(
+      "UPDATE server_hooks SET overrides = ? WHERE rowid = ?",
+    );
+    for (const row of rows) {
+      const overrides = JSON.parse(row.overrides) as Record<
+        string,
+        { passwordEnc?: unknown }
+      >;
+      let touched = false;
+      for (const override of Object.values(overrides)) {
+        if (typeof override.passwordEnc !== "string") continue;
+        const plain = from.decrypt(
+          override.passwordEnc,
+          CONTROL_PASSWORD_CONTEXT,
+        );
+        override.passwordEnc = to.encrypt(plain, CONTROL_PASSWORD_CONTEXT);
+        changed += 1;
+        touched = true;
+      }
+      if (touched) update.run(JSON.stringify(overrides), row.id);
+    }
+  }
+  return changed;
+}
+
+/**
+ * Re-encrypts every registered column, and the secrets kept inside JSON,
+ * from one key to another.
+ */
 export function reencrypt(path: string, from: Aead, to: Aead): number {
   const db = new Database(path);
   let changed = 0;
   try {
     db.transaction(() => {
+      changed += reencryptJson(db, from, to);
       for (const entry of ENCRYPTED_COLUMNS) {
         if (db.prepare(TABLE_SQL).get(entry.table) === undefined) {
           continue;
@@ -156,6 +217,11 @@ async function runImport(
       if (old.kid !== ctx.aead.kid) {
         try {
           reencrypted = reencrypt(imported, old, ctx.aead);
+          rekeyImportedAudit(imported, {
+            from: { key: Buffer.from(appKeyHex, "hex"), kid: old.kid },
+            to: { key: ctx.appKey.key, kid: ctx.aead.kid },
+            at: new Date().toISOString(),
+          });
         } catch (error) {
           if (error instanceof KeyMismatchError) {
             throw importFailed("a value is encrypted with an unknown key");
@@ -168,6 +234,19 @@ async function runImport(
     return { createdAt: manifest.createdAt, reencrypted };
   } finally {
     await rm(staging, { recursive: true, force: true });
+  }
+}
+
+/** Re-keys the audit chain of the imported database file (L13). */
+function rekeyImportedAudit(
+  path: string,
+  input: Parameters<typeof rekeyAuditChain>[1],
+): void {
+  const db = new Database(path);
+  try {
+    rekeyAuditChain(db, input);
+  } finally {
+    db.close();
   }
 }
 
@@ -217,9 +296,10 @@ async function swapDatabase(
         const parts = blob.path.split("/");
         await mkdir(join(dataDir, ...parts.slice(0, -1)), {
           recursive: true,
-          mode: 0o750,
+          mode: PRIVATE_DIR_MODE,
         });
         await copyFile(join(folder, ...parts), join(dataDir, ...parts));
+        await privateFile(join(dataDir, ...parts));
       }
       await ctx.store.open();
     } catch (error) {

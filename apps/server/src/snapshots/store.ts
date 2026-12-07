@@ -14,6 +14,11 @@ import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { eq, inArray, sql } from "drizzle-orm";
 import { SNAPSHOTS_DIR } from "../backup/engine.js";
+import {
+  PRIVATE_DIR_MODE,
+  PRIVATE_FILE_MODE,
+  privateDir,
+} from "../backup/private-modes.js";
 import { sha256Hex } from "../connectors/local.js";
 import { LIMITS } from "../connectors/types.js";
 import { snapshotBlobs, snapshots } from "../db/schema.js";
@@ -115,10 +120,12 @@ export class SnapshotStore {
     const path = this.pathOf(sha256);
     if (!(await exists(path))) {
       const packed = await gzipAsync(bytes);
-      await mkdir(dirname(path), { recursive: true, mode: 0o750 });
+      await mkdir(dirname(path), { recursive: true, mode: PRIVATE_DIR_MODE });
+      await privateDir(dirname(path));
       const temp = `${path}.${randomBytes(6).toString("hex")}.tmp`;
-      const handle = await open(temp, "wx", 0o640);
+      const handle = await open(temp, "wx", PRIVATE_FILE_MODE);
       try {
+        await handle.chmod(PRIVATE_FILE_MODE);
         await handle.writeFile(packed);
         await handle.sync();
       } finally {

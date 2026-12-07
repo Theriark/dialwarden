@@ -71,7 +71,12 @@ export function registerAuditRecording(app: FastifyInstance): void {
         targetType: targetTypeOf(url),
         targetId: id,
         serverId: request.serverId,
-        data: { status: reply.statusCode, params, ...via },
+        data: {
+          status: reply.statusCode,
+          params,
+          ...via,
+          ...(request.auditData ?? {}),
+        },
         ip: request.ip,
       });
     } catch (error) {
