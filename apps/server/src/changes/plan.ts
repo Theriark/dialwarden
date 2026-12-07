@@ -195,6 +195,44 @@ export function maskedDiff(
   return diff;
 }
 
+/**
+ * How many secret settings of a file a write from before to after sets to
+ * another value (L9). Identical bytes change none. When a secret cannot be
+ * located in either version (the file does not parse, or a secret's text
+ * does not fit its type), every secret setting not proven identical in both
+ * versions counts, so the count never says 0 for a change it cannot see.
+ */
+export function secretsChanged(
+  pack: Pack,
+  fileId: string,
+  before: Uint8Array | null,
+  after: Uint8Array | null,
+): number {
+  const secrets = settingsOfFile(pack, fileId).filter(
+    (setting) => setting.secret === true,
+  );
+  if (secrets.length === 0) return 0;
+  const same =
+    before === null || after === null
+      ? before === after
+      : Buffer.from(before).equals(after);
+  if (same) return 0;
+  const then = valuesIn(pack, fileId, before);
+  const now = valuesIn(pack, fileId, after);
+  const located =
+    maskedText(pack, fileId, secrets, before, then) !== null &&
+    maskedText(pack, fileId, secrets, after, now) !== null;
+  let count = 0;
+  for (const setting of secrets) {
+    const from = then.values.get(setting.key);
+    const to = now.values.get(setting.key);
+    if (from === undefined && to === undefined && located) continue;
+    if (from !== undefined && to !== undefined && sameJson(from, to)) continue;
+    count += 1;
+  }
+  return count;
+}
+
 /** The pack file a setting lives in, or null for an unknown key. */
 function fileOfSetting(pack: Pack, key: string): string | null {
   return pack.settings.find((setting) => setting.key === key)?.file ?? null;

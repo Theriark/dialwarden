@@ -146,6 +146,45 @@ describe("owner-only snapshots and backups (L12)", () => {
 
   it("accepts a data folder without snapshots or backups", async () => {
     const dataDir = await scratch();
-    expect((await tightenTree(join(dataDir, "snapshots"))).changed).toBe(0);
+    expect(await tightenTree(join(dataDir, "snapshots"))).toEqual({
+      changed: 0,
+      skippedLink: false,
+      failed: [],
+    });
+  });
+
+  it("skips and reports a snapshots folder that is a symbolic link", async () => {
+    const dataDir = await scratch();
+    const elsewhere = await scratch();
+    await writeFile(join(elsewhere, "blob.gz"), "x", { mode: 0o644 });
+    await symlink(elsewhere, join(dataDir, "snapshots"));
+    expect(await tightenTree(join(dataDir, "snapshots"))).toEqual({
+      changed: 0,
+      skippedLink: true,
+      failed: [],
+    });
+    expect(await modeOf(join(elsewhere, "blob.gz"))).toBe(0o644);
+  });
+
+  it("lists a path it cannot change and tightens the rest", async () => {
+    const root = join(await scratch(), "snapshots");
+    await mkdir(join(root, "ab"), { recursive: true });
+    const locked = join(root, "ab", "locked.gz");
+    const open = join(root, "ab", "open.gz");
+    await writeFile(locked, "x", { mode: 0o644 });
+    await writeFile(open, "y", { mode: 0o644 });
+    const result = await tightenTree(root, {
+      chmod: async (path, mode) => {
+        if (path === locked) {
+          throw Object.assign(new Error("operation not permitted"), {
+            code: "EPERM",
+          });
+        }
+        await chmod(path, mode);
+      },
+    });
+    expect(result.failed).toEqual([{ path: locked, reason: "EPERM" }]);
+    expect(await modeOf(open)).toBe(0o600);
+    expect(await modeOf(locked)).toBe(0o644);
   });
 });

@@ -3,9 +3,11 @@
 // on the new one. At import the chain is first verified with the old key:
 // - it verifies: every row, the head and the base are signed again with the
 //   new key, and an audit.rekey checkpoint row records the move;
-// - it does not: nothing is re-signed, the audit.import_broken marker keeps
-//   the first broken row and the reason (verify reports them from then on),
-//   and the checkpoint row records the failed check.
+// - it does not: nothing is re-signed; an audit.rekey_unverified checkpoint
+//   row records the failed check, the head is anchored at it, and a signed
+//   audit.import_broken marker keeps the first broken row, the reason and the
+//   checkpoint id. Verify reports the import's break from then on, after it
+//   has checked the rows from the checkpoint on with the new key.
 // Runs on the imported database file before it replaces the live one.
 import type Database from "better-sqlite3";
 import {
@@ -114,14 +116,6 @@ export function rekeyAuditChain(
         resigned += 1;
       }
     } else {
-      const marker = {
-        firstBrokenId: verified.firstBrokenId,
-        reason: verified.reason,
-      };
-      writeSetting(db, IMPORT_BROKEN_KEY, {
-        ...marker,
-        mac: linkMac(newKey, IMPORT_BROKEN_KEY, marker),
-      });
       const newest = rows.at(-1);
       prev = newest ?? { id: 0, hash: "0".repeat(64) };
     }
@@ -159,11 +153,20 @@ export function rekeyAuditChain(
       checkpoint.prevHash,
       hash,
     );
-    if (verified.valid) {
-      const head = { id: checkpoint.id, hash };
-      writeSetting(db, HEAD_KEY, {
-        ...head,
-        mac: linkMac(newKey, HEAD_KEY, head),
+    const head = { id: checkpoint.id, hash };
+    writeSetting(db, HEAD_KEY, {
+      ...head,
+      mac: linkMac(newKey, HEAD_KEY, head),
+    });
+    if (!verified.valid) {
+      const marker = {
+        firstBrokenId: verified.firstBrokenId,
+        reason: verified.reason,
+        checkpointId: checkpoint.id,
+      };
+      writeSetting(db, IMPORT_BROKEN_KEY, {
+        ...marker,
+        mac: linkMac(newKey, IMPORT_BROKEN_KEY, marker),
       });
     }
     return { verified, resigned, checkpointId: checkpoint.id };

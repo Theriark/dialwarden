@@ -117,8 +117,9 @@ export function chainMac(key: Buffer, text: string): string {
 /** The MAC of a settings link (the head, the base or the import marker). */
 export function linkMac(key: Buffer, name: string, link: object): string {
   if (name === IMPORT_BROKEN_KEY) {
-    const { firstBrokenId, reason } = link as ImportBroken;
-    return chainMac(key, `${name}|${String(firstBrokenId)}|${reason}`);
+    const { firstBrokenId, reason, checkpointId } = link as ImportBroken;
+    const text = `${name}|${String(firstBrokenId)}|${reason}|${String(checkpointId)}`;
+    return chainMac(key, text);
   }
   const { id, hash } = link as Link;
   return chainMac(key, `${name}|${String(id)}|${hash}`);
@@ -136,7 +137,20 @@ export function parseLink(value: unknown): Link | null {
 export interface ImportBroken {
   firstBrokenId: number | null;
   reason: string;
+  /** The audit.rekey_unverified row the import wrote; rows from it on are signed with this instance's key. */
+  checkpointId: number;
   mac: string;
+}
+
+/** An import marker as stored, or null when its fields are not all there. */
+function parseImportBroken(value: unknown): ImportBroken | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { firstBrokenId, reason, checkpointId, mac } =
+    value as Partial<ImportBroken>;
+  if (firstBrokenId !== null && typeof firstBrokenId !== "number") return null;
+  if (typeof reason !== "string" || typeof mac !== "string") return null;
+  if (typeof checkpointId !== "number") return null;
+  return { firstBrokenId, reason, checkpointId, mac };
 }
 
 /** What verify reads besides the rows: the settings links, as stored. */
@@ -150,22 +164,19 @@ export interface ChainLinks {
  * Walks a chain from its start (the genesis, or the checkpoint audit
  * retention left) to the anchored head under one chain key: every id follows
  * the one before, every row names the hash of the row before, and every hash
- * is right. A chain an import found broken stays broken.
+ * is right.
+ *
+ * A chain an import found broken (L13) stays broken, but only through a
+ * marker signed with this key (else import_marker_invalid). The rows from
+ * the import's checkpoint on are signed with this key and are still walked
+ * to the head, so a later edit or deletion is reported first, at its row.
  */
 export function verifyChain(
   rows: readonly Row[],
   links: ChainLinks,
   key: Buffer,
 ): Verification {
-  if (links.importBroken !== undefined && links.importBroken !== null) {
-    const marker = links.importBroken as Partial<ImportBroken>;
-    const reason =
-      typeof marker.reason === "string" ? marker.reason : "import_broken";
-    const firstBrokenId =
-      typeof marker.firstBrokenId === "number" ? marker.firstBrokenId : null;
-    return { valid: false, firstBrokenId, reason };
-  }
-  const valid = (name: string, link: Link) =>
+  const valid = (name: string, link: object & { mac: string }) =>
     sameHex(linkMac(key, name, link), link.mac);
   const base = parseLink(links.base);
   if (base !== null && !valid(BASE_KEY, base)) {
@@ -173,7 +184,30 @@ export function verifyChain(
     return { valid: false, firstBrokenId: first, reason: "base_invalid" };
   }
   let prev = base ?? { id: 0, hash: GENESIS };
-  for (const row of rows) {
+  let walked: readonly Row[] = rows;
+  let marker: ImportBroken | null = null;
+  if (links.importBroken !== undefined && links.importBroken !== null) {
+    marker = parseImportBroken(links.importBroken);
+    if (marker === null || !valid(IMPORT_BROKEN_KEY, marker)) {
+      return {
+        valid: false,
+        firstBrokenId: null,
+        reason: "import_marker_invalid",
+      };
+    }
+    // The rows before the checkpoint carry the old key's hashes; audit
+    // retention may have removed the checkpoint since (then the base holds).
+    const from = marker.checkpointId;
+    if (base === null || base.id < from) {
+      const checkpoint = rows.find((row) => row.id === from);
+      if (checkpoint === undefined) {
+        return { valid: false, firstBrokenId: from, reason: "gap" };
+      }
+      prev = { id: from - 1, hash: checkpoint.prevHash };
+      walked = rows.filter((row) => row.id >= from);
+    }
+  }
+  for (const row of walked) {
     const broken = (reason: string): Verification => ({
       valid: false,
       firstBrokenId: row.id,
@@ -192,6 +226,13 @@ export function verifyChain(
       : valid(HEAD_KEY, head) && head.id === prev.id && head.hash === prev.hash;
   if (!headOk) {
     return { valid: false, firstBrokenId: null, reason: "head_mismatch" };
+  }
+  if (marker !== null) {
+    return {
+      valid: false,
+      firstBrokenId: marker.firstBrokenId,
+      reason: marker.reason,
+    };
   }
   return { valid: true, count: rows.length, headHash: prev.hash };
 }

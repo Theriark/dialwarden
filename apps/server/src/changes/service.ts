@@ -74,6 +74,7 @@ import {
   lineChip,
   lintEntries,
   maskedDiff,
+  secretsChanged,
   semanticChips,
   shown,
 } from "./plan.js";
@@ -1626,11 +1627,14 @@ export class ChangeSetService {
       }
       const plans = [{ state, after: bytes }];
       const described = describe(pack, states, plans);
-      // L9: the secret settings this restore sets to another value (a
-      // secret's chip is always masked; an identical value has no chip).
-      const secretsRestored = described.diff.semantic.filter(
-        (chip) => chip.kind === "masked",
-      ).length;
+      // L9: the secret settings this restore sets to another value, also
+      // when a version does not parse and its secrets cannot be read (F2).
+      const secretsRestored = secretsChanged(
+        pack,
+        snapshot.fileId,
+        state.bytes,
+        bytes,
+      );
       const base = new Map([
         [state.fileId, { path: state.path, sha256: state.sha256 }],
       ]);

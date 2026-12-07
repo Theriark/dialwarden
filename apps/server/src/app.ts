@@ -266,15 +266,31 @@ export async function buildApp(
   });
   // L12 step 1: snapshots and backups written 0750/0640 by older versions
   // become owner-only before anything reads or adds to them.
+  // A path it cannot change is logged, never fatal (Delivery, 7 Dec).
   let tightened = 0;
+  const untightened: { path: string; reason: string }[] = [];
   for (const folder of [
     join(config.dataDir, SNAPSHOTS_DIR),
     backupsDir(config.dataDir),
   ]) {
-    tightened += (await tightenTree(folder)).changed;
+    const result = await tightenTree(folder);
+    tightened += result.changed;
+    untightened.push(...result.failed);
+    if (result.skippedLink) {
+      app.log.warn(
+        { folder },
+        "snapshot or backup folder is a symbolic link: its modes were not tightened",
+      );
+    }
   }
   if (tightened > 0) {
     app.log.info({ changed: tightened }, "snapshot and backup modes tightened");
+  }
+  if (untightened.length > 0) {
+    app.log.warn(
+      { paths: untightened },
+      "some snapshot or backup files could not be made owner-only",
+    );
   }
   const snapshots = new SnapshotStore(store, config.dataDir, now);
   // The hooks of P6-B (contract C7): the per-server hook configuration, the
