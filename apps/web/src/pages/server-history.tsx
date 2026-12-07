@@ -17,7 +17,13 @@ import {
   CalendarClock,
   Layers,
 } from "lucide-react";
-import { useMemo, useState, type ComponentType } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { SHELL_ADAPTERS, type PackFile } from "@dialwarden/packs-schema";
 import { restoreSnapshot, runHook } from "../api/changes";
 import { errorMessage } from "../api/errors";
@@ -444,6 +450,14 @@ export function ServerHistoryPage() {
   // Stays on the page until dismissed or the next restore: a toast alone
   // is gone before anyone acts on it.
   const [secretsBack, setSecretsBack] = useState(0);
+  // The click happens far down the timeline; the notice sits above it, so
+  // it is brought into view (on a phone it is off screen otherwise).
+  const secretsNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (secretsBack > 0) {
+      secretsNotice.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [secretsBack]);
 
   const restore = useMutation({
     mutationFn: async (entry: Entry) => {
@@ -566,26 +580,28 @@ export function ServerHistoryPage() {
         />
       )}
       {secretsBack > 0 ? (
-        <Alert
-          kind="warning"
-          title={secretsRestoredWords(secretsBack)}
-          className="mb-6"
-          action={
-            <Button
-              size="md"
-              variant="ghost"
-              onClick={() => {
-                setSecretsBack(0);
-              }}
-            >
-              Dismiss
-            </Button>
-          }
-        >
-          A password or key now holds an older value than before. Anyone or
-          anything that signs in with the newer one needs the older one again,
-          or change it once more.
-        </Alert>
+        <div ref={secretsNotice} className="scroll-mt-20">
+          <Alert
+            kind="warning"
+            title={secretsRestoredWords(secretsBack)}
+            className="mb-6"
+            action={
+              <Button
+                size="md"
+                variant="ghost"
+                onClick={() => {
+                  setSecretsBack(0);
+                }}
+              >
+                Dismiss
+              </Button>
+            }
+          >
+            A password or key now holds an older value than before. Anyone or
+            anything that signs in with the newer one needs the older one again,
+            or change it once more.
+          </Alert>
+        </div>
       ) : null}
       <div className="mb-6 empty:hidden">
         <PendingList slug={slug} access={access} />

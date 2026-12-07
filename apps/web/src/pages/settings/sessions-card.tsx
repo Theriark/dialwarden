@@ -278,7 +278,11 @@ export function SessionsCard() {
   const sessions = useQuery(ownSessionsQuery());
   const oidc = useQuery(oidcStatusQuery());
   const [ending, setEnding] = useState<Ending | null>(null);
-  const others = (sessions.data?.items ?? []).filter((item) => !item.current);
+  const items = sessions.data?.items ?? [];
+  const others = items.filter((item) => !item.current);
+  // This device first, then the others as the server orders them (last
+  // activity first): in a long list the current one is never hunted for.
+  const ordered = [...items.filter((item) => item.current), ...others];
 
   let body: ReactNode;
   if (sessions.isPending) {
@@ -299,7 +303,7 @@ export function SessionsCard() {
         aria-label="Your sessions"
         className="flex flex-col divide-y divide-border"
       >
-        {sessions.data.items.map((session) => (
+        {ordered.map((session) => (
           <SessionRow
             key={session.id}
             session={session}

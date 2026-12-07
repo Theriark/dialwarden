@@ -277,7 +277,9 @@ test("a restore that puts a secret back says so on the page", async ({
     .getByRole("listitem")
     .filter({ hasText: "Edited outside Dialwarden" });
   await expect(outside.first()).toBeVisible();
-  // The older of the two holds the older secret.
+  // The older of the two holds the older secret. On a phone the notice
+  // above the timeline is brought into view after the click.
+  await page.setViewportSize({ width: 390, height: 844 });
   await outside
     .nth(1)
     .getByRole("button", { name: "Restore this version" })
@@ -289,11 +291,12 @@ test("a restore that puts a secret back says so on the page", async ({
   ).toBeVisible();
   await expect(
     page.getByText(/A password or key now holds an older value/),
-  ).toBeVisible();
+  ).toBeInViewport();
   expect(readFileSync(SETTINGS_FILE, "utf8")).toContain(
     'AdminPassword="e2e-older-secret"',
   );
-  await shootHere(page, "history-secrets-restored", false);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await shootHere(page, "history-secrets-restored");
 
   // The file as it was found: an empty admin password.
   setAdminPassword("");

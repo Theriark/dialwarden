@@ -62,20 +62,22 @@ const FIREFOX =
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 
+// The server orders by last activity, so this device may come second; the
+// card pins it first.
 const SESSIONS: OwnSession[] = [
+  {
+    id: "b".repeat(32),
+    createdAt: "2026-12-07T07:00:00Z",
+    lastSeenAt: "2026-12-07T09:40:00Z",
+    userAgent: IPHONE,
+    current: false,
+  },
   {
     id: "a".repeat(32),
     createdAt: "2026-12-07T08:00:00Z",
     lastSeenAt: "2026-12-07T09:30:00Z",
     userAgent: FIREFOX,
     current: true,
-  },
-  {
-    id: "b".repeat(32),
-    createdAt: "2026-12-07T07:00:00Z",
-    lastSeenAt: "2026-12-07T09:10:00Z",
-    userAgent: IPHONE,
-    current: false,
   },
   {
     id: "c".repeat(32),
