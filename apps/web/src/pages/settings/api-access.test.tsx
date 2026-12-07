@@ -5,7 +5,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import type { TokenView } from "../../api/schema";
 import { entitlement, OWNER, paidFromUi } from "../../test/fixtures";
 import {
@@ -174,6 +174,15 @@ describe("ApiAccessPage", () => {
   });
 
   it("sends the end of a custom day and shows a day already past on the date", async () => {
+    // A zone other than UTC, so the end of the day is the person's own:
+    // 23:59:59 in New York on 31 January is 04:59:59 UTC on 1 February
+    // (Test Engineer T3).
+    const zone = process.env["TZ"];
+    process.env["TZ"] = "America/New_York";
+    onTestFinished(() => {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    });
     stubViewport(1280);
     const bodies: unknown[] = [];
     stubWorld(true, OWNER, ([method, path], init) => {
@@ -202,7 +211,7 @@ describe("ApiAccessPage", () => {
       {
         name: "Dated job",
         role: "viewer",
-        expiresAt: new Date("2027-01-31T23:59:59").toISOString(),
+        expiresAt: "2027-02-01T04:59:59.000Z",
       },
     ]);
     // The message belongs to the date field, not to the whole form.
@@ -212,6 +221,34 @@ describe("ApiAccessPage", () => {
         "The expiry date has already passed. Pick a date in the future.",
       ),
     ).toHaveLength(1);
+  });
+
+  // Test Engineer T2: the chosen number of days is what is sent.
+  it.each([
+    ["7", 7],
+    ["365", 365],
+  ])("sends now plus the days of the %s choice", async (choice, days) => {
+    stubViewport(1280);
+    const bodies: unknown[] = [];
+    stubWorld(true, OWNER, ([method, path], init) => {
+      if (method === "POST" && path === "/api/v1/tokens") {
+        bodies.push(bodyOf(init));
+        return {
+          status: 201,
+          body: { ...EXISTING, id: "t6", token: "dw_gh78_value" },
+        };
+      }
+      return undefined;
+    });
+    startRouter("/settings/tokens");
+    await screen.findByText("Ready");
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Name"), "Timed job");
+    await user.selectOptions(screen.getByLabelText("Expires"), choice);
+    await user.click(screen.getByRole("button", { name: "Create token" }));
+    await screen.findByRole("dialog", { name: "Your new API token" });
+    const sent = Date.parse((bodies[0] as { expiresAt: string }).expiresAt);
+    expect(Math.abs(sent - (Date.now() + days * DAY_MS))).toBeLessThan(60_000);
   });
 
   it("lists the expiry, an expired token and one without an expiry", async () => {

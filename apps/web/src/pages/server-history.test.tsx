@@ -579,6 +579,145 @@ describe("ServerHistoryPage", () => {
     ).toBeNull();
   });
 
+  // Code review L1 of PR 42: the second file's request throws after the
+  // first put a secret back; the partial restore and the secret are told.
+  it("keeps the secrets notice when a later file of the restore fails (L9)", async () => {
+    stubViewport(1280);
+    const both = entry({
+      changeSetId: "cs-both",
+      snapshots: [
+        {
+          id: "snap-a",
+          fileId: "settings",
+          kind: "before",
+          at: "2026-11-23T12:00:00Z",
+        },
+        {
+          id: "snap-b",
+          fileId: "launch",
+          kind: "before",
+          at: "2026-11-23T12:00:00Z",
+        },
+      ],
+    });
+    stubWorld(OWNER, ([method, path]) => {
+      if (method === "GET" && path === "/api/v1/servers/home/history") {
+        return {
+          status: 200,
+          body: { entries: [both], visibleLimit: null, hiddenCount: 0 },
+        };
+      }
+      if (method === "POST" && path === "/api/v1/snapshots/snap-a/restore") {
+        return {
+          status: 200,
+          body: {
+            id: "cs-r1",
+            serverId: "home",
+            status: "applied",
+            cause: "rollback",
+            author: "Owner Person",
+            createdAt: "2026-12-07T10:00:00Z",
+            updatedAt: "2026-12-07T10:00:00Z",
+            appliedAt: "2026-12-07T10:00:00Z",
+            restoreOf: "snap-a",
+            diff: { semantic: [], text: [] },
+            lint: [],
+            conflict: null,
+            error: null,
+            secretsRestored: 1,
+          },
+        };
+      }
+      if (method === "POST" && path === "/api/v1/snapshots/snap-b/restore") {
+        return { status: 500, body: { error: "internal" } };
+      }
+      return undefined;
+    });
+    startRouter("/servers/home/history");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Restore this version" }),
+    );
+    await screen.findByText("The version was only partly restored");
+    expect(
+      screen.getByText(
+        /^1 file holds the older values; the next one did not\. The server hit an error\. Check its log\. This restore put back 1 secret setting to an earlier value\.$/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("The version was not restored")).toBeNull();
+    expect(
+      screen.getByText(/A password or key now holds an older value/),
+    ).toBeTruthy();
+  });
+
+  // Test Engineer T1: the secrets of every file of one click are summed.
+  it("adds up the secrets of every file of one restore (L9)", async () => {
+    stubViewport(1280);
+    const both = entry({
+      changeSetId: "cs-sum",
+      snapshots: [
+        {
+          id: "snap-a",
+          fileId: "settings",
+          kind: "before",
+          at: "2026-11-23T12:00:00Z",
+        },
+        {
+          id: "snap-b",
+          fileId: "launch",
+          kind: "before",
+          at: "2026-11-23T12:00:00Z",
+        },
+      ],
+    });
+    const applied = (restoreOf: string, secretsRestored: number) => ({
+      status: 200,
+      body: {
+        id: `cs-${restoreOf}`,
+        serverId: "home",
+        status: "applied",
+        cause: "rollback",
+        author: "Owner Person",
+        createdAt: "2026-12-07T10:00:00Z",
+        updatedAt: "2026-12-07T10:00:00Z",
+        appliedAt: "2026-12-07T10:00:00Z",
+        restoreOf,
+        diff: { semantic: [], text: [] },
+        lint: [],
+        conflict: null,
+        error: null,
+        secretsRestored,
+      },
+    });
+    stubWorld(OWNER, ([method, path]) => {
+      if (method === "GET" && path === "/api/v1/servers/home/history") {
+        return {
+          status: 200,
+          body: { entries: [both], visibleLimit: null, hiddenCount: 0 },
+        };
+      }
+      if (method === "POST" && path === "/api/v1/snapshots/snap-a/restore") {
+        return applied("snap-a", 1);
+      }
+      if (method === "POST" && path === "/api/v1/snapshots/snap-b/restore") {
+        return applied("snap-b", 2);
+      }
+      return undefined;
+    });
+    startRouter("/servers/home/history");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Restore this version" }),
+    );
+    await screen.findByText("Version restored");
+    // In the toast and as the notice's title.
+    expect(
+      screen.getAllByText(
+        /This restore put back 3 secret settings to an earlier value\./,
+      ),
+    ).toHaveLength(2);
+  });
+
   it("lets the owner restore every version", async () => {
     stubViewport(1280);
     stubWorld(OWNER);

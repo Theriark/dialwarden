@@ -464,19 +464,28 @@ export function ServerHistoryPage() {
       // One click puts every file back to this version: one restore per
       // file, of its before snapshot. The first answer that does not end
       // applied stops the loop - conflict and failed also come back with
-      // HTTP 200, and a partial restore must not claim success.
+      // HTTP 200, and a partial restore must not claim success. A request
+      // that throws part way (a 4xx, a 5xx, a lost connection) is kept as
+      // the failure, so what earlier files wrote - secrets included - is
+      // still told (P10-A L9, review L1).
       let last: ChangeSet | null = null;
       let written = 0;
       let secrets = 0;
+      let failure: unknown = null;
       for (const snapshot of snapshotsToRestore(entry)) {
-        last = await restoreSnapshot(snapshot.id);
+        try {
+          last = await restoreSnapshot(snapshot.id);
+        } catch (error) {
+          failure = error;
+          break;
+        }
         secrets += last.secretsRestored ?? 0;
         if (last.status !== "applied" && last.status !== "pending") {
           break;
         }
         written += 1;
       }
-      return { last, written, secrets };
+      return { last, written, secrets, failure };
     },
     onMutate: (entry) => {
       setRestoringId(entry.changeSetId);
@@ -488,12 +497,26 @@ export function ServerHistoryPage() {
       void client.invalidateQueries({ queryKey: p4keys.settings(slug) });
       void client.invalidateQueries({ queryKey: p4keys.servers });
     },
-    onSuccess: ({ last, written, secrets }) => {
+    onSuccess: ({ last, written, secrets, failure }) => {
       setSecretsBack(secrets);
       const secretNote = secrets > 0 ? ` ${secretsRestoredWords(secrets)}` : "";
       // The toast tells the truth about the files: pending means nothing
       // is written yet (the save dialog says the same), and a failure after
       // an earlier file applied says so instead of claiming nothing moved.
+      if (failure !== null) {
+        toast.push({
+          kind: "error",
+          title:
+            written === 0
+              ? "The version was not restored"
+              : "The version was only partly restored",
+          description:
+            written === 0
+              ? `${errorMessage(failure)}${secretNote}`
+              : `${written} ${written === 1 ? "file holds" : "files hold"} the older values; the next one did not. ${errorMessage(failure)}${secretNote}`,
+        });
+        return;
+      }
       if (last === null || last.status === "applied") {
         toast.push({
           kind: "success",
@@ -522,8 +545,8 @@ export function ServerHistoryPage() {
             : "The version was only partly restored",
         description:
           written === 0
-            ? reason
-            : `${written} ${written === 1 ? "file holds" : "files hold"} the older values; the next one did not. ${reason}`,
+            ? `${reason}${secretNote}`
+            : `${written} ${written === 1 ? "file holds" : "files hold"} the older values; the next one did not. ${reason}${secretNote}`,
       });
     },
     onError: (error) => {

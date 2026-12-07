@@ -395,7 +395,6 @@ export const snapshotSettingsQuery = () =>
     staleTime: 30_000,
   });
 
-/** The signed-in user's own API tokens (every plan). */
 /** The signed-in user's own active sessions (X4), last activity first. */
 export const ownSessionsQuery = () =>
   queryOptions({
@@ -404,6 +403,7 @@ export const ownSessionsQuery = () =>
     staleTime: 15_000,
   });
 
+/** The signed-in user's own API tokens (every plan). */
 export const tokensQuery = () =>
   queryOptions({
     queryKey: p8keys.tokens,
