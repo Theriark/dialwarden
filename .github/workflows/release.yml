@@ -58,6 +58,10 @@ jobs:
       # Registered for this product by the setup broker (github_repo_status).
       STAGE_APPLICATION_ID: "-cMPJhRMwT7vxF8fl_sxV"
       STAGE_HOST: stg-dialwarden.theriark.dev
+      # The Production Dokploy application, for the G1.7 target check. Empty while
+      # Dialwarden has no Production application (CE: this workflow deploys
+      # nothing); the check then warns and runs its fixture self-test only.
+      PRODUCTION_DOKPLOY_APPLICATION_ID: ""
       DRY_RUN_INPUT: ${{ inputs.dry_run }}
       # In the workspace: runner.temp is not available at job level.
       NOTES: release-notes.md
@@ -83,7 +87,33 @@ jobs:
             echo "::error::STAGE_APPLICATION_ID is not set in release.yml (registered by the setup broker)"
             exit 1
           }
+          [[ -z "${PRODUCTION_DOKPLOY_APPLICATION_ID}" || "${PRODUCTION_DOKPLOY_APPLICATION_ID}" =~ ^[A-Za-z0-9_-]{8,64}$ ]] || {
+            echo "::error::PRODUCTION_DOKPLOY_APPLICATION_ID is not a Dokploy application id"
+            exit 1
+          }
           echo "dry_run=${DRY_RUN_INPUT}" >> "${GITHUB_OUTPUT}"
+
+      - name: "G1.7: no Development-only settings on the Production application"
+        shell: bash
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          # Dry run and real run, before any write. The fixture self-test always
+          # runs (a dirty fixture fails, a clean one passes). With a Production
+          # application id the check is strict and fails closed: it reads the
+          # variable NAMES only and refuses DEV_SEED_OWNER_EMAIL,
+          # DEV_SEED_OWNER_PASSWORD, DEMO_SEED=true and DIALWARDEN_LICENCE (the
+          # dev_licence kind). Without one it warns visibly; it never passes silently.
+          node tools/check-target-env/src/check-target-env.mjs --self-test
+          if [[ -z "${PRODUCTION_DOKPLOY_APPLICATION_ID}" ]]; then
+            echo "::warning::no Production application configured (PRODUCTION_DOKPLOY_APPLICATION_ID is empty); G1.7 target check skipped, fixture self-test only"
+            exit 0
+          fi
+          node tools/check-target-env/src/check-target-env.mjs --scope production --application-id "${PRODUCTION_DOKPLOY_APPLICATION_ID}"
 
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:

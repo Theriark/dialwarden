@@ -1,0 +1,11 @@
+{
+  "name": "@dialwarden/tools-check-target-env",
+  "version": "27.0.0",
+  "private": true,
+  "description": "Target environment check (G1.7): reads the environment variable names of a Stage or Production Dokploy application, never its values, and fails when Development-only seed settings are present. Never part of the image.",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "type": "module",
+  "scripts": {
+    "check-target-env": "node src/check-target-env.mjs"
+  }
+}

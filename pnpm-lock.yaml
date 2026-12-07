@@ -261,6 +261,10 @@ importers:
 
   packs: {}
 
+  tools/check-release-keys: {}
+
+  tools/check-target-env: {}
+
   tools/licence: {}
 
   tools/notices: {}

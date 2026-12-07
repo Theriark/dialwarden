@@ -32,6 +32,31 @@ All three share the concurrency group `dialwarden-delivery`: no two delivery
 runs overlap and a live deployment is never cancelled. Promote - Stage and Release
 also have `dry_run=true`, which checks everything and writes nothing.
 
+### Release preconditions (P10-C, G1.7)
+
+Both run in the dry run and the real run, before any write, and job 1 of CI runs
+them without Dokploy.
+
+- `tools/check-release-keys` (Promote - Stage): the production key slot of the
+  commit to promote must hold one Ed25519 SPKI public key with its SHA-256
+  fingerprint in a comment. A missing, unparsable or placeholder slot fails.
+- `tools/check-target-env` (G1.7, Promote - Stage and Release): reads the
+  variable names of the target Dokploy application through `application.one`
+  with the existing `stage` environment secrets, never its values (values of 8
+  characters or more are masked), and fails closed when it cannot read them. It
+  always runs its fixture self-test first (dirty fixtures must fail, clean ones
+  pass).
+  - Stage scope (Promote - Stage) refuses `DEV_SEED_OWNER_EMAIL` and
+    `DEV_SEED_OWNER_PASSWORD`. `DEMO_SEED=true` and `DIALWARDEN_LICENCE` (the
+    `dev_licence` kind) are allowed, because the dev work plan sets both on
+    Stage (P0 DEMO_SEED decision, P1-C, Runtime table).
+  - Production scope (Release) also refuses `DEMO_SEED=true` and
+    `DIALWARDEN_LICENCE`. It is bound to `PRODUCTION_DOKPLOY_APPLICATION_ID` in
+    `release.yml`, empty while Dialwarden has no Production application: the
+    step then prints a warning and runs the fixture self-test only.
+  - Any change that adds a Production Dokploy deploy must set
+    PRODUCTION_DOKPLOY_APPLICATION_ID in the same PR.
+
 ## Merge gate (CI)
 
 `STRICT` in `ci.yml` is `true` since phase P0 added the application: every job
@@ -145,7 +170,9 @@ cosign verify ghcr.io/theriark/dialwarden:27.0.0 \
 ## Licence keys
 
 - The production licence key pair is created and held by Ruben, outside the crew.
-  It is never generated, stored or used by CI or by any crew tool.
+  It is never generated, stored or used by CI or by any crew tool. Its public key
+  is committed in `packages/entitlement/keys/production.pub` (P10-C), SPKI
+  SHA-256 `efae2f25c17a305681fbc5a66ad31b94e964920b1ce1db8fb7d0bfacd8f4e61a`.
 - The development signing key is held by the setup broker. Development receives a
   development licence through the deploy-spec env kind `dev_licence`, signed by the
   broker at prepare time. Until the broker supports that kind, `deploy/dokploy.json`

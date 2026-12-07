@@ -1,6 +1,11 @@
 # Production licence key slot (packages/entitlement/src/keys.ts).
-# Placeholder: it holds no key, so it verifies nothing. Ruben creates the
-# production key pair offline and posts the public key and its fingerprint
-# (dev-work-plan people dependency 5); P10-C commits the public key here as one
-# SPKI PEM block with the SHA-256 fingerprint of its DER encoding in a comment.
-# Never put a private key in this repository.
+# The production public key, created offline by Ruben (dev-work-plan people
+# dependency 5) and committed by P10-C. The private key is held by Ruben only
+# and is never in this repository, in CI or in any crew tool.
+# Ed25519, SPKI PEM.
+# SHA-256 of the SPKI DER encoding (keyFingerprint in keys.ts):
+#   efae2f25c17a305681fbc5a66ad31b94e964920b1ce1db8fb7d0bfacd8f4e61a
+# This key verifies customer licences only, never internal-dev licences.
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAxS8qx82RuVLUOTsAsA1N+FXD+1qXRKGNrpAt66KRtiE=
+-----END PUBLIC KEY-----
