@@ -479,10 +479,13 @@ export function ServerHistoryPage() {
           failure = error;
           break;
         }
-        secrets += last.secretsRestored ?? 0;
         if (last.status !== "applied" && last.status !== "pending") {
           break;
         }
+        // Only a file that was written (or waits to be) put a secret back:
+        // the server counts before it writes, so a conflict's count is
+        // not a secret restored (Test Engineer T4).
+        secrets += last.secretsRestored ?? 0;
         written += 1;
       }
       return { last, written, secrets, failure };
@@ -512,7 +515,7 @@ export function ServerHistoryPage() {
               : "The version was only partly restored",
           description:
             written === 0
-              ? `${errorMessage(failure)}${secretNote}`
+              ? errorMessage(failure)
               : `${written} ${written === 1 ? "file holds" : "files hold"} the older values; the next one did not. ${errorMessage(failure)}${secretNote}`,
         });
         return;
@@ -545,7 +548,7 @@ export function ServerHistoryPage() {
             : "The version was only partly restored",
         description:
           written === 0
-            ? `${reason}${secretNote}`
+            ? reason
             : `${written} ${written === 1 ? "file holds" : "files hold"} the older values; the next one did not. ${reason}${secretNote}`,
       });
     },

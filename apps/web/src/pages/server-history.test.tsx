@@ -718,6 +718,94 @@ describe("ServerHistoryPage", () => {
     ).toHaveLength(2);
   });
 
+  // Test Engineer T4: a conflict (HTTP 200) after a file that put a secret
+  // back. Only the written file's secret counts: the server counts before
+  // it writes, so the conflicting file's count is not a secret restored.
+  it.each([
+    {
+      files: 2,
+      title: "The version was only partly restored",
+      words:
+        /^1 file holds the older values; the next one did not\. The file changed outside Dialwarden\. Restore the newest version again from the timeline\. This restore put back 1 secret setting to an earlier value\.$/,
+      notice: true,
+    },
+    {
+      files: 1,
+      title: "The version was not restored",
+      words:
+        /^The file changed outside Dialwarden\. Restore the newest version again from the timeline\.$/,
+      notice: false,
+    },
+  ])(
+    "counts only written secrets when file $files of the restore conflicts (L9)",
+    async ({ files, title, words, notice }) => {
+      stubViewport(1280);
+      const snapshots = [
+        {
+          id: "snap-a",
+          fileId: "settings",
+          kind: "before" as const,
+          at: "2026-11-23T12:00:00Z",
+        },
+        {
+          id: "snap-b",
+          fileId: "launch",
+          kind: "before" as const,
+          at: "2026-11-23T12:00:00Z",
+        },
+      ];
+      const one = entry({
+        changeSetId: "cs-conflict",
+        snapshots: files === 2 ? snapshots : snapshots.slice(1),
+      });
+      const answer = (restoreOf: string, status: "applied" | "conflict") => ({
+        status: 200,
+        body: {
+          id: `cs-${restoreOf}`,
+          serverId: "home",
+          status,
+          cause: "rollback",
+          author: "Owner Person",
+          createdAt: "2026-12-07T10:00:00Z",
+          updatedAt: "2026-12-07T10:00:00Z",
+          appliedAt: status === "applied" ? "2026-12-07T10:00:00Z" : null,
+          restoreOf,
+          diff: { semantic: [], text: [] },
+          lint: [],
+          conflict: null,
+          error: null,
+          secretsRestored: 1,
+        },
+      });
+      stubWorld(OWNER, ([method, path]) => {
+        if (method === "GET" && path === "/api/v1/servers/home/history") {
+          return {
+            status: 200,
+            body: { entries: [one], visibleLimit: null, hiddenCount: 0 },
+          };
+        }
+        if (method === "POST" && path === "/api/v1/snapshots/snap-a/restore") {
+          return answer("snap-a", "applied");
+        }
+        if (method === "POST" && path === "/api/v1/snapshots/snap-b/restore") {
+          return answer("snap-b", "conflict");
+        }
+        return undefined;
+      });
+      startRouter("/servers/home/history");
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByRole("button", { name: "Restore this version" }),
+      );
+      await screen.findByText(title);
+      expect(screen.getByText(words)).toBeTruthy();
+      expect(
+        screen.queryByText(/A password or key now holds an older value/) !==
+          null,
+      ).toBe(notice);
+    },
+  );
+
   it("lets the owner restore every version", async () => {
     stubViewport(1280);
     stubWorld(OWNER);
