@@ -175,6 +175,47 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
           echo "Development runs ${IMAGE}@${digest} = ${commit} (CI run ${run})"
 
+      - name: Check the production key slot of the commit to promote
+        shell: bash
+        env:
+          COMMIT: ${{ steps.dev.outputs.commit }}
+        run: |
+          set -euo pipefail
+          # P10-C: the candidate must carry the production public key (people
+          # dependency 5). Read only, in the dry run and the real run, before the
+          # tests and any write. The slot is read from the commit Development runs
+          # (the image to promote); the check is the one on this ref.
+          slot="${RUNNER_TEMP}/production.pub"
+          if ! git show "${COMMIT}:packages/entitlement/keys/production.pub" > "${slot}" 2>/dev/null; then
+            rm -f "${slot}"
+          fi
+          node tools/check-release-keys/src/check-release-keys.mjs "${slot}" || {
+            echo "::error::the production key slot of ${COMMIT} is missing, unparsable or still the placeholder (tools/check-release-keys); nothing was written"
+            exit 1
+          }
+
+      - name: "G1.7: no Development seed settings on the Stage application"
+        shell: bash
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          # Dry run and real run, before the tests and any write. The fixture
+          # self-test proves the check (a dirty fixture fails, a clean one passes),
+          # then the Stage application's variable NAMES are read (never values;
+          # fail closed on any read error). Stage scope refuses DEV_SEED_OWNER_EMAIL
+          # and DEV_SEED_OWNER_PASSWORD. DEMO_SEED=true and DIALWARDEN_LICENCE (the
+          # dev_licence kind) are allowed on Stage because the dev work plan sets
+          # both there: P0 "renames it DEMO_SEED and sets it for both environments"
+          # so Stage has demo servers for the QA cards, and P1-C runs dokploy_prepare
+          # with DIALWARDEN_LICENCE "for Development and for Stage". Release keeps
+          # the strict Production scope.
+          node tools/check-target-env/src/check-target-env.mjs --self-test
+          node tools/check-target-env/src/check-target-env.mjs --scope stage --application-id "${STAGE_APPLICATION_ID}"
+
       - name: Check that the gate can fast-forward stage to the commit
         id: stage
         shell: bash
@@ -260,6 +301,8 @@ jobs:
             echo
             echo "- Commit Development runs: \`${COMMIT}\` (CI run \`${DEV_RUN}\`)"
             echo "- Immutable image: \`${IMAGE}@${DIGEST}\` (no rebuild; cosign signature verified)"
+            echo "- Production key slot of \`${COMMIT}\`: holds the production public key (tools/check-release-keys)"
+            echo "- G1.7: the Stage application carries no DEV_SEED_OWNER_* (fixture self-test and names-only read)"
             echo "- Test suite: runs on \`${COMMIT}\` before any write"
             echo "- Release candidate: ${rc_line}"
             echo "- GHCR tags on the same digest: \`${RC_TAG#v}\` and \`stage\`"
@@ -343,6 +386,20 @@ jobs:
             echo "::error::stage moved since the plan and is no longer an ancestor of ${SOURCE_SHA}; nothing was written"
             exit 1
           }
+
+      - name: "G1.7: re-check the Stage application before any write"
+        shell: bash
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          # Before the tag, the image tags and the deploy. Same Stage scope as the
+          # plan job: DEV_SEED_OWNER_* are refused; DEMO_SEED and DIALWARDEN_LICENCE
+          # are set on Stage by the dev work plan (P0, P1-C), so they are allowed.
+          node tools/check-target-env/src/check-target-env.mjs --scope stage --application-id "${STAGE_APPLICATION_ID}"
 
       - name: Create or reuse the annotated release candidate tag
         shell: bash

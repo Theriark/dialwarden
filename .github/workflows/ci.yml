@@ -122,6 +122,23 @@ jobs:
           pnpm run test || status=1
           pnpm run build || status=1
           exit "${status}"
+      - name: "Release checks: production key slot and the G1.7 fixture self-test"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The same commands Promote - Stage and Release run before any write, here
+          # without Dokploy: the committed production key slot must pass, and the
+          # G1.7 target check must fail its dirty fixtures and pass its clean ones.
+          node tools/check-release-keys/src/check-release-keys.mjs
+          node tools/check-target-env/src/check-target-env.mjs --self-test
+          # The expected refusal is shown without its ::error:: annotation.
+          status=0
+          out="$(node tools/check-target-env/src/check-target-env.mjs --scope production \
+            --fixture tools/check-target-env/fixtures/dirty-seed-owner.env 2>&1)" || status=$?
+          sed 's/^::error::/expected refusal: /' <<<"${out}"
+          [[ "${status}" == "1" ]] || { echo "::error::the G1.7 check did not refuse the dirty fixture"; exit 1; }
+          node tools/check-target-env/src/check-target-env.mjs --scope production \
+            --fixture tools/check-target-env/fixtures/clean-production.env
       - name: Web bundle must carry DOMPurify 3.5, not monaco's vendored 3.4
         shell: bash
         run: |

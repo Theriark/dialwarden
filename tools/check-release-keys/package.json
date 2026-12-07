@@ -1,0 +1,11 @@
+{
+  "name": "@dialwarden/tools-check-release-keys",
+  "version": "27.0.0",
+  "private": true,
+  "description": "Release key check (P10-C): fails while the production licence key slot is missing, unparsable or still the placeholder, so no candidate is promoted without the production public key. Never part of the image.",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "type": "module",
+  "scripts": {
+    "check-release-keys": "node src/check-release-keys.mjs"
+  }
+}
