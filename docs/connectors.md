@@ -1,0 +1,200 @@
+# Connectors
+
+A connector is how Dialwarden reaches a game server's files. There are two,
+and both are in the Free plan:
+
+- **Local folder**: a folder inside the Dialwarden container, usually a bind
+  mount of the game folder on the same host.
+- **SFTP**: a folder on another host, over SSH. This also covers Windows
+  hosts with OpenSSH and the built-in SFTP of game panels
+  ([panels.md](panels.md)).
+
+Dialwarden only reads and writes setting files. It never installs, updates or
+runs a game server. Only the owner can add a server.
+
+Separate from the connector, a server can have a **status probe** and a
+**control hook** so Dialwarden can tell whether the game runs and stop or
+restart it around a save. See [Status and hooks](#status-and-hooks) below.
+
+## Local folder
+
+1. Mount the game folder into the container, for example
+   `/srv/games/valheim:/games/valheim` ([install.md](install.md#docker-compose-with-local-bind-mounts)).
+2. In Dialwarden, Servers, Add server: choose Local and enter the path inside
+   the container, for example `/games/valheim`.
+
+Rules:
+
+- The path must be absolute. It may not be `/`, and it may not be inside,
+  contain or equal the data folder (`/data`), which holds the app key and
+  the database.
+- Every path is checked against the server folder, as text and again after
+  resolving symbolic links. A link that leads out of the folder is refused.
+- A file is opened without following a final symbolic link, and the opened
+  file is checked to be the one inside the folder. A write checks the real
+  path of its target again after the rename.
+- The container user must be able to keep each file's owner, group and mode.
+  If it cannot, the save is refused and the file is left as it was
+  ([install.md](install.md#who-owns-the-game-files)).
+
+## SFTP
+
+### Key login (normal SSH servers)
+
+Each Dialwarden instance has one Ed25519 key pair, made the first time it is
+needed. The private key is stored encrypted with the app secret key and never
+leaves the instance. The add-server page shows the public key.
+
+1. Create an account on the game host that can read and write the game's
+   config folder, and nothing more. A chrooted SFTP-only account is best (see
+   [Limits](#sftp-limits-and-the-check-then-use-gap)).
+2. Add the instance public key to that account's `~/.ssh/authorized_keys`.
+3. In Add server, choose SFTP and fill in Host, Port (usually 22), User name
+   and Server folder. Server folder is the path of the game folder on the
+   remote host; leave it empty to use the login folder.
+
+Host must be a DNS name or an IP address only: no scheme, port, user or path.
+
+### Password login (panel SFTP)
+
+Some game panels give SFTP with a password and no keys. Tick **Panel SFTP
+with a password** and enter the panel password. It is stored encrypted and
+never shown again. Only that one method is tried. Read
+[panels.md](panels.md) before you use Dialwarden next to a panel.
+
+### Confirm the host key
+
+The first connection to an SFTP host stops before any password or key is
+sent, and shows the host key fingerprint. Compare it with the fingerprint on
+the host, for example:
+
+```sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Confirm it only when they match. Dialwarden then connects again and pins the
+key only if the host still presents the same one.
+
+If the host key changes later, every read and write is refused with
+`HostKeyChanged` until the owner confirms the new key. Treat a change you did
+not expect as an attack until you know why it happened.
+
+### SFTP limits and the check-then-use gap
+
+- A connection has 10 seconds for the handshake and 30 seconds for each
+  request. A request that times out drops the connection; the next call opens
+  a new one. Reads are retried once after a drop, writes never.
+- A file larger than 16 MiB is not read or written. This also holds for a file
+  that grows while it is read, or whose size the server reports too small.
+- A folder with more than 10,000 entries (not counting `.` and `..`), or more
+  than 4 MiB of names, is not listed.
+- A write goes to a temp file next to the target (created exclusively, mode
+  0600), keeps the owner, group and mode of the old file, is synced when the
+  server supports it, and is renamed over the target in one step when the
+  server offers `posix-rename`. Without it, the old file is moved aside first
+  and put back if the second rename fails.
+
+SFTP gives Dialwarden no open file to check, the way the Local connector has.
+So every path is checked against the server folder before it is used, and
+checked again afterwards:
+
+- A read is dropped unless the path still leads to the same place inside the
+  server folder and names a file with the same size, time, owner and mode as
+  the one read.
+- A write whose file ends up outside the server folder after the rename is
+  reported as refused (`PathEscape`). It is not undone, because removing it by
+  path would follow the same link.
+
+This narrows the gap between the check and the use. It does not close it. A
+process on the game host that can write the config folder can still swap a
+folder for a link just before a save and back before the check after it. It
+could then put the config file anywhere the SFTP account can write, or let a
+read of a file outside the folder through when that file has the same size,
+time, owner and mode. The real protection is the account: give it access to
+the game folder only, ideally chrooted.
+
+## Detect the game and import the files
+
+After the connection works, Dialwarden detects the game from marker files in
+the server folder (for example the server executable or the Steam app
+manifest). When more than one game matches, you choose one of them. When none
+matches, the server cannot be added: check that the folder holds the server
+files of a supported game. Dialwarden then reads every file the game pack
+knows and stores each one as the first version in the history
+(cause "import"), so later changes and outside edits have something to
+compare with. See [games/](games/) for each game's files.
+
+## Errors
+
+| Code | Meaning |
+| --- | --- |
+| `PathEscape` | A path leads outside the server folder. |
+| `HostKeyChanged` | The SFTP host presents another key than the pinned one. |
+| `HashMismatch` | The file changed since Dialwarden read it. Open the server again and redo the change. |
+| `NotFound` | The file or folder does not exist. |
+| `Connection` | Any other I/O failure: refused, timed out, permission denied, disk full. |
+
+Error messages never contain file contents or credentials.
+
+## Status and hooks
+
+Hooks are in the Free plan. Only the owner or an admin can set them up.
+Editors with write access can run them. Every run is recorded in Activity
+(`hook.run`).
+
+### Status probes
+
+Each game pack declares how its status is read, for example RCON, telnet, the
+Steam A2S query or a REST endpoint ([games/](games/)). A probe uses the host of
+the server connection, and the port and password from the game's own
+settings. An owner or admin can set another host, port or password per probe
+on the server's Hooks page.
+
+A server with a Local connector has no host, so its probes run only when a
+host is set there.
+
+### Control hooks
+
+- **Save and stop**: through the game's own protocol, when the pack supports
+  it. Only commands from the pack's fixed list are ever sent.
+- **SSH command**: one fixed command line per server, run over the server's
+  SSH connection with the same user, login and pinned host key as SFTP.
+  Nothing is added to it at run time. It is used to restart (and so to
+  start) the service, for example `sudo systemctl restart <game service>`.
+  It cannot stop the game on its own; the stop comes from the game's
+  protocol. Only the exit status is looked at.
+- **Docker through a socket proxy**: the base URL of your own
+  docker-socket-proxy (http or https, no path or credentials) and a container
+  label. Dialwarden can only list containers by that label and start, stop or
+  restart the one container that carries it. It never mounts the Docker
+  socket.
+
+### Files that need a stopped server
+
+Some files may only be written while the game is stopped (the pack marks them
+"stopped-only"). When Dialwarden sees the server running, a change to such a
+file waits as **pending**. It is written after the stop hook ran, or when a
+user who may write to the server opens its status while it is stopped. Then
+the start hook runs once, if one is set.
+
+When Dialwarden cannot tell whether the server runs (no probe, or the probe
+answers "unknown"), it writes the file at once. Stop the server yourself
+first.
+
+### Which hosts a probe or hook may reach
+
+Probe and hook hosts must be a DNS name or an IP address. Names that resolve
+the system would read as a numeric IPv4 address, such as `2852039166` or
+`0x7f.1`, are refused.
+
+Each client resolves the name once, checks every address it gets, and then
+connects only to those checked addresses. So a second DNS answer cannot move
+the connection somewhere else. Link-local addresses (where cloud metadata
+services answer), unspecified, multicast and broadcast addresses are refused.
+Private and loopback addresses are allowed, because game servers live there.
+
+## See also
+
+- [panels.md](panels.md): using Dialwarden next to Pterodactyl or Pelican.
+- [games/](games/): the files and protocols of each game.
+- [security.md](security.md): the security model.
