@@ -9,7 +9,16 @@ export interface RequestOptions {
   method?: Method;
   body?: unknown;
   headers?: Record<string, string>;
+  /**
+   * A background poll, not something the person did: the server
+   * authenticates it as usual but does not count it as activity, so an
+   * open tab alone cannot keep the session alive (P10-A L14).
+   */
+  background?: boolean;
 }
+
+/** The header of a background poll (server PR 38, contract L14). */
+export const BACKGROUND_HEADER = "x-dialwarden-background";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -104,6 +113,9 @@ export async function api<T>(
   }
   if (method !== "GET" && csrf !== null) {
     headers.set("x-csrf-token", csrf);
+  }
+  if (options.background === true) {
+    headers.set(BACKGROUND_HEADER, "1");
   }
   let response: Response;
   try {

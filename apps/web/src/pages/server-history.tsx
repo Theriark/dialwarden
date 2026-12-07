@@ -17,7 +17,13 @@ import {
   CalendarClock,
   Layers,
 } from "lucide-react";
-import { useMemo, useState, type ComponentType } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { SHELL_ADAPTERS, type PackFile } from "@dialwarden/packs-schema";
 import { restoreSnapshot, runHook } from "../api/changes";
 import { errorMessage } from "../api/errors";
@@ -255,6 +261,16 @@ export function TimelineRow({
 }
 
 /**
+ * The plain sentence for a restore that put secrets back (P10-A L9): the
+ * server counts the secret settings set to a value other than the live one.
+ */
+export function secretsRestoredWords(count: number): string {
+  return count === 1
+    ? "This restore put back 1 secret setting to an earlier value."
+    : `This restore put back ${count} secret settings to an earlier value.`;
+}
+
+/**
  * The pending list (dev-work-plan P6-C step 3): the change sets of this
  * server waiting for it to stop, oldest first, from GET pending (contract
  * C5), with the stop hook at hand when one can run it.
@@ -431,26 +447,52 @@ export function ServerHistoryPage() {
     [meta.data],
   );
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  // Stays on the page until dismissed or the next restore: a toast alone
+  // is gone before anyone acts on it.
+  const [secretsBack, setSecretsBack] = useState(0);
+  // The click happens far down the timeline; the notice sits above it, so
+  // it is brought into view (on a phone it is off screen otherwise).
+  const secretsNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (secretsBack > 0) {
+      secretsNotice.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [secretsBack]);
 
   const restore = useMutation({
     mutationFn: async (entry: Entry) => {
       // One click puts every file back to this version: one restore per
       // file, of its before snapshot. The first answer that does not end
       // applied stops the loop - conflict and failed also come back with
-      // HTTP 200, and a partial restore must not claim success.
+      // HTTP 200, and a partial restore must not claim success. A request
+      // that throws part way (a 4xx, a 5xx, a lost connection) is kept as
+      // the failure, so what earlier files wrote - secrets included - is
+      // still told (P10-A L9, review L1).
       let last: ChangeSet | null = null;
       let written = 0;
+      let secrets = 0;
+      let failure: unknown = null;
       for (const snapshot of snapshotsToRestore(entry)) {
-        last = await restoreSnapshot(snapshot.id);
+        try {
+          last = await restoreSnapshot(snapshot.id);
+        } catch (error) {
+          failure = error;
+          break;
+        }
         if (last.status !== "applied" && last.status !== "pending") {
           break;
         }
+        // Only a file that was written (or waits to be) put a secret back:
+        // the server counts before it writes, so a conflict's count is
+        // not a secret restored (Test Engineer T4).
+        secrets += last.secretsRestored ?? 0;
         written += 1;
       }
-      return { last, written };
+      return { last, written, secrets, failure };
     },
     onMutate: (entry) => {
       setRestoringId(entry.changeSetId);
+      setSecretsBack(0);
     },
     onSettled: () => {
       setRestoringId(null);
@@ -458,15 +500,31 @@ export function ServerHistoryPage() {
       void client.invalidateQueries({ queryKey: p4keys.settings(slug) });
       void client.invalidateQueries({ queryKey: p4keys.servers });
     },
-    onSuccess: ({ last, written }) => {
+    onSuccess: ({ last, written, secrets, failure }) => {
+      setSecretsBack(secrets);
+      const secretNote = secrets > 0 ? ` ${secretsRestoredWords(secrets)}` : "";
       // The toast tells the truth about the files: pending means nothing
       // is written yet (the save dialog says the same), and a failure after
       // an earlier file applied says so instead of claiming nothing moved.
+      if (failure !== null) {
+        toast.push({
+          kind: "error",
+          title:
+            written === 0
+              ? "The version was not restored"
+              : "The version was only partly restored",
+          description:
+            written === 0
+              ? errorMessage(failure)
+              : `${written} ${written === 1 ? "file holds" : "files hold"} the older values; the next one did not. ${errorMessage(failure)}${secretNote}`,
+        });
+        return;
+      }
       if (last === null || last.status === "applied") {
         toast.push({
           kind: "success",
           title: "Version restored",
-          description: "The files hold the older values again.",
+          description: `The files hold the older values again.${secretNote}`,
         });
         return;
       }
@@ -474,8 +532,7 @@ export function ServerHistoryPage() {
         toast.push({
           kind: "success",
           title: "Restore saved as pending",
-          description:
-            "The older values are written when the server is stopped next.",
+          description: `The older values are written when the server is stopped next.${secretNote}`,
         });
         return;
       }
@@ -492,7 +549,7 @@ export function ServerHistoryPage() {
         description:
           written === 0
             ? reason
-            : `${written} ${written === 1 ? "file holds" : "files hold"} the older values; the next one did not. ${reason}`,
+            : `${written} ${written === 1 ? "file holds" : "files hold"} the older values; the next one did not. ${reason}${secretNote}`,
       });
     },
     onError: (error) => {
@@ -548,6 +605,30 @@ export function ServerHistoryPage() {
           className="mb-4"
         />
       )}
+      {secretsBack > 0 ? (
+        <div ref={secretsNotice} className="scroll-mt-20">
+          <Alert
+            kind="warning"
+            title={secretsRestoredWords(secretsBack)}
+            className="mb-6"
+            action={
+              <Button
+                size="md"
+                variant="ghost"
+                onClick={() => {
+                  setSecretsBack(0);
+                }}
+              >
+                Dismiss
+              </Button>
+            }
+          >
+            A password or key now holds an older value than before. Anyone or
+            anything that signs in with the newer one needs the older one again,
+            or change it once more.
+          </Alert>
+        </div>
+      ) : null}
       <div className="mb-6 empty:hidden">
         <PendingList slug={slug} access={access} />
       </div>

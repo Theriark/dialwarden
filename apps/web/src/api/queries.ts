@@ -40,6 +40,7 @@ import type {
   SignedIn,
   SnapshotSettings,
   SystemStatus,
+  OwnSessionList,
   TokenList,
   UserList,
   UserPresetList,
@@ -288,6 +289,7 @@ export const p8keys = {
   auditVerify: ["audit", "verify"] as const,
   auditSettings: ["audit", "settings"] as const,
   tokens: ["tokens"] as const,
+  sessions: ["auth", "sessions"] as const,
   oidc: ["oidc", "settings"] as const,
   oidcStatus: ["oidc", "status"] as const,
   snapshots: ["privacy", "snapshots"] as const,
@@ -391,6 +393,14 @@ export const snapshotSettingsQuery = () =>
     queryKey: p8keys.snapshots,
     queryFn: () => api<SnapshotSettings>("/api/v1/settings/snapshots"),
     staleTime: 30_000,
+  });
+
+/** The signed-in user's own active sessions (X4), last activity first. */
+export const ownSessionsQuery = () =>
+  queryOptions({
+    queryKey: p8keys.sessions,
+    queryFn: () => api<OwnSessionList>("/api/v1/auth/sessions"),
+    staleTime: 15_000,
   });
 
 /** The signed-in user's own API tokens (every plan). */
@@ -538,7 +548,9 @@ export const channelsQuery = () =>
 export const inboxQuery = () =>
   queryOptions({
     queryKey: p9keys.inbox,
-    queryFn: () => api<InboxPage>("/api/v1/notifications?limit=50"),
+    // Only the bell asks for it, every minute: a poll, never activity.
+    queryFn: () =>
+      api<InboxPage>("/api/v1/notifications?limit=50", { background: true }),
     staleTime: 30_000,
     retry: false,
   });

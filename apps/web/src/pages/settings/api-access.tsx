@@ -4,7 +4,9 @@
 // action. Making one is Paid (apiTokens): on Free the page says tokens are
 // stopped (every token answers 402 until a licence is active), renders the
 // C1 upgrade hint and keeps the list and the revoke, and the switch back to
-// Paid restores the form without a reload.
+// Paid restores the form without a reload. A new token expires after 90
+// days unless another expiry is chosen; no expiry is allowed with a warning
+// (P10-A L23), and an expired token stays listed, marked, until revoked.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -30,11 +32,81 @@ import { SelectField, TextField } from "../../components/ui/field";
 import { ErrorState, RowsSkeleton } from "../../components/ui/states";
 import { Table, Td, Th } from "../../components/ui/table";
 import { useToast } from "../../components/ui/toast";
-import { formatDateTime } from "../../lib/format";
+import { formatDate, formatDateTime } from "../../lib/format";
 import { useMediaQuery } from "../../lib/use-media-query";
 
 /** The table from 1280 px up (inside the settings layout); cards below. */
 export const TABLE_QUERY = "(min-width: 1280px)";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The expiry choices; 90 days is preselected (Delivery, 7 Dec). */
+export const EXPIRY_CHOICES = [
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "180", label: "180 days" },
+  { value: "365", label: "1 year" },
+  { value: "custom", label: "Custom date" },
+  { value: "never", label: "No expiry" },
+] as const;
+
+export const DEFAULT_EXPIRY = "90";
+
+/** YYYY-MM-DD of a time in the browser's own time zone. */
+function localDate(time: number): string {
+  const date = new Date(time);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * The expiresAt the server gets: now plus the chosen days, the end of a
+ * custom day in the browser's time zone, or null for no expiry. Undefined
+ * while a custom date is still empty.
+ */
+export function expiryOf(
+  choice: string,
+  customDate: string,
+  now: number,
+): string | null | undefined {
+  if (choice === "never") return null;
+  if (choice === "custom") {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(customDate)) return undefined;
+    const end = new Date(`${customDate}T23:59:59`);
+    return Number.isNaN(end.getTime()) ? undefined : end.toISOString();
+  }
+  return new Date(now + Number(choice) * DAY_MS).toISOString();
+}
+
+function expiryWords(expiresAt: string | null): string {
+  return expiresAt === null
+    ? "It never expires."
+    : `It expires on ${formatDateTime(expiresAt)}.`;
+}
+
+/** The expiry of a listed token: a date, Expired, or the no-expiry mark. */
+function ExpiryCell({ token }: { token: TokenView }) {
+  if (token.expired) {
+    return (
+      <span className="flex flex-col items-start gap-1">
+        <Badge kind="error">Expired</Badge>
+        {token.expiresAt === null ? null : (
+          <span className="font-mono text-xs text-fg-muted tabular">
+            {formatDateTime(token.expiresAt)}
+          </span>
+        )}
+      </span>
+    );
+  }
+  if (token.expiresAt === null) {
+    return <Badge kind="warning">No expiry</Badge>;
+  }
+  return (
+    <span className="font-mono tabular">{formatDateTime(token.expiresAt)}</span>
+  );
+}
 
 const USAGE =
   "Send it as Authorization: Bearer on API requests. A token never signs in, makes tokens or manages users, and it acts with its role at most, on the servers you may see.";
@@ -52,18 +124,25 @@ function CreateCard({
   const options = rolesBelow(actorRole);
   const [name, setName] = useState("");
   const [role, setRole] = useState<string>(options.at(-1) ?? "viewer");
+  const [expiry, setExpiry] = useState<string>(DEFAULT_EXPIRY);
+  const [customDate, setCustomDate] = useState("");
   const create = useMutation({
-    mutationFn: (input: { name: string; role: AssignableRole }) =>
-      createToken(input.name, input.role),
+    mutationFn: (input: {
+      name: string;
+      role: AssignableRole;
+      expiresAt: string | null;
+    }) => createToken(input.name, input.role, input.expiresAt),
     // The value lives only in the reveal dialog: the finished mutation is
     // dropped from the cache at once instead of after the default gcTime.
     gcTime: 0,
     onSuccess: (made) => {
       void client.invalidateQueries({ queryKey: p8keys.tokens });
       setName("");
+      setExpiry(DEFAULT_EXPIRY);
+      setCustomDate("");
       onRevealed({
         title: "Your new API token",
-        description: `${made.name}, acting as ${roleWord(made.role).toLowerCase()}.`,
+        description: `${made.name}, acting as ${roleWord(made.role).toLowerCase()}. ${expiryWords(made.expiresAt)}`,
         label: "API token",
         value: made.token,
         note: USAGE,
@@ -74,16 +153,28 @@ function CreateCard({
   const payment =
     create.error instanceof ApiError ? create.error.paymentRequired : null;
   const fields = fieldErrors(create.error);
+  // A date now or past is the server's 422 token_expiry_past: it belongs
+  // to the expiry, not to the form as a whole.
+  const pastExpiry =
+    create.error instanceof ApiError &&
+    create.error.code === "token_expiry_past"
+      ? errorMessage(create.error)
+      : undefined;
+  const expiryError = pastExpiry ?? fields.get("expiresAt");
+  const tomorrow = localDate(Date.now() + DAY_MS);
+  const expiresAt = expiryOf(expiry, customDate, Date.now());
+  const locked = stopped !== null || create.isPending;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const chosen = options.find((option) => option === role);
-    if (chosen === undefined) return;
-    create.mutate({ name: name.trim(), role: chosen });
+    const at = expiryOf(expiry, customDate, Date.now());
+    if (chosen === undefined || at === undefined) return;
+    create.mutate({ name: name.trim(), role: chosen, expiresAt: at });
   };
   return (
     <Card
       title="New token"
-      description="A name you will recognise and the role it acts with."
+      description="A name you will recognise, the role it acts with and when it stops working."
       aside={
         stopped !== null ? (
           <Badge kind="warning">Stopped on Free</Badge>
@@ -105,15 +196,14 @@ function CreateCard({
       {payment !== null && stopped === null ? (
         <UpgradeHint body={payment} />
       ) : null}
-      {create.isError && payment === null && fields.size === 0 ? (
+      {create.isError &&
+      payment === null &&
+      fields.size === 0 &&
+      pastExpiry === undefined ? (
         <Alert kind="error">{errorMessage(create.error)}</Alert>
       ) : null}
-      <form
-        className="flex flex-col gap-4 sm:flex-row sm:items-end"
-        onSubmit={submit}
-        noValidate
-      >
-        <div className="min-w-0 flex-1">
+      <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_11rem_11rem]">
           <TextField
             id="token-name"
             label="Name"
@@ -122,19 +212,17 @@ function CreateCard({
             required
             maxLength={100}
             value={name}
-            disabled={stopped !== null || create.isPending}
+            disabled={locked}
             error={fields.get("name")}
             onChange={(event) => {
               setName(event.target.value);
             }}
           />
-        </div>
-        <div className="w-full sm:w-44">
           <SelectField
             id="token-role"
             label="Acts as"
             value={role}
-            disabled={stopped !== null || create.isPending}
+            disabled={locked}
             options={options.map((option) => ({
               value: option,
               label: roleWord(option),
@@ -142,18 +230,68 @@ function CreateCard({
             onChange={setRole}
             error={fields.get("role")}
           />
+          <SelectField
+            id="token-expiry"
+            label="Expires"
+            value={expiry}
+            disabled={locked}
+            options={EXPIRY_CHOICES.map((choice) => ({
+              value: choice.value,
+              label: choice.label,
+            }))}
+            onChange={(next) => {
+              setExpiry(next);
+              create.reset();
+            }}
+            error={expiry === "custom" ? undefined : expiryError}
+          />
         </div>
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          className="sm:h-10"
-          loading={create.isPending}
-          disabled={stopped !== null || name.trim() === ""}
-          icon={<Plus className="size-4" aria-hidden="true" />}
-        >
-          Create token
-        </Button>
+        {expiry === "custom" ? (
+          <div className="w-full md:w-56">
+            <TextField
+              id="token-expiry-date"
+              label="Expiry date"
+              type="date"
+              min={tomorrow}
+              required
+              value={customDate}
+              disabled={locked}
+              help="The token stops working at the end of this day, your time."
+              error={expiryError}
+              onChange={(event) => {
+                setCustomDate(event.target.value);
+                create.reset();
+              }}
+            />
+          </div>
+        ) : null}
+        {expiry === "never" ? (
+          <Alert kind="warning" title="This token never expires">
+            It works until someone revokes it. If it leaks, whoever holds it can
+            use it for as long as it exists. Choose an expiry unless a
+            long-running job really needs it, and revoke it when the job ends.
+          </Alert>
+        ) : null}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="sm:h-10"
+            loading={create.isPending}
+            disabled={
+              stopped !== null || name.trim() === "" || expiresAt === undefined
+            }
+            icon={<Plus className="size-4" aria-hidden="true" />}
+          >
+            Create token
+          </Button>
+          {expiresAt === undefined || expiresAt === null ? null : (
+            <p className="text-xs text-fg-muted">
+              Works until {formatDate(expiresAt)}.
+            </p>
+          )}
+        </div>
       </form>
       <p className="text-xs text-fg-muted">
         {roleSentence(role)} At most your own role.
@@ -183,6 +321,9 @@ function TokenRow({
       </Td>
       <Td mono className="whitespace-nowrap">
         {token.lastUsedAt === null ? "Never" : formatDateTime(token.lastUsedAt)}
+      </Td>
+      <Td className="whitespace-nowrap">
+        <ExpiryCell token={token} />
       </Td>
       <Td align="right">
         <Button
@@ -231,6 +372,12 @@ function TokenCard({
             {token.lastUsedAt === null
               ? "Never"
               : formatDateTime(token.lastUsedAt)}
+          </dd>
+        </div>
+        <div className="flex items-center gap-1">
+          <dt>Expires</dt>
+          <dd className="text-fg">
+            <ExpiryCell token={token} />
           </dd>
         </div>
       </dl>
@@ -300,6 +447,7 @@ function ListCard() {
             <Th>Prefix</Th>
             <Th>Made</Th>
             <Th>Last used</Th>
+            <Th>Expires</Th>
             <Th align="right">Revoke</Th>
           </tr>
         </thead>

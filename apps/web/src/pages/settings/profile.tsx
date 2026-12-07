@@ -1,12 +1,12 @@
-// Profile and password (PATCH /api/v1/auth/profile, POST /api/v1/auth/password)
-// and two-factor sign-in: enrol, enable with the recovery codes shown once,
-// and disable (POST /api/v1/auth/totp/*).
+// Profile and password (PATCH /api/v1/auth/profile, POST /api/v1/auth/password),
+// two-factor sign-in: enrol, enable with the recovery codes shown once, and
+// disable (POST /api/v1/auth/totp/*), and the account's own sessions (X4).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, ShieldOff } from "lucide-react";
 import { toDataURL } from "qrcode";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
-import { errorMessage } from "../../api/errors";
+import { errorMessage, fieldErrors } from "../../api/errors";
 import { keys, sessionQuery } from "../../api/queries";
 import type {
   RecoveryCodes,
@@ -23,6 +23,7 @@ import { ConfirmDialog, Dialog } from "../../components/ui/dialog";
 import { PasswordField, TextField } from "../../components/ui/field";
 import { CardSkeleton, ErrorState, Skeleton } from "../../components/ui/states";
 import { useToast } from "../../components/ui/toast";
+import { SessionsCard } from "./sessions-card";
 
 const MIN_PASSWORD = 12;
 
@@ -116,6 +117,8 @@ function PasswordCard() {
   const wrongCurrent =
     change.error instanceof ApiError &&
     change.error.code === "invalid_credentials";
+  // A 422 password_too_common belongs to the new password (P10-A L18).
+  const fields = fieldErrors(change.error);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     change.mutate();
@@ -126,7 +129,7 @@ function PasswordCard() {
       description="Choose a long passphrase you do not use anywhere else."
     >
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
-        {change.isError && !wrongCurrent ? (
+        {change.isError && !wrongCurrent && fields.size === 0 ? (
           <Alert kind="error">{errorMessage(change.error)}</Alert>
         ) : null}
         <PasswordField
@@ -147,6 +150,7 @@ function PasswordCard() {
           autoComplete="new-password"
           required
           value={fresh}
+          error={fields.get("newPassword")}
           onChange={(event) => {
             setFresh(event.target.value);
           }}
@@ -608,6 +612,7 @@ export function ProfilePage() {
       <ProfileCard user={session.data.user} />
       <PasswordCard />
       <TwoFactorCard user={session.data.user} />
+      <SessionsCard />
     </>
   );
 }

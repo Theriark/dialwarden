@@ -431,6 +431,11 @@ export interface ChangeSet {
   readonly lint: readonly LintEntry[];
   readonly conflict: ConflictView | null;
   readonly error: { readonly code: string; readonly message: string } | null;
+  /**
+   * A restore only (P10-A L9): how many secret settings it set to a value
+   * other than the live one. Absent on every other answer.
+   */
+  readonly secretsRestored?: number;
 }
 
 export interface HistorySnapshot {
@@ -755,6 +760,25 @@ export interface TokenView {
   readonly prefix: string;
   readonly createdAt: string;
   readonly lastUsedAt: string | null;
+  /** When it stops working, in UTC; null never expires (P10-A L23). */
+  readonly expiresAt: string | null;
+  /** Past its expiry: listed until revoked, every request answers 401. */
+  readonly expired: boolean;
+}
+
+/** One active session of the signed-in user (GET /api/v1/auth/sessions). */
+export interface OwnSession {
+  /** 32 hex characters, never the cookie or the stored id. */
+  readonly id: string;
+  readonly createdAt: string;
+  readonly lastSeenAt: string;
+  readonly userAgent: string | null;
+  /** The session of this browser tab. */
+  readonly current: boolean;
+}
+
+export interface OwnSessionList {
+  readonly items: readonly OwnSession[];
 }
 
 export interface TokenList {
