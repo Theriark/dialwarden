@@ -122,6 +122,39 @@ jobs:
           pnpm run test || status=1
           pnpm run build || status=1
           exit "${status}"
+      - name: Web bundle must carry DOMPurify 3.5, not monaco's vendored 3.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          # monaco-editor vendors its own DOMPurify (esm/vs/base/browser/dompurify),
+          # which the root dompurify override cannot reach; patches/monaco-editor@*.patch
+          # replaces it. The minifier drops the "/*! @license DOMPurify x.y.z" banner,
+          # so the version is read from DOMPurify's own `version="x.y.z",<id>.removed=[]`.
+          shopt -s nullglob
+          assets=(apps/web/dist/assets/*.js)
+          if (( ${#assets[@]} == 0 )); then
+            echo "::error::No apps/web/dist/assets/*.js: the web build did not run or wrote elsewhere."
+            exit 1
+          fi
+          sig='version="[0-9]+\.[0-9]+\.[0-9]+",[A-Za-z_$][A-Za-z0-9_$]*\.removed=\[\]'
+          found="$(grep -HoE "${sig}" "${assets[@]}" || true)"
+          echo "DOMPurify copies in the bundle:"
+          echo "${found:-<none>}"
+          status=0
+          if grep -lE 'DOMPurify 3\.4|3\.4\.17' "${assets[@]}" \
+            || grep -qE ':version="3\.4\.' <<<"${found}"; then
+            echo "::error::The web bundle still contains DOMPurify 3.4 (monaco-editor's vendored copy)."
+            status=1
+          fi
+          if grep -qvE ':version="3\.5\.' <<<"${found}"; then
+            echo "::error::The web bundle contains a DOMPurify that is not 3.5.x."
+            status=1
+          fi
+          if ! grep -qE ':version="3\.5\.' <<<"${found}"; then
+            echo "::error::No DOMPurify 3.5.x found in the web bundle, so this check would pass vacuously."
+            status=1
+          fi
+          exit "${status}"
 
   e2e:
     name: 5 - Playwright e2e against the server from source

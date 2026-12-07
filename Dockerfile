@@ -48,14 +48,19 @@ RUN test -n "${SOURCE_DATE_EPOCH}" && test -n "${FEATURE_BASELINE_EPOCH}" \
  || { echo "SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH are required" >&2; exit 1; }
 # The base image still ships zlib1g and libpam without the bookworm-security
 # fixes for CVE-2026-85091 and CVE-2025-6020 (grype gate, ci.yml SBOM job):
-# upgrade exactly those packages to the fixed versions.
+# upgrade only those packages, unpinned, so a newer security release is taken
+# as it lands, then refuse a build below the fixed versions.
+# Remove this step once the node:24-slim digest above carries both fixes.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade \
-      zlib1g=1:1.2.13.dfsg-1+deb12u1 \
-      libpam0g=1.5.2-6+deb12u3 \
-      libpam-modules=1.5.2-6+deb12u3 \
-      libpam-modules-bin=1.5.2-6+deb12u3 \
-      libpam-runtime=1.5.2-6+deb12u3 \
+      zlib1g libpam0g libpam-modules libpam-modules-bin libpam-runtime \
+ && zlib="$(dpkg-query -W -f='${Version}' zlib1g)" \
+ && pam="$(dpkg-query -W -f='${Version}' libpam0g)" \
+ && echo "zlib1g ${zlib}, libpam0g ${pam}" \
+ && { dpkg --compare-versions "${zlib}" ge '1:1.2.13.dfsg-1+deb12u1' \
+      || { echo "zlib1g ${zlib} is below 1:1.2.13.dfsg-1+deb12u1" >&2; exit 1; }; } \
+ && { dpkg --compare-versions "${pam}" ge '1.5.2-6+deb12u3' \
+      || { echo "libpam0g ${pam} is below 1.5.2-6+deb12u3" >&2; exit 1; }; } \
  && rm -rf /var/lib/apt/lists/*
 # The app needs neither npm, corepack nor yarn at run time: remove them, and
 # create the two volume folders of deploy/dokploy.json for UID 10001 (a new
