@@ -6,7 +6,7 @@
 # Runtime stage: node:24-slim with /out, run as UID 10001. Nothing from tools/
 # reaches the runtime stage. Both FROM lines carry the same digest; Dependabot
 # (docker) updates them together.
-FROM node:24-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS build
+FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
 ENV CI=true \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     PNPM_HOME=/pnpm \
@@ -34,7 +34,7 @@ RUN --mount=type=cache,id=dialwarden-pnpm-store,target=/pnpm/store \
  && test -f /out/public/index.html \
  && cp LICENSE LICENSING.md THIRD_PARTY_NOTICES /out/
 
-FROM node:24-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS runtime
+FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
 # The commit, its commit time and the feature baseline (feature_baseline.sh).
 # They go into /app/build-info.json (below), the only place the server reads
 # them in production, so no environment variable can move the dates the
@@ -46,6 +46,17 @@ ARG FEATURE_BASELINE_EPOCH
 ENV NODE_ENV=production
 RUN test -n "${SOURCE_DATE_EPOCH}" && test -n "${FEATURE_BASELINE_EPOCH}" \
  || { echo "SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH are required" >&2; exit 1; }
+# The base image still ships zlib1g and libpam without the bookworm-security
+# fixes for CVE-2026-85091 and CVE-2025-6020 (grype gate, ci.yml SBOM job):
+# upgrade exactly those packages to the fixed versions.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade \
+      zlib1g=1:1.2.13.dfsg-1+deb12u1 \
+      libpam0g=1.5.2-6+deb12u3 \
+      libpam-modules=1.5.2-6+deb12u3 \
+      libpam-modules-bin=1.5.2-6+deb12u3 \
+      libpam-runtime=1.5.2-6+deb12u3 \
+ && rm -rf /var/lib/apt/lists/*
 # The app needs neither npm, corepack nor yarn at run time: remove them, and
 # create the two volume folders of deploy/dokploy.json for UID 10001 (a new
 # named volume copies their owner). Everything else stays owned by root, so the
