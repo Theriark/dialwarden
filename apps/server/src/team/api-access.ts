@@ -7,6 +7,10 @@
 // "Authorization: Bearer <value>"; they never reach the identity routes
 // (D15, see tokenAllowed in the guard).
 //
+// A token may carry an expiry (P10-A L23, Ruben 7 Dec): from that time it
+// answers 401 token_expired on every route and is listed as expired; without
+// one it never expires (the web app warns). Revoking works either way.
+//
 // On the Free fallback (step 8) tokens stop working (402, feature apiTokens)
 // but stay stored, so a switch back to Paid restores them at once. Listing
 // and revoking work on every plan.
@@ -50,6 +54,10 @@ export interface TokenView {
   prefix: string;
   createdAt: string;
   lastUsedAt: string | null;
+  /** When the token stops working; null: never. */
+  expiresAt: string | null;
+  /** True once expiresAt has passed. */
+  expired: boolean;
 }
 
 type TokenRow = typeof apiTokens.$inferSelect;
@@ -61,7 +69,14 @@ function tokenRoleOf(stored: string): AssignableRole {
   return stored === "admin" || stored === "editor" ? stored : "viewer";
 }
 
-function viewOf(row: TokenRow): TokenView {
+/** Whether a stored expiry has passed (an unreadable one has, too). */
+function isExpired(expiresAt: string | null, now: Date): boolean {
+  if (expiresAt === null) return false;
+  const at = Date.parse(expiresAt);
+  return Number.isNaN(at) || now.getTime() >= at;
+}
+
+function viewOf(row: TokenRow, now: Date): TokenView {
   return {
     id: row.id,
     name: row.name,
@@ -69,6 +84,8 @@ function viewOf(row: TokenRow): TokenView {
     prefix: row.prefix,
     createdAt: row.createdAt,
     lastUsedAt: row.lastUsedAt,
+    expiresAt: row.expiresAt,
+    expired: isExpired(row.expiresAt, now),
   };
 }
 
@@ -91,25 +108,41 @@ export class TokenService {
 
   /** The tokens of one user, oldest first. */
   list(userId: string): TokenView[] {
+    const now = this.#now();
     return this.#store.db
       .select()
       .from(apiTokens)
       .where(eq(apiTokens.userId, userId))
       .orderBy(asc(apiTokens.createdAt), asc(apiTokens.id))
       .all()
-      .map(viewOf);
+      .map((row) => viewOf(row, now));
   }
 
   /**
    * A new token of the actor. The role may not be higher than the role the
    * actor acts with now (403 role_too_high); the owner role is never given.
+   * An expiry must lie in the future (422 token_expiry_past); none, or
+   * null, makes a token that never expires.
    */
   create(
     actor: Principal,
-    input: { name: string; role: AssignableRole },
+    input: {
+      name: string;
+      role: AssignableRole;
+      expiresAt?: string | null | undefined;
+    },
   ): TokenView & { token: string } {
     if (rankOf(input.role) > rankOf(actor.role)) {
       throw new ApiError(403, "role_too_high");
+    }
+    const now = this.#now();
+    let expiresAt: string | null = null;
+    if (input.expiresAt !== undefined && input.expiresAt !== null) {
+      const at = new Date(input.expiresAt);
+      if (Number.isNaN(at.getTime()) || at.getTime() <= now.getTime()) {
+        throw new ApiError(422, "token_expiry_past");
+      }
+      expiresAt = at.toISOString();
     }
     const held = this.#store.db
       .select({ n: count() })
@@ -127,11 +160,12 @@ export class TokenService {
       role: input.role,
       tokenHash: hashValue(token),
       prefix: token.slice(0, SHOWN_LENGTH),
-      createdAt: this.#now().toISOString(),
+      createdAt: now.toISOString(),
       lastUsedAt: null,
+      expiresAt,
     };
     this.#store.db.insert(apiTokens).values(row).run();
-    return { ...viewOf(row), token };
+    return { ...viewOf(row, now), token };
   }
 
   /**
@@ -161,6 +195,7 @@ export class TokenService {
    * API tokens: the token is kept and works again after a switch back. The
    * plan is checked before the value is looked at, so on Free every request
    * that carries a token answers 402, whatever the value is (T-08, D15).
+   * An expired token answers 401 token_expired (L23) and is not touched.
    */
   resolve(value: string, teamRoles: boolean): Principal | null {
     if (!this.#entitlement.can("apiTokens")) {
@@ -172,6 +207,7 @@ export class TokenService {
         id: apiTokens.id,
         role: apiTokens.role,
         lastUsedAt: apiTokens.lastUsedAt,
+        expiresAt: apiTokens.expiresAt,
         userId: users.id,
         email: users.email,
         userRole: users.role,
@@ -181,6 +217,9 @@ export class TokenService {
       .where(eq(apiTokens.tokenHash, hashValue(value)))
       .get();
     if (found === undefined) return null;
+    if (isExpired(found.expiresAt, this.#now())) {
+      throw new ApiError(401, "token_expired");
+    }
     this.#touch(found.id, found.lastUsedAt);
     const storedRole: Role = isRole(found.userRole) ? found.userRole : "viewer";
     const acting = effectiveRole(storedRole, teamRoles);

@@ -5,6 +5,7 @@
 //    The password is never logged, returned or stored outside its hash.
 // 2. While no owner exists, the setup token is ensured and printed to standard
 //    output, outside pino; once an owner exists, its file is deleted.
+import { isCommonPassword } from "./common-passwords.js";
 import type { FastifyBaseLogger } from "fastify";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./hashing.js";
 import { SETTING_KEYS } from "../db/settings.js";
@@ -40,6 +41,12 @@ export async function bootstrapOwner(
   if (!newPasswordSchema.safeParse(password).success) {
     log.error(
       `${DEV_SEED_PASSWORD} must be ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters; no owner created`,
+    );
+    return false;
+  }
+  if (isCommonPassword(password)) {
+    log.error(
+      `${DEV_SEED_PASSWORD} is a common password (password_too_common); no owner created`,
     );
     return false;
   }

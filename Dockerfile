@@ -32,7 +32,8 @@ RUN --mount=type=cache,id=dialwarden-pnpm-store,target=/pnpm/store \
  && rm /out/pnpm-lock.yaml \
  && cp -r apps/web/dist /out/public \
  && test -f /out/public/index.html \
- && cp LICENSE LICENSING.md THIRD_PARTY_NOTICES /out/
+ && cp LICENSE LICENSING.md THIRD_PARTY_NOTICES /out/ \
+ && test -f /out/data/common-passwords.txt
 
 FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
 # The commit, its commit time and the feature baseline (feature_baseline.sh).

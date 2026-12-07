@@ -9,7 +9,8 @@
     "dialwarden": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "data/common-passwords.txt"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

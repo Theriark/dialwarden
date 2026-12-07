@@ -5,6 +5,7 @@
 // keeps it in the URL fragment, which no server or Referer sees), and every
 // refusal of it answers the same 410 invitation_invalid. The users limit of
 // contract C1 is checked at the accept, when the user is added.
+import { refuseCommonPassword } from "../auth/common-passwords.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError } from "../http/errors.js";
@@ -105,6 +106,8 @@ export function invitationRoutes(app: FastifyInstance): void {
       // Only the owner signs in with a password while OIDC is on (O-28); an
       // invitation made before stays open for after OIDC is turned off.
       if (app.ctx.oidc.active()) throw new ApiError(403, "sso_required");
+      // Before the invitation is used, so it stays open for a better one.
+      refuseCommonPassword(request.body.password);
       const user = await team().accept(request.body, request.ip);
       void reply.code(201);
       return startSession(app, request, reply, {

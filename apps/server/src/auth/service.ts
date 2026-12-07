@@ -9,7 +9,12 @@ import { ApiError } from "../http/errors.js";
 import type { Aead } from "../crypto/aead.js";
 import { apiTokens, recoveryCodes, users } from "../db/schema.js";
 import type { Store } from "../db/store.js";
-import { hashPassword, verifyAgainstDummy, verifyPassword } from "./hashing.js";
+import {
+  hashPassword,
+  UNUSABLE_PASSWORD,
+  verifyAgainstDummy,
+  verifyPassword,
+} from "./hashing.js";
 import { LoginLimiter } from "./limiter.js";
 import {
   newRecoveryCodes,
@@ -80,6 +85,9 @@ export interface AuthServiceOptions {
 }
 
 const invalidCredentials = () => new ApiError(401, "invalid_credentials");
+
+/** How recent an OIDC sign-in must be to end sessions without a password. */
+export const REAUTH_WINDOW_MS = 10 * 60 * 1000;
 
 export class AuthService {
   readonly #store: Store;
@@ -400,6 +408,31 @@ export class AuthService {
       return result.changes === 1;
     }
     return false;
+  }
+
+  /**
+   * Re-authentication before ending sessions (X4-R, ASVS 4.0.3 V3.3.4, 5.0
+   * V7.5.2). A user with a local password sends it: it is checked on the
+   * same rate-limited path as a password change (a wrong or missing one is
+   * 401 invalid_credentials and counts). An account without one (OIDC) needs
+   * a session signed in within REAUTH_WINDOW_MS, else 401 reauth_required.
+   */
+  async confirmSessionEnd(
+    userId: string,
+    currentInput: string | undefined,
+    sessionCreatedAt: string,
+    address: string,
+  ): Promise<void> {
+    const row = this.#user(userId);
+    if (row.passwordHash === UNUSABLE_PASSWORD) {
+      const age = this.#now().getTime() - Date.parse(sessionCreatedAt);
+      if (!(age >= 0 && age < REAUTH_WINDOW_MS)) {
+        throw new ApiError(401, "reauth_required");
+      }
+      return;
+    }
+    await this.#reauthenticate(row, currentInput ?? "", address);
+    this.#reauthenticated(row, address);
   }
 
   async changePassword(
