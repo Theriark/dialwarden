@@ -160,6 +160,60 @@ describe("SettingField", () => {
     expect(box.getAttribute("aria-describedby")).toContain(note.id);
   });
 
+  // Test Engineer T3: the plain (non-secret) list field takes a warning
+  // and an error apart the same way.
+  it("renders a warning on a plain list setting in the warning style", () => {
+    render(
+      <SettingField
+        setting={setting({ key: "mods", label: "Mods", type: "list" })}
+        value={["a", "b"]}
+        edited={false}
+        issue="Gone in 3.0: the game ignores it."
+        severity="warning"
+        disabled={false}
+        onChange={() => {
+          /* not used here */
+        }}
+        onReset={() => {
+          /* not used here */
+        }}
+      />,
+    );
+    const note = screen.getByText("Gone in 3.0: the game ignores it.");
+    expect(note.getAttribute("role")).toBe("status");
+    expect(note.className).toContain("text-warning");
+    expect(screen.queryByRole("alert")).toBeNull();
+    const input = screen.getByLabelText("Mods") as HTMLInputElement;
+    expect(input.value).toBe("a, b");
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    expect(input.getAttribute("aria-describedby")).toContain(note.id);
+  });
+
+  it("keeps the alert for an error on a plain list setting", () => {
+    render(
+      <SettingField
+        setting={setting({ key: "mods", label: "Mods", type: "list" })}
+        value={["a", "a"]}
+        edited={true}
+        issue="Each item once."
+        disabled={false}
+        onChange={() => {
+          /* not used here */
+        }}
+        onReset={() => {
+          /* not used here */
+        }}
+      />,
+    );
+    const note = screen.getByRole("alert");
+    expect(note.textContent).toContain("Each item once.");
+    expect(note.className).toContain("text-error");
+    expect(screen.queryByRole("status")).toBeNull();
+    const input = screen.getByLabelText("Mods") as HTMLInputElement;
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toContain(note.id);
+  });
+
   it("lets a screen word a secret field's help in its own way", () => {
     render(
       <SettingField

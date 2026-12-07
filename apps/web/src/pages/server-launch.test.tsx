@@ -162,8 +162,15 @@ describe("ServerLaunchPage", () => {
     expect(port.disabled).toBe(true);
     const name = screen.getByLabelText("Server name") as HTMLInputElement;
     expect(name.disabled).toBe(true);
-    // A programmatic change reaches no draft either: no save bar appears.
+    // A programmatic change reaches no draft either: the launch line keeps
+    // the stored port (the draft guard, Test Engineer T2) and no save bar
+    // appears.
+    const line = screen.getByLabelText("Launch line");
+    expect(line.textContent).toContain("7777");
     fireEvent.change(port, { target: { value: "7778" } });
+    expect(line.textContent).toContain("7777");
+    expect(line.textContent).not.toContain("7778");
+    expect(port.value).toBe("7777");
     expect(screen.queryByText(/flag changed/)).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Review and save" }),
