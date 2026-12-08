@@ -159,8 +159,11 @@ export function createPreset(body: {
   readonly description: string;
   readonly packId: string;
   readonly values: Readonly<Record<string, unknown>>;
-}): Promise<UserPreset> {
-  return api<UserPreset>("/api/v1/presets", { method: "POST", body });
+}): Promise<UserPreset & { readonly skipped?: readonly string[] }> {
+  return api<UserPreset & { readonly skipped?: readonly string[] }>(
+    "/api/v1/presets",
+    { method: "POST", body },
+  );
 }
 
 export function deletePreset(id: string): Promise<void> {
@@ -169,9 +172,15 @@ export function deletePreset(id: string): Promise<void> {
   }) as Promise<void>;
 }
 
-export function applyPreset(id: string, server: string): Promise<ChangeSet> {
-  return api<ChangeSet>(`/api/v1/presets/${id}/apply`, {
-    method: "POST",
-    body: { server },
-  });
+export function applyPreset(
+  id: string,
+  server: string,
+): Promise<ChangeSet & { readonly skipped?: readonly string[] }> {
+  return api<ChangeSet & { readonly skipped?: readonly string[] }>(
+    `/api/v1/presets/${id}/apply`,
+    {
+      method: "POST",
+      body: { server },
+    },
+  );
 }

@@ -210,6 +210,10 @@ export interface ApiErrorBody {
   limit?: string;
   current?: number;
   max?: number;
+  /** panel_managed: the setting keys the panel manages (PR 46). */
+  keys?: string[];
+  /** no_change of a preset: the panel-managed keys it left out (PR 46). */
+  skipped?: string[];
 }
 
 // ---- P4: servers, connectors, change sets and history (contract C5) ----
@@ -907,6 +911,8 @@ export interface BulkDraftItem {
   readonly server: string;
   readonly changeSet: ChangeSet | null;
   readonly error: BulkFailure | null;
+  /** Panel-managed settings the preset left out on this server (PR 46). */
+  readonly skipped?: readonly string[];
 }
 
 export interface BulkDraftList {

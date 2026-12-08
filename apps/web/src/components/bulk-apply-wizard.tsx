@@ -22,6 +22,7 @@ import type { RunHooks } from "../api/changes";
 import { ApiError } from "../api/client";
 import { codeWords, errorMessage } from "../api/errors";
 import { bulkApply, bulkDrafts } from "../api/fleet";
+import { skippedOf, skippedSentence } from "../lib/panel-managed";
 import { entitlementQuery, p4keys } from "../api/queries";
 import type {
   BulkDraftItem,
@@ -415,6 +416,14 @@ export function BulkApplyWizard({
                     </span>
                   )}
                 </div>
+                {skippedOf(item).length + skippedOf(item.error).length > 0 ? (
+                  <p className="text-xs text-fg-muted">
+                    {skippedSentence([
+                      ...skippedOf(item),
+                      ...skippedOf(item.error),
+                    ])}
+                  </p>
+                ) : null}
                 {chips.length > 0 ? (
                   <ul className="flex flex-wrap items-center gap-1.5">
                     {shown.map((chip, index) => (

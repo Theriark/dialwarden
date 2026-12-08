@@ -223,6 +223,84 @@ describe("BulkApplyWizard", () => {
     ).toBe(2);
   });
 
+  // PR 46: each server's draft names the panel-managed settings the preset
+  // left out, and so does a server where nothing else was left.
+  it("names the settings the panel manages per server of the review", async () => {
+    stubFetch(([method, path]) => {
+      if (method === "GET" && path === "/api/v1/entitlement") {
+        return { status: 200, body: paidFromUi() };
+      }
+      if (
+        method === "POST" &&
+        path === `/api/v1/presets/${PRESET.id}/bulk-drafts`
+      ) {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                server: "home",
+                changeSet: changeSet("cs-home", "home"),
+                error: null,
+                skipped: ["ServerName", "PublicPort"],
+              },
+              {
+                server: "away",
+                changeSet: changeSet("cs-away", "away"),
+                error: null,
+                skipped: [],
+              },
+              {
+                server: "far",
+                changeSet: null,
+                error: { code: "no_change", skipped: ["ServerName"] },
+                skipped: [],
+              },
+            ],
+          },
+        };
+      }
+      return undefined;
+    });
+    const client = testQueryClient();
+    withSession(client);
+    renderWithProviders(
+      <BulkApplyWizard
+        preset={PRESET}
+        servers={[
+          server("home", "Home"),
+          server("away", "Away"),
+          server("far", "Far"),
+        ]}
+        onClose={() => undefined}
+      />,
+      client,
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Apply Weekend rates to many servers",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Next: review the diffs" }),
+    );
+    await within(dialog).findByText(/2 of 3 servers have a change set ready/);
+    const rowOf = (name: string) => {
+      const row = within(dialog).getByText(name).closest("li");
+      if (row === null) throw new Error(`no row for ${name}`);
+      return row;
+    };
+    expect(
+      within(rowOf("Home")).getByText(
+        "Left out, managed by the panel: ServerName, PublicPort.",
+      ),
+    ).toBeTruthy();
+    expect(within(rowOf("Away")).queryByText(/Left out/)).toBeNull();
+    expect(
+      within(rowOf("Far")).getByText(
+        "Left out, managed by the panel: ServerName.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("carries the upgrade hint on Free and never asks for drafts", async () => {
     const seen: string[] = [];
     stubFetch(([method, path]) => {

@@ -1,5 +1,6 @@
 // Error codes of the server, in plain words. Unknown codes fall back to the
 // status and the code, so nothing is ever silent.
+import { skippedLabels, skippedOf } from "../lib/panel-managed";
 import { ApiError } from "./client";
 
 const MESSAGES = new Map<string, string>([
@@ -28,6 +29,10 @@ const MESSAGES = new Map<string, string>([
   ["maintenance", "The server is busy with a restore. Try again shortly."],
   ["payment_required", "This needs the Paid plan."],
   ["no_change", "This server already holds these values."],
+  [
+    "panel_managed",
+    "The hosting panel manages these settings: change them in the panel or the raw editor.",
+  ],
   ["internal", "The server hit an error. Check its log."],
   ["validation", "Some fields are not valid."],
   ["server_not_found", "This server no longer exists."],
@@ -223,6 +228,17 @@ export function errorMessage(error: unknown): string {
       const reason = error.body?.reason;
       const base = MESSAGES.get(error.code) ?? "";
       return typeof reason === "string" ? `${base} (${reason})` : base;
+    }
+    // PR 46: a preset leaves panel-managed settings out; when nothing else
+    // is left the answer names them.
+    if (error.code === "no_change" && skippedOf(error.body).length > 0) {
+      return `Nothing left to apply: the other values already match, and the panel manages ${skippedLabels(skippedOf(error.body))}.`;
+    }
+    if (error.code === "panel_managed") {
+      const keys = error.body?.keys;
+      if (Array.isArray(keys) && keys.length > 0) {
+        return `The hosting panel manages ${keys.join(", ")}: a preset cannot hold only these. Change them in the panel or the raw editor.`;
+      }
     }
     if (error.code === "validation") {
       const issues = error.body?.issues ?? [];

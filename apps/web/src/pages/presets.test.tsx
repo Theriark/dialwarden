@@ -260,4 +260,228 @@ describe("PresetsPage", () => {
     await screen.findByText("Read at start only");
     expect(screen.getByText(/waits as pending/)).toBeTruthy();
   });
+
+  // PR 46: settings the hosting panel manages are left out of a preset and
+  // named (skipped) at create, apply and in each bulk item.
+  const PANEL_META = {
+    id: "testpack",
+    displayName: "Test Pack",
+    version: "1.0.0",
+    files: [
+      {
+        id: "settings",
+        path: "settings.ini",
+        adapter: "ini",
+        applyPolicy: "anytime",
+      },
+    ],
+    settings: [
+      {
+        key: "expRate",
+        label: "Exp rate",
+        file: "settings",
+        type: "float",
+        description: "",
+      },
+      {
+        key: "ServerName",
+        label: "Server name",
+        file: "settings",
+        type: "string",
+        description: "",
+        panelManaged: true,
+      },
+      {
+        key: "PublicPort",
+        label: "Public port",
+        file: "settings",
+        type: "int",
+        description: "",
+        panelManaged: true,
+      },
+    ],
+  };
+
+  const DRAFT = {
+    id: "cs-10",
+    serverId: "home",
+    status: "draft",
+    cause: "preset",
+    author: "owner@example.test",
+    createdAt: "2026-11-23T12:00:00Z",
+    updatedAt: "2026-11-23T12:00:00Z",
+    appliedAt: null,
+    restoreOf: null,
+    diff: {
+      semantic: [
+        {
+          kind: "changed",
+          fileId: "settings",
+          settingKey: "expRate",
+          label: "Exp rate",
+          from: 1,
+          to: 2,
+          restartRequired: false,
+        },
+      ],
+      text: [{ fileId: "settings", unifiedDiff: "" }],
+    },
+    lint: [],
+    conflict: null,
+    error: null,
+  };
+
+  function panelWorld(extra?: Handler): Handler {
+    return (route, init) => {
+      const special = extra?.(route, init);
+      if (special !== undefined) return special;
+      const [method, path] = route;
+      if (method === "GET" && path === "/api/v1/games/testpack/settings-meta") {
+        return { status: 200, body: PANEL_META };
+      }
+      if (method === "GET" && path === "/api/v1/servers/home/settings") {
+        return {
+          status: 200,
+          body: {
+            serverId: "home",
+            packId: "testpack",
+            packVersion: "1.0.0",
+            editable: true,
+            access: "write",
+            files: [],
+            values: { expRate: 2, ServerName: "Home", PublicPort: 8211 },
+            lint: [],
+          },
+        };
+      }
+      return undefined;
+    };
+  }
+
+  it("names the panel-managed settings a new preset left out", async () => {
+    stubViewport(1280);
+    const bodies: unknown[] = [];
+    stubWorld(
+      panelWorld(([method, path], init) => {
+        if (method === "POST" && path === "/api/v1/presets") {
+          bodies.push(JSON.parse(String(init.body)));
+          return {
+            status: 201,
+            body: {
+              ...PRESET,
+              id: "p2",
+              skipped: ["ServerName", "PublicPort"],
+            },
+          };
+        }
+        return undefined;
+      }),
+    );
+    startRouter("/presets");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create preset" }),
+    );
+    expect(
+      screen.getByText(
+        /Settings the hosting panel manages \(such as the name, ports and slots\) are not saved\./,
+      ),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("From server"), {
+      target: { value: "home" },
+    });
+    // The selection offers only what a preset can hold.
+    await screen.findByText("Exp rate");
+    expect(screen.queryByRole("checkbox", { name: "Server name" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Public port" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "All of Home" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByText("Preset created");
+    expect(
+      screen.getByText(
+        "Left out, managed by the panel: Server name, Public port.",
+      ),
+    ).toBeTruthy();
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("names the skipped settings in the save dialog of an apply", async () => {
+    stubViewport(1280);
+    stubWorld(
+      panelWorld(([method, path]) => {
+        if (method === "POST" && path === "/api/v1/presets/p1/apply") {
+          return { status: 200, body: { ...DRAFT, skipped: ["ServerName"] } };
+        }
+        return undefined;
+      }),
+    );
+    startRouter("/presets");
+    fireEvent.change(await screen.findByLabelText("Apply to"), {
+      target: { value: "home" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply with diff" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Save these changes?",
+    });
+    await waitFor(() => {
+      expect(dialog.textContent ?? "").toContain(
+        "Left out, managed by the panel: Server name.",
+      );
+    });
+  });
+
+  it("says why nothing is left to apply when only panel settings differ", async () => {
+    stubViewport(1280);
+    stubWorld(([method, path]) => {
+      if (method === "POST" && path === "/api/v1/presets/p1/apply") {
+        return {
+          status: 422,
+          body: { error: "no_change", skipped: ["ServerName", "PublicPort"] },
+        };
+      }
+      return undefined;
+    });
+    startRouter("/presets");
+    fireEvent.change(await screen.findByLabelText("Apply to"), {
+      target: { value: "home" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply with diff" }));
+    await screen.findByText(
+      "Nothing left to apply: the other values already match, and the panel manages ServerName, PublicPort.",
+    );
+    expect(
+      screen.queryByText("This server already holds these values."),
+    ).toBeNull();
+  });
+
+  it("says plainly that a preset cannot hold only panel settings", async () => {
+    stubViewport(1280);
+    stubWorld(
+      panelWorld(([method, path]) => {
+        if (method === "POST" && path === "/api/v1/presets") {
+          return {
+            status: 422,
+            body: { error: "panel_managed", keys: ["ServerName"] },
+          };
+        }
+        return undefined;
+      }),
+    );
+    startRouter("/presets");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create preset" }),
+    );
+    fireEvent.change(screen.getByLabelText("From server"), {
+      target: { value: "home" },
+    });
+    await screen.findByText("Exp rate");
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Only the name" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByText(
+      "The hosting panel manages ServerName: a preset cannot hold only these. Change them in the panel or the raw editor.",
+    );
+  });
 });
