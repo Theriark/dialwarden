@@ -91,7 +91,7 @@ describe("sessions and CSRF on sign-in (S-01 to S-07)", () => {
     expect(fresh).not.toContain(gone);
     const old = await app.inject({
       method: "GET",
-      url: "/api/v1/auth/session",
+      url: "/api/v1/auth/sessions",
       headers: { cookie: attacker.cookie },
     });
     expect(old.statusCode).toBe(401);
@@ -312,7 +312,7 @@ describe("sessions and CSRF on sign-in (S-01 to S-07)", () => {
     });
     expect(used.statusCode).toBe(200);
     for (const session of [member, second]) {
-      const response = await call(app, session, "GET", "/api/v1/auth/session");
+      const response = await call(app, session, "GET", "/api/v1/auth/sessions");
       expect(response.statusCode).toBe(401);
     }
     // Anonymising and deleting end the sessions too.
@@ -328,7 +328,7 @@ describe("sessions and CSRF on sign-in (S-01 to S-07)", () => {
       ).statusCode,
     ).toBe(200);
     expect(
-      (await call(app, anonymised, "GET", "/api/v1/auth/session")).statusCode,
+      (await call(app, anonymised, "GET", "/api/v1/auth/sessions")).statusCode,
     ).toBe(401);
     const deleted = await inviteAndAccept(app, owner, "viewer");
     expect(
@@ -336,7 +336,7 @@ describe("sessions and CSRF on sign-in (S-01 to S-07)", () => {
         .statusCode,
     ).toBe(204);
     expect(
-      (await call(app, deleted, "GET", "/api/v1/auth/session")).statusCode,
+      (await call(app, deleted, "GET", "/api/v1/auth/sessions")).statusCode,
     ).toBe(401);
   });
 

@@ -260,10 +260,53 @@ describe("session cookie and CSRF", () => {
     expect(anonymous.json()).toMatchObject({ error: "unauthenticated" });
     const tampered = await app.inject({
       method: "GET",
-      url: "/api/v1/auth/session",
+      url: "/api/v1/auth/sessions",
       headers: { cookie: `${owner.cookie}x` },
     });
     expect(tampered.statusCode).toBe(401);
+  });
+
+  // P10-E F12: the sign-in page asks this on every load; signed out is a
+  // normal answer there, not a 401 in the browser's log.
+  it("answers signed_out for no, a tampered, an ended or a revoked session", async () => {
+    const clock = manualClock();
+    current = await testApp({ now: clock.now });
+    const { app } = current;
+    const owner = await setupOwner(app);
+    const read = (headers: Record<string, string>) =>
+      app.inject({ method: "GET", url: "/api/v1/auth/session", headers });
+    const signedOut = { status: "signed_out" };
+
+    const none = await read({});
+    expect(none.statusCode).toBe(200);
+    expect(none.json()).toEqual(signedOut);
+    expect((await read({ cookie: `${owner.cookie}x` })).json()).toEqual(
+      signedOut,
+    );
+    const signedIn = await read({ cookie: owner.cookie });
+    expect(signedIn.json()).toMatchObject({ status: "ok" });
+
+    // Ended by the idle limit.
+    clock.advance(SESSION_IDLE_MS);
+    expect((await read({ cookie: owner.cookie })).json()).toEqual(signedOut);
+
+    // Revoked: a new sign-in, then logged out.
+    const fresh = sessionHeaders(await login(app, owner.email, owner.password));
+    const logout = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/logout",
+      headers: fresh,
+    });
+    expect(logout.statusCode).toBe(204);
+    expect((await read({ cookie: fresh.cookie ?? "" })).json()).toEqual(
+      signedOut,
+    );
+
+    // Every other route still answers 401 signed out.
+    for (const url of ["/api/v1/auth/sessions", "/api/v1/activity"]) {
+      const refused = await app.inject({ method: "GET", url });
+      expect(refused.statusCode, url).toBe(401);
+    }
   });
 
   it("ends the session on logout", async () => {
@@ -278,7 +321,7 @@ describe("session cookie and CSRF", () => {
     expect(logout.statusCode).toBe(204);
     const after = await app.inject({
       method: "GET",
-      url: "/api/v1/auth/session",
+      url: "/api/v1/auth/sessions",
       headers: { cookie: owner.cookie },
     });
     expect(after.statusCode).toBe(401);
@@ -297,7 +340,7 @@ describe("session lifetime", () => {
   ) {
     return app.inject({
       method: "GET",
-      url: "/api/v1/auth/session",
+      url: "/api/v1/auth/sessions",
       headers: background ? { cookie, [BACKGROUND_HEADER]: "1" } : { cookie },
     });
   }
@@ -345,7 +388,7 @@ describe("session lifetime", () => {
     const read = (value: string) =>
       app.inject({
         method: "GET",
-        url: "/api/v1/auth/session",
+        url: "/api/v1/auth/sessions",
         headers: { cookie: owner.cookie, [BACKGROUND_HEADER]: value },
       });
     // Only "1" marks a background poll; "0" and an empty value extend the
@@ -661,7 +704,7 @@ describe("TOTP changes end the other sessions", () => {
     const owner = await setupOwner(app);
     const sessionStatus = (headers: Record<string, string>) =>
       app
-        .inject({ method: "GET", url: "/api/v1/auth/session", headers })
+        .inject({ method: "GET", url: "/api/v1/auth/sessions", headers })
         .then((res) => res.statusCode);
 
     const b = sessionHeaders(await login(app, owner.email, owner.password));
@@ -724,7 +767,7 @@ describe("password change", () => {
     const session = (cookie: string) =>
       app.inject({
         method: "GET",
-        url: "/api/v1/auth/session",
+        url: "/api/v1/auth/sessions",
         headers: { cookie },
       });
     expect((await session(owner.cookie)).statusCode).toBe(200);

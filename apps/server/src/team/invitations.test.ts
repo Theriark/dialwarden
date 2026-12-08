@@ -363,7 +363,7 @@ describe("invitations (I-01 to I-16)", () => {
     const done = await accept(t.app, acceptBody(token), headersOf(t.viewer));
     expect(done.statusCode).toBe(201);
     expect(sessionCookie(done)).not.toBe(t.viewer.cookie);
-    const old = await call(t.app, t.viewer, "GET", "/api/v1/auth/session");
+    const old = await call(t.app, t.viewer, "GET", "/api/v1/auth/sessions");
     expect(old.statusCode).toBe(401);
   });
 

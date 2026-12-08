@@ -28,6 +28,9 @@ const PUBLIC_ROUTES = new Set([
   "POST /api/v1/auth/login",
   "POST /api/v1/auth/login/totp",
   "POST /api/v1/auth/logout",
+  // P10-E F12: signed out answers 200 {"status":"signed_out"}.
+  "GET /api/v1/auth/session",
+  "HEAD /api/v1/auth/session",
   "POST /api/v1/auth/password-reset",
   "POST /api/v1/invitations/accept",
   "GET /api/v1/auth/oidc",

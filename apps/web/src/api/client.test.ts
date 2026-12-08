@@ -234,6 +234,16 @@ describe("api client", () => {
     expect(currentCsrf()).toBeNull();
   });
 
+  it("treats a 200 signed_out session answer as signed out (P10-E F12)", async () => {
+    setCsrf("stale");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => answer(200, { status: "signed_out" })),
+    );
+    expect(await fetchSession()).toBeNull();
+    expect(currentCsrf()).toBeNull();
+  });
+
   it("remembers the CSRF token of a session answer", async () => {
     const signedIn = {
       status: "ok",

@@ -214,7 +214,8 @@ describe("seed-accounts", () => {
       url: "/api/v1/auth/session",
       headers: { cookie: last?.init.headers.cookie },
     });
-    expect(ended.statusCode).toBe(401);
+    // P10-E F12: signed out is 200 {"status":"signed_out"} on this route.
+    expect(ended.json()).toEqual({ status: "signed_out" });
     const labels = calls.map((sent) => valueOf(sent, "--label"));
     expect(labels).toEqual(["admin", "editor", "viewer"]);
     expect(text()).not.toContain(owner.password);

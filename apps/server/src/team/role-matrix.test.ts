@@ -46,7 +46,7 @@ const EXPECTED_ACCESS: Readonly<Record<string, Policy>> = {
   "GET /api/v1/setup": "public",
   "POST /api/v1/setup": "setupDone",
   "POST /api/v1/setup/import": "setupDone",
-  "GET /api/v1/auth/session": "user",
+  "GET /api/v1/auth/session": "public",
   "POST /api/v1/auth/login": "public",
   "POST /api/v1/auth/login/totp": "public",
   "POST /api/v1/auth/logout": "public",
@@ -868,7 +868,7 @@ describe("privilege escalation (A-03 to A-18)", () => {
       `/api/v1/users/${member.userId}`,
     );
     expect(removed.statusCode).toBe(204);
-    const session = await call(app, member, "GET", "/api/v1/auth/session");
+    const session = await call(app, member, "GET", "/api/v1/auth/sessions");
     expect(session.statusCode).toBe(401);
   });
 

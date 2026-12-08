@@ -206,18 +206,27 @@ export function authRoutes(app: FastifyInstance): void {
     },
   );
 
+  // P10-E F12: signed out (no, an expired or a revoked session) is a normal
+  // answer here, 200 {"status":"signed_out"}, so the sign-in page does not
+  // log a 401 on every load. Every other route still answers 401.
   api.get(
     "/api/v1/auth/session",
     {
+      config: { auth: "public" },
       schema: {
         tags: ["auth"],
-        response: { 200: signedInSchema },
+        response: {
+          200: z.union([
+            signedInSchema,
+            z.object({ status: z.literal("signed_out") }),
+          ]),
+        },
       },
     },
     async (request) => {
       const session = request.session;
       if (session === null) {
-        throw new ApiError(401, "unauthenticated");
+        return { status: "signed_out" as const };
       }
       return {
         status: "ok" as const,

@@ -58,7 +58,7 @@ async function list(user: SignedIn): Promise<Listed[]> {
 }
 
 const sessionRead = (user: SignedIn) =>
-  call(t.app, user, "GET", "/api/v1/auth/session");
+  call(t.app, user, "GET", "/api/v1/auth/sessions");
 
 describe("own sessions (X4)", () => {
   it("lists only the user's own active sessions, without secrets", async () => {

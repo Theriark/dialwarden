@@ -99,6 +99,11 @@ export interface SignedIn {
   csrfToken: string;
 }
 
+/** GET /api/v1/auth/session without a valid session (P10-E F12). */
+export interface SignedOut {
+  status: "signed_out";
+}
+
 export interface TotpRequired {
   status: "totp_required";
   challenge: string;

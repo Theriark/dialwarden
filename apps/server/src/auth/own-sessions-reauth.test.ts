@@ -52,7 +52,7 @@ async function otherId(user: SignedIn): Promise<string> {
 }
 
 const alive = async (user: SignedIn) =>
-  (await call(t.app, user, "GET", "/api/v1/auth/session")).statusCode === 200;
+  (await call(t.app, user, "GET", "/api/v1/auth/sessions")).statusCode === 200;
 
 /** Both ending routes, with an optional body. */
 function endingRequests(id: string) {
