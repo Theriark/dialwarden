@@ -57,6 +57,44 @@ them without Dokploy.
   - Any change that adds a Production Dokploy deploy must set
     PRODUCTION_DOKPLOY_APPLICATION_ID in the same PR.
 
+### Release dry run before the first promotion (stand-in)
+
+Release ships exactly the immutable digest Stage runs. Before the first Promote -
+Stage, Stage runs no image, so `tools/release-source` (step "Read what Stage
+runs") decides which digest a run checks:
+
+| Stage runs | Real run | Dry run |
+| --- | --- | --- |
+| `ghcr.io/theriark/dialwarden@sha256:<64 hex>` | that digest | that digest |
+| anything else (a tag such as `:latest`, another image) | fails | fails |
+| nothing (`dockerImage` empty or missing) | fails: `Stage runs '', not an immutable ...@sha256 digest` | the immutable digest Development runs, as a stand-in; fails when Development runs none |
+
+A stand-in prints a `::warning::` and puts this line once, as a warning
+callout under the heading of the job summary: "Stage is empty; dry run checked the Development digest
+`sha256:...` (commit `<sha>`) instead; a real release still requires the Stage
+digest". Every later check runs on the stand-in as on a Stage digest; the
+steps that use Stage facts do this instead:
+
+- Commit: the revision label of the Development image (as Promote - Stage reads
+  it), which must be a commit of development, in place of the stage branch head.
+  The check that the label equals the commit is replaced by that ancestry check
+  (the commit comes from the label).
+- `sha-<commit>` tag equals the digest, cosign verification with the CI
+  development identity, SBOM, `/healthz` (of Development, the host that runs the
+  digest): unchanged.
+- stage branch: reported in the summary and warned about when the gate could not
+  fast-forward stage to the commit (what Promote - Stage requires).
+- main contains the commit: reported, as for a Stage dry run.
+- Candidate: no candidate seals the Development digest yet, so
+  `release_tags.sh next` gives the candidate Promote - Stage would tag (with its
+  feature-line check) instead of `release_tags.sh current`. Version, stable tag,
+  image-exists, tag-exists and release-exists checks and the release notes use it;
+  the notes start with a DRY RUN STAND-IN line.
+- Writes: skipped as in every dry run; the first write step also refuses a
+  stand-in by itself.
+
+The script has unit tests (`pnpm run test`) for each row of the table.
+
 ## Merge gate (CI)
 
 `STRICT` in `ci.yml` is `true` since phase P0 added the application: every job
@@ -93,7 +131,7 @@ the feature branch) and committed by it; nobody edits it by hand.
 | `packages/formats` | Format engine (contract C2), with synthetic fixtures |
 | `packages/packs-schema` | Pack schema (contract C3) |
 | `packs/` | Game packs, one folder per game with `pack.json` |
-| `tools/licence`, `tools/seed`, `tools/notices` | Build and crew tools; never in the image |
+| `tools/licence`, `tools/seed`, `tools/notices`, `tools/check-release-keys`, `tools/check-target-env`, `tools/release-source` | Build, release and crew tools; never in the image |
 
 Workspace packages resolve to their TypeScript sources for typecheck and tests
 (export condition `source`) and to `dist/` at run time; `pnpm -r run build`

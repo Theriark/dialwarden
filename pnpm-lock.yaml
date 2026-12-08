@@ -271,6 +271,8 @@ importers:
 
   tools/pack-drift: {}
 
+  tools/release-source: {}
+
   tools/seed: {}
 
 packages:
