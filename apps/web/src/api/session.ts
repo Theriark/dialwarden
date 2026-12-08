@@ -95,6 +95,18 @@ export function readGrantOnly(
   );
 }
 
+/**
+ * The roles that read raw files and save raw patches (routes/servers.ts raw
+ * read, routes/changes.ts raw patch): the owner and an admin. Since PR 46
+ * the raw editor is the only way to change a panel-managed setting.
+ */
+export const RAW_ROLES: readonly string[] = ["owner", "admin"];
+
+export function useCanUseRaw(): boolean {
+  const user = useSessionUser();
+  return user !== null && RAW_ROLES.includes(user.role);
+}
+
 /** The roles that may set or change a server's hooks (routes/hooks.ts). */
 export const HOOK_CONFIG_ROLES: readonly string[] = ["owner", "admin"];
 

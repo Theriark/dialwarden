@@ -13,7 +13,7 @@ import {
   type Handler,
 } from "../test/render";
 import { startRouter } from "../test/start";
-import { cellText, gamesOf } from "./matrix";
+import { cellText, defaultGame, gamesOf } from "./matrix";
 
 afterEach(resetAfterEach);
 
@@ -192,6 +192,23 @@ describe("MatrixPage", () => {
     expect(screen.queryByRole("group", { name: "Servers" })).toBeNull();
   });
 
+  it("opens the page on the game with the most servers (F9)", async () => {
+    stubViewport(1440);
+    const seen = stubWorld([
+      server("days", "Days", "7dtd", "7 Days to Die"),
+      ...THREE,
+    ]);
+    startRouter("/matrix");
+    const select = (await screen.findByLabelText("Game")) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(select.value).toBe("palworld");
+    });
+    await waitFor(() => {
+      expect(seen.some((path) => path.includes("game=palworld"))).toBe(true);
+    });
+    expect(seen.some((path) => path.includes("game=7dtd"))).toBe(false);
+  });
+
   it("shows the designed empty state without servers", async () => {
     stubViewport(1440);
     stubWorld([]);
@@ -220,6 +237,31 @@ describe("MatrixPage", () => {
       "The fleet settings matrix is part of the Paid plan.",
     );
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  // P10-E walk F9: the page opens on the game with the most servers, not
+  // the first by name, which may hold one server and nothing to compare.
+  it("opens on the game with the most servers", () => {
+    const fleet = gamesOf([
+      server("d1", "Days", "7dtd", "7 Days to Die"),
+      server("v1", "Valheim 1", "valheim", "Valheim"),
+      server("v2", "Valheim 2", "valheim", "Valheim"),
+      server("v3", "Valheim 3", "valheim", "Valheim"),
+      server("p1", "Pal 1", "palworld", "Palworld"),
+      server("p2", "Pal 2", "palworld", "Palworld"),
+    ]);
+    expect(fleet[0]?.packId).toBe("7dtd");
+    expect(defaultGame(fleet)).toBe("valheim");
+    // A tie keeps the first by name.
+    expect(
+      defaultGame(
+        gamesOf([
+          server("v1", "Valheim 1", "valheim", "Valheim"),
+          server("a1", "Ark 1", "ark", "ARK"),
+        ]),
+      ),
+    ).toBe("ark");
+    expect(defaultGame([])).toBe("");
   });
 
   it("counts the games and words the cells", () => {

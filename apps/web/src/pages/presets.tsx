@@ -221,7 +221,7 @@ export function PresetsPage() {
       toast.push({
         kind: "error",
         title: "The preset was not created",
-        description: errorMessage(error),
+        description: errorMessage(error, labelOf(settingsList)),
       });
     },
     onSuccess: (made) => {
@@ -243,11 +243,15 @@ export function PresetsPage() {
   const apply = useMutation({
     mutationFn: (input: { preset: UserPreset; server: string }) =>
       applyPreset(input.preset.id, input.server),
-    onError: (error) => {
+    onError: (error, input) => {
+      // The preset's pack labels when the page holds them already.
+      const known = client.getQueryData<{ settings?: Setting[] }>(
+        p4keys.settingsMeta(input.preset.packId),
+      );
       toast.push({
         kind: "error",
         title: "The preset was not applied",
-        description: errorMessage(error),
+        description: errorMessage(error, labelOf(known?.settings ?? [])),
       });
     },
     onSuccess: (created) => {

@@ -455,7 +455,10 @@ describe("PresetsPage", () => {
     ).toBeNull();
   });
 
-  it("says plainly that a preset cannot hold only panel settings", async () => {
+  // Code Reviewer note on PR 49: the same 422 comes from a change set, a
+  // preset and a schedule, so the sentence names none of them, and it uses
+  // the pack's labels.
+  it("says plainly that the panel manages the settings, with their labels", async () => {
     stubViewport(1280);
     stubWorld(
       panelWorld(([method, path]) => {
@@ -481,7 +484,7 @@ describe("PresetsPage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await screen.findByText(
-      "The hosting panel manages ServerName: a preset cannot hold only these. Change them in the panel or the raw editor.",
+      "The hosting panel manages Server name: change it in the panel, or in the raw editor as the owner or an admin.",
     );
   });
 });

@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
 import { keys, PLAN_DEPENDENT_KEYS } from "../../api/queries";
 import type { Entitlement, LicenceState } from "../../api/schema";
-import { DevLicenceBanner } from "../../components/dev-licence-banner";
+import {
+  DevLicenceBanner,
+  licenceHolder,
+} from "../../components/dev-licence-banner";
 import {
   entitlement,
   paidFromEnvironment,
@@ -258,24 +261,37 @@ describe("LicencePage", () => {
     expectPlanDependentInvalidated(client);
   });
 
-  it("shows the server reason when a pasted key is refused", async () => {
-    answers(entitlement(), (method, path) => {
-      if (method === "PUT" && path === "/api/v1/licence") {
-        return {
-          status: 422,
-          body: { error: "invalid_licence", reason: "bad_signature" },
-        };
-      }
-      return undefined;
-    });
-    renderLicence();
-    const user = userEvent.setup();
-    const field = await screen.findByLabelText("Key");
-    await user.type(field, "DW1.not.a.key");
-    await user.click(screen.getByRole("button", { name: "Use this key" }));
-    const error = await screen.findByRole("alert");
-    expect(error.textContent).toContain("(bad_signature)");
-  });
+  // P10-E walk F7: the reason is a code; the page says it in words and
+  // never shows the code itself.
+  it.each([
+    [
+      "format",
+      "The licence key was not accepted. This is not a Dialwarden licence key. Check that it was copied whole, from the first character to the last.",
+    ],
+    [
+      "invalid_signature",
+      "The licence key was not accepted. Its signature does not match: it was not issued for Dialwarden, or it was changed.",
+    ],
+    ["something_new", "The licence key was not accepted."],
+  ])(
+    "says in words why a pasted key is refused (%s)",
+    async (reason, words) => {
+      answers(entitlement(), (method, path) => {
+        if (method === "PUT" && path === "/api/v1/licence") {
+          return { status: 422, body: { error: "invalid_licence", reason } };
+        }
+        return undefined;
+      });
+      renderLicence();
+      const user = userEvent.setup();
+      const field = await screen.findByLabelText("Key");
+      await user.type(field, "DW1.not.a.key");
+      await user.click(screen.getByRole("button", { name: "Use this key" }));
+      const error = await screen.findByRole("alert");
+      expect(error.textContent?.trim()).toBe(words);
+      expect(error.textContent).not.toContain(`(${reason})`);
+    },
+  );
 
   it("removes a UI key that overrides the environment licence", async () => {
     const overriding = entitlement({
@@ -314,6 +330,67 @@ describe("LicencePage", () => {
     expect((await freeSwitch()).disabled).toBe(false);
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expectPlanDependentInvalidated(client);
+  });
+
+  // P10-E walk F13: only the deciding licence reads Active. While a key
+  // added in the UI decides, the environment card says Not in use; once the
+  // key is removed, the environment licence is Active again.
+  it("marks the environment licence Not in use while a UI key decides", async () => {
+    let current = entitlement({
+      ...paidFromUi(),
+      envLicence: { present: true, state: "active", ignored: false },
+    });
+    answers(current, (method, path) => {
+      if (method === "DELETE" && path === "/api/v1/licence") {
+        current = paidFromEnvironment();
+        return { status: 200, body: current };
+      }
+      if (method === "GET" && path === "/api/v1/entitlement") {
+        return { status: 200, body: current };
+      }
+      return undefined;
+    });
+    const { container } = renderLicence();
+    await freeSwitch();
+    const envCard = () =>
+      cardOf(container as HTMLElement, "Licence managed by the environment");
+    expect(within(envCard()).getByText("Not in use")).toBeDefined();
+    expect(within(envCard()).queryByText("Active")).toBeNull();
+    // The deciding UI key keeps its Active badge.
+    expect(
+      within(cardOf(container as HTMLElement, "Dialwarden Paid")).getByText(
+        "Active",
+      ),
+    ).toBeDefined();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Remove the key" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Remove the licence key",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await screen.findByText("Managed by the environment");
+    await waitFor(() => {
+      expect(within(envCard()).getByText("Active")).toBeDefined();
+    });
+    expect(within(envCard()).queryByText("Not in use")).toBeNull();
+  });
+
+  it("marks the environment licence Not in use while the Free switch ignores it", async () => {
+    answers(
+      entitlement({
+        plan: "free",
+        source: "environment",
+        envLicence: { present: true, state: "active", ignored: true },
+      }),
+    );
+    const { container } = renderLicence();
+    await freeSwitch();
+    const env = cardOf(
+      container as HTMLElement,
+      "Licence managed by the environment",
+    );
+    expect(within(env).getByText("Not in use")).toBeDefined();
+    expect(within(env).queryByText("Active")).toBeNull();
   });
 
   it("tells a non-owner what only the owner can change", async () => {
@@ -384,6 +461,40 @@ describe("DevLicenceBanner", () => {
     });
     renderWithProviders(<DevLicenceBanner entitlement={ignored} />);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  // P10-E walk F8: the customer name of a development licence often says
+  // "(development licence)" itself; the banner names the holder once.
+  it("names the holder once, without nested brackets", () => {
+    const dev = paidFromEnvironment();
+    const licence = dev.licence;
+    if (licence === null) throw new Error("the fixture has no licence");
+    renderWithProviders(
+      <DevLicenceBanner
+        entitlement={{
+          ...dev,
+          licence: {
+            ...licence,
+            customerName: "Theriark Development (development licence)",
+          },
+        }}
+      />,
+    );
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toMatch(
+      /^Development licence, not for production\s*· Theriark Development$/,
+    );
+    expect(banner.textContent).not.toContain("(");
+  });
+
+  it("keeps a holder name that does not repeat the licence kind", () => {
+    expect(licenceHolder("Example Guild")).toBe("Example Guild");
+    expect(licenceHolder("Theriark Development (Development Licence)")).toBe(
+      "Theriark Development",
+    );
+    expect(licenceHolder("Lab (internal dev licence)")).toBe("Lab");
+    expect(licenceHolder("(development licence)")).toBeNull();
+    expect(licenceHolder(null)).toBeNull();
   });
 
   it("stays hidden for a customer licence", () => {

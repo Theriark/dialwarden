@@ -111,7 +111,9 @@ export function NewServerPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const client = useQueryClient();
-  const key = useQuery(instanceKeyQuery());
+  // The instance key is the owner's (403 for everyone else): only the
+  // owner's page asks for it (P10-E walk F11).
+  const key = useQuery({ ...instanceKeyQuery(), enabled: isOwner });
 
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"local" | "sftp">("local");

@@ -11,6 +11,19 @@ export function isDevLicenceEffective(entitlement: Entitlement): boolean {
   );
 }
 
+/**
+ * The licence holder as the banner names it: a development licence's
+ * customer name often ends in "(development licence)" already, which the
+ * banner says itself (P10-E walk F8).
+ */
+export function licenceHolder(name: string | null | undefined): string | null {
+  if (name === null || name === undefined) return null;
+  const bare = name
+    .replace(/\s*\((?:internal[- ])?(?:dev|development) licen[cs]e\)\s*$/i, "")
+    .trim();
+  return bare === "" ? null : bare;
+}
+
 export function DevLicenceBanner({
   entitlement,
 }: {
@@ -19,7 +32,7 @@ export function DevLicenceBanner({
   if (entitlement === undefined || !isDevLicenceEffective(entitlement)) {
     return null;
   }
-  const name = entitlement.licence?.customerName;
+  const name = licenceHolder(entitlement.licence?.customerName);
   return (
     <div
       role="status"
@@ -27,8 +40,8 @@ export function DevLicenceBanner({
     >
       <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
       <span>Development licence, not for production</span>
-      {name !== null && name !== undefined ? (
-        <span className="hidden text-banner-fg/80 sm:inline">({name})</span>
+      {name !== null ? (
+        <span className="hidden text-banner-fg/80 sm:inline">· {name}</span>
       ) : null}
     </div>
   );

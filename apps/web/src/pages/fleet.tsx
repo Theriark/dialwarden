@@ -32,7 +32,7 @@ import type {
   Server as ServerData,
   ServerStatus,
 } from "../api/schema";
-import { useIsOwner } from "../api/session";
+import { useCanUseRaw, useIsOwner } from "../api/session";
 import { dueWithinWeek } from "./schedules";
 import { PageHeader } from "../components/layout/page-header";
 import { PendingBadge } from "../components/pending-badge";
@@ -123,20 +123,23 @@ function ServerCard({
   server,
   pulse,
   probe,
-  isOwner,
+  canRaw,
 }: {
   server: ServerData;
   pulse: ServerPulse;
   probe: CardStatus;
-  isOwner: boolean;
+  canRaw: boolean;
 }) {
   // The status answer counts the pending change sets exactly; until it
   // arrives the latest history entry says whether one waits.
   const pendingCount = probe.status?.pending ?? (pulse.pending ? 1 : 0);
   return (
     <article className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+      {/* The status chips sit in the badge row below, not beside the name:
+          next to it they squeezed the name to one letter per line at 768
+          (P10-E walk F1) and cut it to one line at 1440 and 390 (F2). */}
+      <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <span
             aria-hidden="true"
             className="flex size-11 shrink-0 items-center justify-center rounded-card bg-accent-soft text-primary"
@@ -146,7 +149,10 @@ function ServerCard({
           <div className="flex min-w-0 flex-col">
             {/* Two lines before an ellipsis: three columns at 1440 cut
                 "Demo Project Zomboid" short (phase-report-07 F-P7-3). */}
-            <h2 className="line-clamp-2 font-heading text-lg leading-tight font-semibold wrap-anywhere text-fg">
+            <h2
+              title={server.name}
+              className="line-clamp-2 font-heading text-lg leading-tight font-semibold break-words text-fg"
+            >
               <Link
                 to="/servers/$slug/settings"
                 params={{ slug: server.id }}
@@ -155,20 +161,19 @@ function ServerCard({
                 {server.name}
               </Link>
             </h2>
-            <p className="truncate text-xs text-fg-muted">
+            <p className="text-xs break-words text-fg-muted">
               {server.displayName} · {server.os}
             </p>
           </div>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
         <StatusChip
           status={probe.status}
           loading={probe.loading}
           error={probe.error}
           simulated={server.demo}
-          className="shrink-0 justify-end"
         />
-      </div>
-      <div className="flex flex-wrap gap-1.5">
         {server.editable ? null : (
           <Badge kind="neutral" icon={<Lock className="size-3.5" />}>
             Read-only on Free
@@ -217,7 +222,7 @@ function ServerCard({
           <History className="size-4" aria-hidden="true" />
           History
         </Link>
-        {isOwner ? (
+        {canRaw ? (
           <Link
             to="/servers/$slug/raw"
             params={{ slug: server.id }}
@@ -262,6 +267,7 @@ export function FleetPage() {
   const servers = useQuery(serversQuery());
   const entitlement = useQuery(entitlementQuery());
   const isOwner = useIsOwner();
+  const canRaw = useCanUseRaw();
   const items = servers.data?.items ?? [];
   const histories = useQueries({
     queries: items.map((server) => historyQuery(server.id)),
@@ -413,7 +419,7 @@ export function FleetPage() {
                 loading: status?.isPending ?? true,
                 error: status?.error ?? undefined,
               }}
-              isOwner={isOwner}
+              canRaw={canRaw}
             />
           );
         })}

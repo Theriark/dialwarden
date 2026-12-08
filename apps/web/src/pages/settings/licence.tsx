@@ -338,12 +338,21 @@ function EnvironmentCard({ entitlement }: { entitlement: Entitlement }) {
     return null;
   }
   const overridden = entitlement.source === "ui";
+  // Only the deciding licence reads Active (P10-E walk F13): while a key
+  // added in the UI decides, or the Free switch ignores it, the
+  // environment licence is not in use, whatever its own state.
+  const inUse = !overridden && !env.ignored;
+  const badge = inUse ? (
+    <Badge kind={stateKind(env.state)}>{stateLabel(env.state)}</Badge>
+  ) : (
+    <Badge kind="neutral">Not in use</Badge>
+  );
   const unusable = `The environment licence is not usable: ${stateLabel(env.state).toLowerCase()}. The instance runs Free until it is replaced.`;
   return (
     <Card
       title="Licence managed by the environment"
       description="DIALWARDEN_LICENCE is set for this instance. It cannot be removed here."
-      aside={<Badge kind={stateKind(env.state)}>{stateLabel(env.state)}</Badge>}
+      aside={badge}
     >
       {env.state !== "active" ? <Alert kind="warning">{unusable}</Alert> : null}
       {overridden ? <Alert kind="info">{UI_OVERRIDES}</Alert> : null}

@@ -178,6 +178,19 @@ const serverRoute = createRoute({
   path: "/servers/$slug",
 });
 
+// /servers/<slug> alone opens the default tab (P10-E walk F3); an unknown
+// slug then gets the settings page's not-in-your-fleet state.
+const serverIndexRoute = createRoute({
+  getParentRoute: () => serverRoute,
+  path: "/",
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/servers/$slug/settings",
+      params: { slug: params.slug },
+    });
+  },
+});
+
 const serverSettingsRoute = createRoute({
   getParentRoute: () => serverRoute,
   path: "/settings",
@@ -345,6 +358,7 @@ const routeTree = rootRoute.addChildren([
     presetsRoute,
     newServerRoute,
     serverRoute.addChildren([
+      serverIndexRoute,
       serverSettingsRoute,
       serverRawRoute,
       serverHistoryRoute,
