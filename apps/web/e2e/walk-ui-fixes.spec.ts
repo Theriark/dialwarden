@@ -69,9 +69,10 @@ test("a preset leaves the panel's settings out and says so", async ({
   ).toBeVisible();
   await create.getByLabel("From server").selectOption(SERVER);
   await expect(create.getByText("Values to save")).toBeVisible();
-  await create.getByLabel("Name").fill(PRESET);
+  // By role: "Name" is also part of setting labels in the values list.
+  await create.getByRole("textbox", { name: "Name", exact: true }).fill(PRESET);
   await shootHere(page, "preset-create", false);
-  await create.getByRole("button", { name: "Create" }).click();
+  await create.getByRole("button", { name: "Create", exact: true }).click();
   // Every current value of the server, less what the panel manages.
   await expect(page.getByText("Preset created").first()).toBeVisible();
   const left = page.getByText(/^Left out, managed by the panel: /).first();
