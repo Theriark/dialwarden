@@ -56,7 +56,11 @@ whatever the process umask. Protect the data volume like the key file: no
 other user, container or backup tool that you do not trust should be able to
 read it. The image creates `/data` itself `0700`; the database files in it
 are not yet made owner-only by the app
-([security.md](security.md#the-data-folder)).
+([security.md](security.md#the-data-folder)). A named volume that an older
+image created keeps `/data` at `0750`: after upgrading, run
+`chmod 700 /data` once in the container
+([install.md](install.md#upgrade)). A later fix makes the app do this at
+start.
 
 At every start, Dialwarden sets files and folders under `/data/snapshots/`
 and `/data/backups/` that an older version wrote `0640` and `0750` to `0600`
@@ -152,17 +156,18 @@ Run a drill now and then.
 >   time is signed in again, until the session's own limits end it
 >   ([security.md](security.md#session-limits)).
 >
-> The restore does not undo this for you yet. A server fix is planned; until
-> it ships, right after a restore, before you let anyone else use the
-> instance:
+> A server fix is planned for the sessions only; the tokens, users and
+> passwords will always need the steps below. Right after a restore, before
+> you let anyone else use the instance:
 >
 > 1. Revoke every API token you had revoked since the backup, or all tokens
 >    you do not need (Settings, API tokens).
 > 2. Check the users: remove the accounts that should not be there, and have
->    everyone whose password changed since the backup change it again.
-> 3. Sign out your own sessions you do not recognise (Settings, Profile).
->    Other users' restored sessions end at their limits, at most 12 hours
->    after their sign-in.
+>    everyone whose password or two-factor settings changed since the backup
+>    change them again.
+> 3. Until the sessions fix ships: sign out your own sessions you do not
+>    recognise (Settings, Profile). Other users' restored sessions end at
+>    their limits, at most 12 hours after their sign-in.
 
 `dialwarden restore` verifies the backup, then copies the database and the
 snapshot files into an **empty** data folder. It refuses a folder that is not

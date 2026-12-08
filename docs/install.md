@@ -268,6 +268,17 @@ otherwise the container shows as `unhealthy`.
    then the same `docker run` command with the new tag.
 
 4. Check `/healthz` shows the new version, and sign in.
+5. Once, if your `/data` is a named volume that an older image created: it
+   keeps the folder at `0750`, so set it to `0700`:
+
+   ```sh
+   docker compose exec -u 10001 dialwarden chmod 700 /data
+   # or, with docker run:
+   docker exec -u 10001 dialwarden chmod 700 /data
+   ```
+
+   A later fix makes the app do this at start. A bind mount prepared as
+   above is already `0700`.
 
 Database migrations run at start. They only go forward. Before each one,
 Dialwarden copies the database to `/data/backups/pre-migration/` (the last 3

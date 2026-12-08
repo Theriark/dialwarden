@@ -166,6 +166,11 @@ meant to be **owner-only: the folder `0700`, the files in it `0600`**.
 - The image creates `/data` owned by UID 10001 with mode `0700`. A new
   named volume copies that. For a bind mount, create the folder `0700`
   yourself ([install.md](install.md#docker-compose-with-local-bind-mounts)).
+- A named volume that an older image created keeps `/data` at `0750`. After
+  upgrading, set it to `0700` once:
+  `docker exec -u 10001 dialwarden chmod 700 /data`
+  ([install.md](install.md#upgrade)). A later fix makes the app do this at
+  start.
 - The app writes the key file, the setup token, the snapshots and the
   backups owner-only already.
 - At this version, the database file and its `-wal` and `-shm` files are
