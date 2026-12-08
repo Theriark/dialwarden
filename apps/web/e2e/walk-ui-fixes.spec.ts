@@ -80,18 +80,32 @@ test("a preset leaves the panel's settings out and says so", async ({
   await expect(left).toContainText("Server name");
   await shootHere(page, "preset-created-skipped", false);
 
-  // Applied to the server it came from, only the panel's settings could
-  // differ: nothing is left, and the answer says why.
-  // The preset's own card: the innermost section with its heading.
+  // Applied to the server it came from, the answer depends on what the
+  // earlier walks left there (a pending change, for one): either a draft
+  // whose save dialog names the settings left out, or 422 no_change with
+  // skipped when nothing else differs. Both say what the panel manages.
   const card = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: PRESET }) })
     .last();
   await card.getByLabel("Apply to").selectOption(SERVER);
   await card.getByRole("button", { name: "Apply with diff" }).click();
-  await expect(
-    page.getByText(/^Nothing left to apply: the other values already match/),
-  ).toBeVisible();
+  const review = page.getByRole("dialog", { name: "Save these changes?" });
+  const nothingLeft = page
+    .getByText(/^Nothing left to apply: the other values already match/)
+    .first();
+  await expect(review.or(nothingLeft)).toBeVisible();
+  if (await review.isVisible()) {
+    await expect(
+      review.getByText(/^Left out, managed by the panel: /),
+    ).toBeVisible();
+    await shootHere(page, "preset-apply-skipped", false);
+    await review.getByRole("button", { name: "Cancel" }).click();
+    await expect(review).toHaveCount(0);
+  } else {
+    await expect(nothingLeft).toContainText("the panel manages");
+    await shootHere(page, "preset-apply-nothing-left", false);
+  }
 
   // The walk's preset goes again.
   const session = (await (
