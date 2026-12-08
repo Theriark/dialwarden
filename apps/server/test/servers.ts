@@ -58,6 +58,32 @@ export async function enshroudedFolder(
   return root;
 }
 
+/** A 7 Days to Die server folder from the pack's fixtures, at base/name. */
+export async function sevenDaysFolder(
+  base: string,
+  name = "7dtd",
+): Promise<string> {
+  const root = join(base, name);
+  const fixtures = join(PACKS_DIR, "7dtd", "fixtures");
+  await mkdir(join(root, "UserData", "Saves"), { recursive: true });
+  await mkdir(join(root, "steamapps"), { recursive: true });
+  await copyFile(
+    join(fixtures, "serverconfig.xml"),
+    join(root, "serverconfig.xml"),
+  );
+  await copyFile(
+    join(fixtures, "serveradmin.xml"),
+    join(root, "UserData", "Saves", "serveradmin.xml"),
+  );
+  await copyFile(
+    join(fixtures, "dialwarden-args.txt"),
+    join(root, "dialwarden-args.txt"),
+  );
+  await writeFile(join(root, "7DaysToDieServer.x86_64"), "");
+  await writeFile(join(root, "steamapps", "appmanifest_294420.acf"), "");
+  return root;
+}
+
 /** A secret setting of the Enshrouded pack that is not panel-managed. */
 export const ENSHROUDED_SECRET = "userGroups.slot1.password";
 

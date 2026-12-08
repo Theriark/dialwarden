@@ -1,7 +1,8 @@
 // Panel-managed settings (#45 review): the server matches the typed editor,
-// which shows them read-only. A typed change set (session, API token or a
-// preset) that changes one is refused with 422 panel_managed and the keys;
-// one that keeps its value passes. A schedule may not hold one at all. The
+// which shows them read-only. A typed change set (session or API token)
+// that changes one is refused with 422 panel_managed and the keys;
+// one that keeps its value passes. A schedule may not hold one at all, and
+// a preset leaves it out (presets/panel-managed-presets.test.ts). The
 // raw editor stays the owner's and admin's way to change them
 // (docs/panels.md), and settings that are not panel-managed are unaffected.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -102,21 +103,16 @@ describe("panel-managed settings", () => {
     expect(after).toContain(`${PANEL_KEY}=20`);
   });
 
-  it("refuses a preset that would change one", async () => {
-    const api = apiOf(t.app, t.owner);
-    const preset = await api.post("/api/v1/presets", {
+  it("leaves one out of a preset (presets/panel-managed-presets.test.ts)", async () => {
+    // A preset of only a panel-managed setting holds nothing to store.
+    const preset = await apiOf(t.app, t.owner).post("/api/v1/presets", {
       name: "slots",
       description: "",
       packId: "palworld",
       values: { [PANEL_KEY]: 64 },
     });
-    expect(preset.statusCode).toBe(201);
-    const id = preset.json<{ id: string }>().id;
-    const applied = await api.post(`/api/v1/presets/${id}/apply`, {
-      server: t.servers.a,
-    });
-    expect(applied.statusCode).toBe(422);
-    expect(applied.json()).toEqual({
+    expect(preset.statusCode).toBe(422);
+    expect(preset.json()).toEqual({
       error: "panel_managed",
       keys: [PANEL_KEY],
     });

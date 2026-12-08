@@ -32,8 +32,11 @@ What to do:
 - Settings that panels often control are marked **Panel-managed** and
   shown read-only in the typed editor, on every server. The list is per game
   in [games/](games/). The server enforces it: a typed change (the editor,
-  the API, an API token or a preset) that would change one is refused with
+  the API or an API token) that would change one is refused with
   `422 panel_managed`, which names the keys, and a schedule may not hold one.
+  A preset leaves them out: saving one "From server" stores only the other
+  settings, and applying a preset (also in bulk) skips any it holds. The
+  answer names the settings it left out (`skipped`).
   An owner or admin can still change them in the raw editor, but on a panel
   server the panel will write its value back.
 - A key that is not marked can still be one your panel's egg rewrites. Check

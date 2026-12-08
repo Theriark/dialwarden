@@ -67,7 +67,7 @@ describe("the data folder and the live database (X5)", () => {
     expect(await modeOf(folder)).toBe(0o750);
   });
 
-  it("sets the process umask to 077 before main.ts loads the app", async () => {
+  it("sets the process umask to 077 before main.ts or cli.ts loads anything", async () => {
     const before = process.umask();
     try {
       await import("../umask.js");
@@ -75,10 +75,13 @@ describe("the data folder and the live database (X5)", () => {
     } finally {
       process.umask(before);
     }
-    const main = await readFile(new URL("../main.ts", import.meta.url), "utf8");
-    const imports = main
-      .split("\n")
-      .filter((line) => line.startsWith("import "));
-    expect(imports[0]).toBe('import "./umask.js";');
+    // The app's entry and the CLI's (a restore writes files too).
+    for (const entry of ["../main.ts", "../cli.ts"]) {
+      const text = await readFile(new URL(entry, import.meta.url), "utf8");
+      const imports = text
+        .split("\n")
+        .filter((line) => line.startsWith("import "));
+      expect(imports[0], entry).toBe('import "./umask.js";');
+    }
   });
 });

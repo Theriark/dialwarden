@@ -46,6 +46,9 @@ const slug = z.string().max(63).regex(SERVER_ID, "not a server id");
 
 const applyBodySchema = z.object({ server: slug });
 
+/** The panel-managed settings a preset left out (#46 review M1). */
+const skippedSchema = z.array(z.string());
+
 const idParams = z.object({ id: z.uuid() });
 
 const failureSchema = z.object({ code: z.string() }).loose();
@@ -54,6 +57,7 @@ const bulkDraftSchema = z.object({
   server: z.string(),
   changeSet: changeSetSchema.nullable(),
   error: failureSchema.nullable(),
+  skipped: skippedSchema,
 });
 
 const bulkReportSchema = z.object({
@@ -95,7 +99,7 @@ export function presetRoutes(app: FastifyInstance): void {
       schema: {
         tags: ["presets"],
         body: createBodySchema,
-        response: { 201: presetSchema },
+        response: { 201: presetSchema.extend({ skipped: skippedSchema }) },
       },
     },
     async (request, reply) => {
@@ -125,7 +129,7 @@ export function presetRoutes(app: FastifyInstance): void {
         tags: ["presets"],
         params: idParams,
         body: applyBodySchema,
-        response: { 200: changeSetSchema },
+        response: { 200: changeSetSchema.extend({ skipped: skippedSchema }) },
       },
     },
     async (request) => {
