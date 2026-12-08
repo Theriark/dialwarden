@@ -30,7 +30,12 @@ import { LoginLimiter } from "./auth/limiter.js";
 import { AuthService } from "./auth/service.js";
 import { SessionService } from "./auth/sessions.js";
 import { backupsDir, SNAPSHOTS_DIR } from "./backup/engine.js";
-import { tightenTree } from "./backup/private-modes.js";
+import {
+  PRIVATE_DIR_MODE,
+  PRIVATE_FILE_MODE,
+  tightenPaths,
+  tightenTree,
+} from "./backup/private-modes.js";
 import { BackupService } from "./backup/service.js";
 import { loadBuildInfo } from "./build-info.js";
 import { ChangeSetService } from "./changes/service.js";
@@ -41,7 +46,7 @@ import { loadAppKey } from "./crypto/app-key.js";
 import { HookService } from "./control/hooks.js";
 import { users } from "./db/schema.js";
 import { Settings } from "./db/settings.js";
-import { Store } from "./db/store.js";
+import { DB_FILE, LOCK_FILE, Store } from "./db/store.js";
 import { DriftService } from "./drift/service.js";
 import { MatrixService } from "./fleet/matrix.js";
 import type { AppContext } from "./http/context.js";
@@ -208,7 +213,7 @@ export async function buildApp(
   app.setErrorHandler(errorHandler);
 
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- the configured data folder
-  mkdirSync(config.dataDir, { recursive: true, mode: 0o750 });
+  mkdirSync(config.dataDir, { recursive: true, mode: PRIVATE_DIR_MODE });
   // L18: a missing or changed common-password list stops the start.
   loadCommonPasswords(options.commonPasswordsPath);
   const appKey = loadAppKey(config.dataDir, config.appSecretKey);
@@ -220,6 +225,23 @@ export async function buildApp(
   const aead = createAead(appKey.key);
   const store = new Store(config.dataDir, now);
   const migration = await store.open();
+  // X5: the data folder and the live database are owner-only, also on a
+  // volume an older image made 0750 with 0644 files. main.ts sets the umask
+  // to 077 for every file made later; this fixes what exists. A path it
+  // cannot change is logged, never fatal (as the L12 pass).
+  const dataModes = await tightenPaths([
+    { path: config.dataDir, mode: PRIVATE_DIR_MODE },
+    ...[DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`, LOCK_FILE].map((name) => ({
+      path: join(config.dataDir, name),
+      mode: PRIVATE_FILE_MODE,
+    })),
+  ]);
+  if (dataModes.failed.length > 0) {
+    app.log.warn(
+      { paths: dataModes.failed },
+      "some data folder files could not be made owner-only",
+    );
+  }
   if (migration.applied.length > 0) {
     app.log.info(
       { applied: migration.applied, copy: migration.preMigrationCopy },

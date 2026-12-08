@@ -31,7 +31,7 @@ import {
   MAX_ARCHIVE_BYTES,
 } from "./archive.js";
 import { CLIENT_SECRET_CONTEXT, OIDC_SETTING } from "../oidc/service.js";
-import { readManifest, verifyBackup } from "./engine.js";
+import { dropSessions, readManifest, verifyBackup } from "./engine.js";
 import { PRIVATE_DIR_MODE, privateFile } from "./private-modes.js";
 
 /* eslint-disable security/detect-non-literal-fs-filename -- staging folder inside the data folder and names from a verified manifest */
@@ -128,18 +128,6 @@ export function reencrypt(path: string, from: Aead, to: Aead): number {
     db.close();
   }
   return changed;
-}
-
-/** Deletes the sessions of an imported database (nobody stays signed in). */
-export function dropSessions(path: string): void {
-  const db = new Database(path);
-  try {
-    if (db.prepare(TABLE_SQL).get("sessions") !== undefined) {
-      db.prepare("DELETE FROM sessions").run();
-    }
-  } finally {
-    db.close();
-  }
 }
 
 export interface ImportResult {

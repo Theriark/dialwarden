@@ -55,7 +55,7 @@ async function preMigrationCopy(
   before: string,
 ): Promise<string> {
   const dir = join(options.dataDir, PRE_MIGRATION_DIR);
-  mkdirSync(dir, { recursive: true, mode: 0o750 });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const name = `${fileStamp(options.now())}-before-${before}.db`;
   const path = join(dir, name);
   await sqlite.backup(path);

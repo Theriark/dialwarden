@@ -173,7 +173,9 @@ async function demoEdits(
   const found: { setting: Setting; value: number }[] = [];
   for (const setting of pack.settings) {
     const usable = setting.type === "int" || setting.type === "float";
+    // Not a panel-managed one: a typed edit may not change it (#45 review).
     if (!usable || setting.secret === true) continue;
+    if (setting.panelManaged === true) continue;
     const value = nextNumber(setting, values.get(setting.key));
     if (value !== undefined) found.push({ setting, value });
     if (found.length === 2) break;

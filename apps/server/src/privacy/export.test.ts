@@ -7,6 +7,7 @@ import { SECRET_MASK } from "@dialwarden/packs-schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { base32Decode, hotp, totpStep } from "../auth/totp.js";
 import type { TestApp } from "../../test/helpers.js";
+import { apiOf, draftStrings } from "../../test/servers.js";
 import {
   call,
   INT_SETTING,
@@ -62,17 +63,15 @@ describe("the own-data export (P-01 to P-03)", () => {
   // P10-A G4.6: the author of a secret edit gets the edit, masked.
   it("G4.6 exports a secret edit of the user without its value", async () => {
     const t = await fixture();
-    const { app, editor } = t;
+    // Palworld's passwords are panel-managed: the admin edits it in a raw
+    // patch (#45), an editor cannot.
+    const { app, admin: editor } = t;
     const secret = `MARKER-${randomUUID()}`;
-    const made = await call(
-      app,
-      editor,
-      "POST",
-      `/api/v1/servers/${t.servers.a}/change-sets`,
-      { edits: [{ settingKey: "AdminPassword", value: secret }] },
-    );
-    expect(made.statusCode).toBe(201);
-    const id = made.json<{ id: string }>().id;
+    const id = (
+      await draftStrings(apiOf(app, editor), t.servers.a, t.servers.rootA, {
+        AdminPassword: secret,
+      })
+    ).id;
     const applied = await call(
       app,
       editor,

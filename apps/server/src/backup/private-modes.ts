@@ -100,3 +100,29 @@ export async function tightenTree(
   }
   return result;
 }
+
+/**
+ * Gives each path that exists its mode (X5: the data folder 0700, the live
+ * database and its -wal, -shm and lock files 0600). A missing path is
+ * skipped; one that cannot be changed is listed in failed, never thrown.
+ */
+export async function tightenPaths(
+  paths: readonly { path: string; mode: number }[],
+  replaced: Partial<TightenOps> = {},
+): Promise<TightenResult> {
+  const ops = { ...REAL_OPS, ...replaced };
+  const result: TightenResult = { changed: 0, skippedLink: false, failed: [] };
+  for (const { path, mode } of paths) {
+    try {
+      const info = await lstat(path);
+      if (info.isSymbolicLink()) continue;
+      if ((info.mode & 0o7777) === mode) continue;
+      await ops.chmod(path, mode);
+      result.changed += 1;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      result.failed.push({ path, reason: reasonOf(error) });
+    }
+  }
+  return result;
+}

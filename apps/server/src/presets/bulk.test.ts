@@ -78,7 +78,10 @@ const bulkApply = (who: typeof t.owner, changeSets: string[]) =>
   call(t.app, who, "POST", "/api/v1/presets/bulk-apply", { changeSets });
 
 const maxPlayers = async (root: string) =>
-  /ServerPlayerMaxNum=(\d+)/.exec(await fileText(root, PALWORLD_SETTINGS))?.[1];
+  // eslint-disable-next-line security/detect-non-literal-regexp -- a pack setting key
+  new RegExp(`${INT_SETTING}=(\\d+)`).exec(
+    await fileText(root, PALWORLD_SETTINGS),
+  )?.[1];
 
 describe("bulk preset apply", () => {
   it("drafts each server's own diff, then applies past a failed server", async () => {
@@ -99,13 +102,13 @@ describe("bulk preset apply", () => {
       expect(item.changeSet?.diff.semantic).toEqual([
         expect.objectContaining({
           settingKey: INT_SETTING,
-          from: 32,
+          from: 30,
           to: 10,
         }),
       ]);
     }
     // Nothing is written before the apply.
-    expect(await maxPlayers(t.servers.rootA)).toBe("32");
+    expect(await maxPlayers(t.servers.rootA)).toBe("30");
 
     // demo-c can no longer be read when the apply runs.
     const folder = join(rootC, dirname(PALWORLD_SETTINGS));
@@ -129,7 +132,7 @@ describe("bulk preset apply", () => {
     }
     expect(await maxPlayers(t.servers.rootA)).toBe("10");
     expect(await maxPlayers(t.servers.rootB)).toBe("10");
-    expect(await maxPlayers(rootC)).toBe("32");
+    expect(await maxPlayers(rootC)).toBe("30");
   });
 
   it("answers an unexpected error in its item and goes on with the others", async () => {
@@ -221,7 +224,7 @@ describe("bulk preset apply", () => {
       error: { code: "change_set_not_found" },
     });
     expect(report.items[1]?.status).toBe("applied");
-    expect(await maxPlayers(t.servers.rootB)).toBe("32");
+    expect(await maxPlayers(t.servers.rootB)).toBe("30");
 
     // A viewer and a reader of one server change nothing.
     expect((await drafts(t.viewer, [t.servers.a])).statusCode).toBe(403);
@@ -276,8 +279,11 @@ describe("bulk preset apply", () => {
     const item = drafted.json<{ items: DraftItem[] }>().items[0];
     const changeSet = item?.changeSet;
     if (changeSet === null || changeSet === undefined) {
-      // Refused at the draft: the value never reached a change set.
-      expect(item?.error?.code).toMatch(/invalid_value|validation/);
+      // Refused at the draft: the value never reached a change set. Both
+      // keys are panel-managed, which a typed edit may not change (#45).
+      expect(item?.error?.code).toMatch(
+        /invalid_value|validation|panel_managed/,
+      );
     } else {
       const report = (
         await call(t.app, t.editor, "POST", "/api/v1/presets/bulk-apply", {

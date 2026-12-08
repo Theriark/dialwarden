@@ -144,7 +144,6 @@ interface Payload {
   readonly patches: readonly Patch[];
 }
 
-/** A pack file of a server as it was just read; null bytes: no such file. */
 /**
  * The secret settings a restore reports as restored (L9-A): the count only
  * when the change set wrote, or will write (applied, or pending for the
@@ -154,6 +153,7 @@ export function restoredSecrets(status: string, count: number): number {
   return status === "applied" || status === "pending" ? count : 0;
 }
 
+/** A pack file of a server as it was just read; null bytes: no such file. */
 export interface FileState {
   readonly fileId: string;
   readonly path: string;
@@ -322,6 +322,21 @@ function shapeOf(setting: Setting): Setting {
   const entries = Object.entries(setting).filter(([name]) => !BOUNDS.has(name));
   return Object.fromEntries(entries) as unknown as Setting;
 }
+
+/**
+ * The panel-managed settings among some keys (the typed editor shows them
+ * read-only; docs/panels.md). The raw editor stays the owner's and admin's
+ * way to change them.
+ */
+function panelManaged(pack: Pack, keys: Iterable<string>): string[] {
+  const managed = new Set(
+    pack.settings.filter((s) => s.panelManaged === true).map((s) => s.key),
+  );
+  return [...keys].filter((key) => managed.has(key));
+}
+
+const panelManagedError = (keys: string[]) =>
+  new ApiError(422, "panel_managed", { keys });
 
 /**
  * Checks the request body against the pack: known settings and files, one
@@ -804,14 +819,22 @@ export class ChangeSetService {
    * Checks setting edits against a server's pack the way a change set does
    * (known settings, one edit each, values the setting can hold) and returns
    * the edits a change set would keep. Schedules check their edits here when
-   * they are made, long before they run.
+   * they are made, long before they run; a panel-managed setting is refused
+   * (422 panel_managed) whatever its value then.
    */
   checkEdits(
     server: ServerRecord,
     edits: readonly SettingEdit[],
   ): SettingEdit[] {
     const pack = this.#servers.pack(server);
-    return [...payloadOf(pack, { edits }).edits];
+    const kept = [...payloadOf(pack, { edits }).edits];
+    // A schedule runs long after it is made: no panel-managed key at all.
+    const managed = panelManaged(
+      pack,
+      kept.map((edit) => edit.key),
+    );
+    if (managed.length > 0) throw panelManagedError(managed);
+    return kept;
   }
 
   /** Reads a server's files and records any outside edit; caller locks. */
@@ -987,6 +1010,13 @@ export class ChangeSetService {
         plans.push({ state, after });
       }
       const described = describe(pack, states, plans);
+      // A typed edit may not change a panel-managed setting, like the typed
+      // editor (API, token, preset); one that keeps its value passes.
+      const edited = payload.edits
+        .map((edit) => edit.key)
+        .filter((key) => described.changedKeys.has(key));
+      const managed = panelManaged(pack, edited);
+      if (managed.length > 0) throw panelManagedError(managed);
       // Setting edits change something when a value changes (writing a
       // value again may only reformat it); patches when the bytes change.
       let changed = described.written.size > 0;

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apiOf,
   change,
+  changeStrings,
   fileText,
   history,
   PALWORLD_SETTINGS,
@@ -56,9 +57,11 @@ describe("restoring secret settings (L9)", () => {
   it("flags an editor's restore of an old secret value", async () => {
     const owner = apiOf(t.app, t.owner);
     const slug = t.servers.a;
-    await change(owner, slug, { AdminPassword: "oldvaluemarker" });
+    await changeStrings(owner, slug, t.servers.rootA, {
+      AdminPassword: "oldvaluemarker",
+    });
     // The owner rotates the password (for example after a leak).
-    const rotated = await change(owner, slug, {
+    const rotated = await changeStrings(owner, slug, t.servers.rootA, {
       AdminPassword: "rotatedvaluemarker",
     });
     const snapshot = await beforeOf(owner, slug, rotated.id);
@@ -76,11 +79,11 @@ describe("restoring secret settings (L9)", () => {
   it("counts two secret settings restored at once (T2)", async () => {
     const owner = apiOf(t.app, t.owner);
     const slug = t.servers.a;
-    await change(owner, slug, {
+    await changeStrings(owner, slug, t.servers.rootA, {
       AdminPassword: "adminoldmarker",
       ServerPassword: "serveroldmarker",
     });
-    const rotated = await change(owner, slug, {
+    const rotated = await changeStrings(owner, slug, t.servers.rootA, {
       AdminPassword: "adminnewmarker",
       ServerPassword: "servernewmarker",
     });
@@ -98,7 +101,9 @@ describe("restoring secret settings (L9)", () => {
   it("does not flag a restore whose secrets are identical", async () => {
     const owner = apiOf(t.app, t.owner);
     const slug = t.servers.a;
-    await change(owner, slug, { AdminPassword: "samevaluemarker" });
+    await changeStrings(owner, slug, t.servers.rootA, {
+      AdminPassword: "samevaluemarker",
+    });
     const other = await change(owner, slug, { [INT_SETTING]: 20 });
     const snapshot = await beforeOf(owner, slug, other.id);
 
@@ -172,8 +177,10 @@ describe("restoring secret settings (L9)", () => {
     /** The owner rotates AdminPassword; the before snapshot holds the old. */
     async function rotated(): Promise<string> {
       const owner = apiOf(t.app, t.owner);
-      await change(owner, t.servers.a, { AdminPassword: "oldvaluemarker" });
-      const made = await change(owner, t.servers.a, {
+      await changeStrings(owner, t.servers.a, t.servers.rootA, {
+        AdminPassword: "oldvaluemarker",
+      });
+      const made = await changeStrings(owner, t.servers.a, t.servers.rootA, {
         AdminPassword: "rotatedvaluemarker",
       });
       return beforeOf(owner, t.servers.a, made.id);
@@ -204,7 +211,10 @@ describe("restoring secret settings (L9)", () => {
             const text = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
             await writeFile(
               file,
-              text.replace(/ServerPlayerMaxNum=\d+/, "ServerPlayerMaxNum=7"),
+              text.replace(
+                /ChatPostLimitPerMinute=\d+/,
+                "ChatPostLimitPerMinute=7",
+              ),
             );
           }
           return use(server, task);
@@ -218,20 +228,24 @@ describe("restoring secret settings (L9)", () => {
       expect(restoreEvent()).not.toHaveProperty("secretsRestored");
     });
 
-    it("failed: the connector refuses the write", async () => {
-      const snapshot = await rotated();
-      const folder = dirname(join(t.servers.rootA, PALWORLD_SETTINGS));
-      await chmod(folder, 0o555);
-      try {
-        const body = await restoreAsEditor(snapshot);
-        expect(body).toMatchObject({ status: "failed", secretsRestored: 0 });
-      } finally {
-        await chmod(folder, 0o755);
-      }
-      expect(restoreEvent()).not.toHaveProperty("secretsRestored");
-      const text = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
-      expect(text).toContain("rotatedvaluemarker");
-    });
+    // A read-only folder does not stop root, so the case needs another user.
+    it.skipIf(process.getuid?.() === 0)(
+      "failed: the connector refuses the write",
+      async () => {
+        const snapshot = await rotated();
+        const folder = dirname(join(t.servers.rootA, PALWORLD_SETTINGS));
+        await chmod(folder, 0o555);
+        try {
+          const body = await restoreAsEditor(snapshot);
+          expect(body).toMatchObject({ status: "failed", secretsRestored: 0 });
+        } finally {
+          await chmod(folder, 0o755);
+        }
+        expect(restoreEvent()).not.toHaveProperty("secretsRestored");
+        const text = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
+        expect(text).toContain("rotatedvaluemarker");
+      },
+    );
 
     it("failed: the restored version does not pass validation", async () => {
       const owner = apiOf(t.app, t.owner);

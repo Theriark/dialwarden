@@ -39,6 +39,28 @@ export async function palworldFolder(
   return root;
 }
 
+/**
+ * An Enshrouded server folder from the pack's fixtures, at base/name: its
+ * userGroups passwords are secret settings that are not panel-managed, so a
+ * typed edit may change them (#45).
+ */
+export async function enshroudedFolder(
+  base: string,
+  name = "enshrouded",
+): Promise<string> {
+  const root = join(base, name);
+  await mkdir(root, { recursive: true });
+  await copyFile(
+    join(PACKS_DIR, "enshrouded", "fixtures", "enshrouded_server.json"),
+    join(root, "enshrouded_server.json"),
+  );
+  await writeFile(join(root, "enshrouded_server.exe"), "");
+  return root;
+}
+
+/** A secret setting of the Enshrouded pack that is not panel-managed. */
+export const ENSHROUDED_SECRET = "userGroups.slot1.password";
+
 /** The text of a file of a server folder. */
 export async function fileText(root: string, path: string): Promise<string> {
   return readFile(join(root, path), "utf8");
@@ -144,6 +166,55 @@ export async function draft(
     throw new Error(`draft: ${response.statusCode} ${response.body}`);
   }
   return response.json<ChangeSetBody>();
+}
+
+/**
+ * Palworld's settings text with UE INI string values set, escaped the way
+ * the writer stores them (\ and "). Palworld's passwords are panel-managed,
+ * so a typed edit may not change them (#45): tests set them through a raw
+ * patch, the owner's and admin's way.
+ */
+export function withIniStrings(
+  text: string,
+  values: Record<string, string>,
+): string {
+  let out = text;
+  for (const [key, value] of Object.entries(values)) {
+    const escaped = value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    // eslint-disable-next-line security/detect-non-literal-regexp -- a pack setting key
+    const found = new RegExp(`\\b${key}="(?:[^"\\\\]|\\\\.)*"`);
+    if (!found.test(out)) throw new Error(`no ${key}="..." in the file`);
+    out = out.replace(found, () => `${key}="${escaped}"`);
+  }
+  return out;
+}
+
+/** A raw-patch draft of the Palworld settings file with string values set. */
+export async function draftStrings(
+  api: Api,
+  slug: string,
+  root: string,
+  values: Record<string, string>,
+): Promise<ChangeSetBody> {
+  const text = withIniStrings(await fileText(root, PALWORLD_SETTINGS), values);
+  const url = `/api/v1/servers/${slug}/change-sets`;
+  const response = await api.post(url, {
+    patches: [{ fileId: "settings", text }],
+  });
+  if (response.statusCode !== 201) {
+    throw new Error(`draft: ${response.statusCode} ${response.body}`);
+  }
+  return response.json<ChangeSetBody>();
+}
+
+/** draftStrings, then applied; the applied body. */
+export async function changeStrings(
+  api: Api,
+  slug: string,
+  root: string,
+  values: Record<string, string>,
+): Promise<ChangeSetBody> {
+  return apply(api, (await draftStrings(api, slug, root, values)).id);
 }
 
 /** Applies a change set and returns its body (any status). */
