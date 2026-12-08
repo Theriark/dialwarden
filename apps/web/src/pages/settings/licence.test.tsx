@@ -182,6 +182,15 @@ describe("LicencePage", () => {
     answers({ ...paid, licence: { ...licence, warn30: true } });
     renderLicence();
     await screen.findByText("Updates end soon");
+    // The rule keeps Paid for every patch release of a covered line
+    // (packages/entitlement rule.ts): only a new feature line needs a
+    // renewed key.
+    expect(
+      screen.getByText(
+        /Patch releases of this line keep Paid; a new feature line needs a renewed key\./,
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/releases after that date/)).toBeNull();
     expect(screen.getByText("Added in the UI")).toBeDefined();
     expect(screen.getByText("Example Guild")).toBeDefined();
     expect(screen.getByText("Remove the key")).toBeDefined();

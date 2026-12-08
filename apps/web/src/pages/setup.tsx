@@ -1,7 +1,9 @@
 // First-run setup (POST /api/v1/setup): the owner account, with the one-time
 // setup token the server printed at start. Below it, the optional import of an
 // app backup export (POST /api/v1/setup/import), which restores the whole
-// instance on an empty data folder instead of creating a new owner.
+// instance on an empty data folder instead of creating a new owner. The link
+// the server prints (<origin>/setup#token=...) fills the token in, and the
+// address bar drops it at once.
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Progress from "@radix-ui/react-progress";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,8 +26,18 @@ import {
   passphraseReady,
 } from "../lib/passphrase";
 import { AuthFrame } from "./auth-frame";
+import { useForgetHash } from "./invite";
 
 const MIN_PASSWORD = 12;
+
+/** The token of the printed setup link (#token=...), or null without one. */
+export function setupTokenFromHash(hash: string): string | null {
+  const params = new URLSearchParams(
+    hash.startsWith("#") ? hash.slice(1) : hash,
+  );
+  const token = params.get("token")?.trim() ?? "";
+  return token === "" ? null : token;
+}
 const TOKEN_HELP =
   "Printed in the server log at every start until an owner exists, and stored in DATA_DIR/setup-token.";
 const IMPORT_TEXT =
@@ -53,7 +65,9 @@ export function SetupPage() {
   const [email, setEmail] = useState("");
   const [first, setFirst] = useState("");
   const [again, setAgain] = useState("");
-  const [setupKey, setSetupKey] = useState("");
+  const [fromLink] = useState(() => setupTokenFromHash(window.location.hash));
+  const [setupKey, setSetupKey] = useState(fromLink ?? "");
+  useForgetHash(fromLink);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -223,7 +237,11 @@ export function SetupPage() {
         <TextField
           id="setup-token"
           label="Setup token"
-          help={TOKEN_HELP}
+          help={
+            fromLink !== null && setupKey === fromLink
+              ? `Filled in from the setup link. ${TOKEN_HELP}`
+              : TOKEN_HELP
+          }
           autoComplete="off"
           spellCheck={false}
           className="font-mono"

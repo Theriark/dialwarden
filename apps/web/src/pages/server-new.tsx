@@ -351,8 +351,8 @@ export function NewServerPage() {
               <TextField
                 id="new-root"
                 label="Server folder"
-                help="The absolute path of the server folder on this machine."
-                placeholder="/data/palworld"
+                help="The absolute path of the server folder on this machine, outside the data folder of Dialwarden."
+                placeholder="/srv/palworld"
                 value={root}
                 onChange={(event) => {
                   setRoot(event.target.value);

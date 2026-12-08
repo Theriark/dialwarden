@@ -125,7 +125,7 @@ function PlanCard({ entitlement }: { entitlement: Entitlement }) {
   const warning =
     until === null
       ? ""
-      : `Updates end on ${formatDate(until)} (${days ?? 0} days). This version keeps Paid; releases after that date need a renewed key.`;
+      : `Updates end on ${formatDate(until)} (${days ?? 0} days). Patch releases of this line keep Paid; a new feature line needs a renewed key.`;
   return (
     <Card
       title={paid ? "Dialwarden Paid" : "Dialwarden Free"}

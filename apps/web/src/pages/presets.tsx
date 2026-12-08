@@ -28,6 +28,7 @@ import { useIsOwner, useSessionUser } from "../api/session";
 import { BulkApplyWizard } from "../components/bulk-apply-wizard";
 import { PageHeader } from "../components/layout/page-header";
 import { SaveDialog } from "../components/save-dialog";
+import { skippedSentence } from "../lib/panel-managed";
 import { UpgradeHint } from "../components/upgrade-hint";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -148,6 +149,13 @@ function PresetCard({
   );
 }
 
+/** The pack's label of a setting key, for the skipped sentence. */
+function labelOf(
+  settings: readonly Setting[],
+): (key: string) => string | undefined {
+  return (key) => settings.find((setting) => setting.key === key)?.label;
+}
+
 export function PresetsPage() {
   const isOwner = useIsOwner();
   const user = useSessionUser();
@@ -166,6 +174,8 @@ export function PresetsPage() {
   const [removing, setRemoving] = useState<UserPreset | null>(null);
   const [payment, setPayment] = useState<PaymentRequiredBody | null>(null);
   const [changeSet, setChangeSet] = useState<ChangeSet | null>(null);
+  // The panel-managed settings the last apply left out (PR 46).
+  const [applySkipped, setApplySkipped] = useState<readonly string[]>([]);
 
   const settings = useQuery({
     ...serverSettingsQuery(presetServer),
@@ -214,9 +224,14 @@ export function PresetsPage() {
         description: errorMessage(error),
       });
     },
-    onSuccess: () => {
+    onSuccess: (made) => {
       setPayment(null);
-      toast.push({ kind: "success", title: "Preset created" });
+      const left = skippedSentence(made.skipped, labelOf(settingsList));
+      toast.push({
+        kind: "success",
+        title: "Preset created",
+        ...(left === "" ? {} : { description: left }),
+      });
       setCreateOpen(false);
       setPresetName("");
       setPresetDescription("");
@@ -236,6 +251,7 @@ export function PresetsPage() {
       });
     },
     onSuccess: (created) => {
+      setApplySkipped(created.skipped ?? []);
       setChangeSet(created);
     },
   });
@@ -270,7 +286,7 @@ export function PresetsPage() {
       <SelectField
         id="preset-server"
         label="From server"
-        help="The preset takes the current values of this server."
+        help="The preset takes the current values of this server. Settings the hosting panel manages (such as the name, ports and slots) are not saved."
         placeholder="Choose a server"
         value={presetServer}
         options={ownerServers.map((item) => ({
@@ -309,26 +325,30 @@ export function PresetsPage() {
             selection.
           </span>
           <div className="max-h-56 overflow-auto rounded-control border border-border p-2">
-            {settingsList.map((setting) => (
-              <label
-                key={setting.key}
-                className="flex items-center gap-2 rounded-control px-2 py-1 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[var(--dw-primary)]"
-                  checked={selection.includes(setting.key)}
-                  onChange={() => {
-                    setSelection((current) =>
-                      current.includes(setting.key)
-                        ? current.filter((key) => key !== setting.key)
-                        : [...current, setting.key],
-                    );
-                  }}
-                />
-                <span className="truncate">{setting.label ?? setting.key}</span>
-              </label>
-            ))}
+            {settingsList
+              .filter((setting) => setting.panelManaged !== true)
+              .map((setting) => (
+                <label
+                  key={setting.key}
+                  className="flex items-center gap-2 rounded-control px-2 py-1 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-[var(--dw-primary)]"
+                    checked={selection.includes(setting.key)}
+                    onChange={() => {
+                      setSelection((current) =>
+                        current.includes(setting.key)
+                          ? current.filter((key) => key !== setting.key)
+                          : [...current, setting.key],
+                      );
+                    }}
+                  />
+                  <span className="truncate">
+                    {setting.label ?? setting.key}
+                  </span>
+                </label>
+              ))}
           </div>
         </fieldset>
       )}
@@ -481,6 +501,10 @@ export function PresetsPage() {
           slug={changeSet.serverId}
           changeSet={changeSet}
           stoppedOnlyFiles={stoppedOnlyFiles}
+          notice={skippedSentence(
+            applySkipped,
+            labelOf((appliedMeta.data?.settings ?? []) as Setting[]),
+          )}
           onClose={() => {
             setChangeSet(null);
           }}

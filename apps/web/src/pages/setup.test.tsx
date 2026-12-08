@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { keys } from "../api/queries";
 import type { SignedIn } from "../api/schema";
 import { entitlement } from "../test/fixtures";
@@ -14,6 +14,7 @@ import {
   type Answer,
 } from "../test/render";
 import { startRouter } from "../test/start";
+import { setupTokenFromHash } from "./setup";
 
 afterEach(resetAfterEach);
 
@@ -176,6 +177,35 @@ describe("first-run setup", () => {
     expect(client.getQueryData(keys.setup)).toEqual({ required: false });
     expect(client.getQueryData(keys.session)).toEqual(OWNER);
     expect(screen.getByText("Welcome, Owner Person")).toBeDefined();
+  });
+
+  // The docs review of PR 45: the server prints <origin>/setup#token=...;
+  // the page fills the token in and drops it from the address bar.
+  it("fills the setup token from the printed link and clears the address", async () => {
+    stubWorld(world(() => ({ status: 500, body: { error: "internal" } })));
+    window.history.replaceState(null, "", "/setup#token=tok-from-log");
+    onTestFinished(() => {
+      window.history.replaceState(null, "", "/");
+    });
+    startRouter("/setup");
+    const token = (await screen.findByLabelText(
+      "Setup token",
+    )) as HTMLInputElement;
+    expect(token.value).toBe("tok-from-log");
+    expect(screen.getByText(/Filled in from the setup link\./)).toBeTruthy();
+    await waitFor(() => {
+      expect(window.location.hash).toBe("");
+    });
+    expect(window.location.pathname).toBe("/setup");
+  });
+
+  it("reads only the token of the setup link", () => {
+    expect(setupTokenFromHash("#token=abc123")).toBe("abc123");
+    expect(setupTokenFromHash("token=abc123")).toBe("abc123");
+    expect(setupTokenFromHash("#token=%20abc%20")).toBe("abc");
+    expect(setupTokenFromHash("#token=")).toBeNull();
+    expect(setupTokenFromHash("#abc123")).toBeNull();
+    expect(setupTokenFromHash("")).toBeNull();
   });
 
   it("keeps the button off below 12 characters or on a mismatch", async () => {

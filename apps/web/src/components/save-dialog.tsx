@@ -93,6 +93,8 @@ export interface SaveDialogProps {
    * one of them is read by the game at start only.
    */
   stoppedOnlyFiles?: readonly string[] | undefined;
+  /** A sentence above the diff (a preset's panel-managed settings left out). */
+  notice?: string | undefined;
 }
 
 const OPTION =
@@ -103,6 +105,7 @@ export function SaveDialog({
   changeSet,
   fileLanguage,
   stoppedOnlyFiles = [],
+  notice,
   onClose,
   onApplied,
 }: SaveDialogProps) {
@@ -291,6 +294,9 @@ export function SaveDialog({
         </Alert>
       ) : null}
       {refused !== null ? <Alert kind="error">{refused}</Alert> : null}
+      {notice !== undefined && notice !== "" ? (
+        <Alert kind="info">{notice}</Alert>
+      ) : null}
       {conflict && current.conflict !== null ? (
         <div className="flex flex-col gap-3">
           {current.conflict.files.map((file) =>
