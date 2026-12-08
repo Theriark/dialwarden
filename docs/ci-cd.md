@@ -70,7 +70,7 @@ passed, and a tripwire failed the run as soon as an application file existed.)
 | 1 - lint, typecheck, unit tests and build | `pnpm install --frozen-lockfile`, then `pnpm run lint` (eslint with security rules, no warnings; prettier), `typecheck`, `test` (vitest; in CI it fails below 90 percent line coverage of `packages/formats` and fuzzes each format adapter for 30 seconds), `build` (ends with `check:assets`: no outside host in a CSS `url()` or `@import` of CSS files, HTML and SVG style, or CSS inlined into JavaScript; no outside font host) |
 | 2 - dependency audit and licence audit | `pnpm audit --prod --audit-level moderate`, `pnpm run licence:audit` |
 | 3 - hygiene | LICENSE is FCL-1.0-MIT; no edition names; no private key block; no OSS claim in README.md, LICENSING.md, docs/ or apps/web/src (the exact phrase "not open source" is the one allowed use); every `packs/*/fixtures` and `packages/formats/fixtures` folder has a SYNTHETIC.md that lists each file as a whole entry; gitleaks on the tree and on every commit of the range |
-| 4 - multi-arch image build | amd64 and arm64 with SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH; image user 10001:10001 and process UID 10001; base image Node 24; no tools/ in the image; `/data` and `/demo-servers` owned by 10001, mode 0750; read-only root file system with /tmp as tmpfs; `/healthz` answers 200 with the commit as `revision`, the commit time as `buildDate`, the feature baseline as `featureBaseline` and the package version; `/readyz` answers 200; `/app/public` owned by root and not writable for UID 10001; `/` answers 200 `text/html` with a Content-Security-Policy that holds `frame-ancestors 'none'` and `script-src 'self'` (recorded in the step summary); `/login` answers 200 `text/html`; the first `/assets/` script of the page answers 200 with an `immutable` cache-control; `/api/v1/does-not-exist` answers 404 JSON; `/healthz` carries `X-Content-Type-Options: nosniff` |
+| 4 - multi-arch image build | amd64 and arm64 with SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH; image user 10001:10001 and process UID 10001; base image Node 24; no tools/ in the image; `/data` owned by 10001, mode 0700, and `/demo-servers` owned by 10001, mode 0750; read-only root file system with /tmp as tmpfs; `/healthz` answers 200 with the commit as `revision`, the commit time as `buildDate`, the feature baseline as `featureBaseline` and the package version; `/readyz` answers 200; `/app/public` owned by root and not writable for UID 10001; `/` answers 200 `text/html` with a Content-Security-Policy that holds `frame-ancestors 'none'` and `script-src 'self'` (recorded in the step summary); `/login` answers 200 `text/html`; the first `/assets/` script of the page answers 200 with an `immutable` cache-control; `/api/v1/does-not-exist` answers 404 JSON; `/healthz` carries `X-Content-Type-Options: nosniff`; the image `HEALTHCHECK` turns `healthy` on the default port and in a second container with `PORT=9090` |
 | SBOM | syft SPDX SBOM of the image and grype scan (fails on a fixable high or critical) |
 | DCO | Signed-off-by on every commit (`.github/scripts/dco.sh`) |
 | Merge gate summary | the only required result; fails on any failure, and on any skip when STRICT is true |
@@ -134,8 +134,10 @@ The image is built once, on the merge to development, by the job
   (`injectWorkspacePackages: true`) and installs it frozen, so the image holds
   exactly the production versions CI tested and audited; the build fails if pnpm
   falls back to a fresh resolution. npm, corepack and yarn removed;
-  `USER 10001:10001`; `VOLUME /data /demo-servers` (both owned by 10001, mode
-  0750); `EXPOSE 8080`; `HEALTHCHECK` with node `fetch` on `/healthz`.
+  `USER 10001:10001`; `VOLUME /data /demo-servers` (both owned by 10001;
+  `/data` mode 0700, `/demo-servers` mode 0750); `EXPOSE 8080`; `HEALTHCHECK`
+  with node `fetch` on `/healthz`, at `PORT` (default 8080) and `HOST` (or
+  127.0.0.1 when `HOST` is unset or a wildcard).
   Application files belong to root, so the app writes only to the two volumes
   and `/tmp`. `LICENSE`, `LICENSING.md` and `THIRD_PARTY_NOTICES` are in `/app`.
 - Web UI (contract C8, web-serving-decision THE-2195): the build stage copies
