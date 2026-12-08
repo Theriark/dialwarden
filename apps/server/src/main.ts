@@ -1,4 +1,6 @@
 // Container entry point: port 8080 (deploy/dokploy.json, Dockerfile EXPOSE).
+// First, so the umask is set before any other module runs (X5).
+import "./umask.js";
 import { buildApp } from "./app.js";
 
 const app = await buildApp();

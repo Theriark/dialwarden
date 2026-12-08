@@ -9,6 +9,7 @@ import {
   addServer,
   apiOf,
   change,
+  changeStrings,
   palworldFolder,
 } from "../../test/servers.js";
 import {
@@ -75,7 +76,10 @@ describe("the comparison matrix", () => {
       more.push(await addServer(api, `more-${String(index)}`, root));
     }
     await change(api, t.servers.b, { [INT_SETTING]: 20 });
-    await change(api, t.servers.a, { AdminPassword: "first-secret-value" });
+    // Palworld's passwords are panel-managed: a raw patch (#45).
+    await changeStrings(api, t.servers.a, t.servers.rootA, {
+      AdminPassword: "first-secret-value",
+    });
 
     const body = await matrix("game=palworld");
     expect(body.packId).toBe("palworld");
@@ -87,7 +91,7 @@ describe("the comparison matrix", () => {
     expect(body.servers.every((server) => server.error === null)).toBe(true);
     const players = rowOf(body, INT_SETTING);
     expect(players?.differs).toBe(true);
-    expect(players?.values[t.servers.a]).toBe(32);
+    expect(players?.values[t.servers.a]).toBe(30);
     expect(players?.values[t.servers.b]).toBe(20);
     expect(rowOf(body, "ServerName")?.differs).toBe(false);
     // A secret is masked and never flagged, even when the values differ.

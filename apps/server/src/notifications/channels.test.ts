@@ -20,7 +20,7 @@ import {
 import { notificationChannels } from "../db/schema.js";
 import { headersOf, setupOwner, type SignedIn } from "../../test/helpers.js";
 import { startHttpSink, type HttpSink } from "../../test/http-sink.js";
-import { apiOf, apply, draft } from "../../test/servers.js";
+import { apiOf, apply, draft, draftStrings } from "../../test/servers.js";
 import {
   call,
   INT_SETTING,
@@ -312,7 +312,7 @@ describe("delivery", () => {
     });
     expect(String(applied?.["title"])).toMatch(/^Change applied on /);
     expect(applied?.["lines"]).toEqual([
-      "Player slots: 32 to 17 (restart required)",
+      "Chat messages per minute: 30 to 17 (restart required)",
     ]);
   });
 
@@ -509,7 +509,10 @@ describe("secrets in deliveries", () => {
     });
     const secret = `MARKER-${randomBytes(6).toString("hex")}`;
     const api = apiOf(app, owner);
-    const made = await draft(api, servers.a, { AdminPassword: secret });
+    // Palworld's passwords are panel-managed: a raw patch (#45).
+    const made = await draftStrings(api, servers.a, servers.rootA, {
+      AdminPassword: secret,
+    });
     await apply(api, made.id);
     await app.ctx.notifications.idle();
     expect(sink.received).toHaveLength(2);

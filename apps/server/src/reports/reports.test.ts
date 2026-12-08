@@ -4,7 +4,7 @@
 // grouped by server, only the servers the caller may read, chips as text,
 // and secrets redacted in every format.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { apiOf, change } from "../../test/servers.js";
+import { apiOf, change, changeStrings } from "../../test/servers.js";
 import {
   call,
   INT_SETTING,
@@ -253,7 +253,10 @@ describe("the reports API", () => {
     clock = START + 60_000;
     const first = await change(api, t.servers.a, { [INT_SETTING]: 20 });
     clock = START + 120_000;
-    await change(api, t.servers.a, { AdminPassword: "report-secret-pass" });
+    // Palworld's passwords are panel-managed: a raw patch (#45).
+    await changeStrings(api, t.servers.a, t.servers.rootA, {
+      AdminPassword: "report-secret-pass",
+    });
     clock = START + 180_000;
     await change(api, t.servers.b, { [INT_SETTING]: 21 });
     // Within the 30-minute idle limit of the owner's session (L14).
@@ -272,7 +275,7 @@ describe("the reports API", () => {
     const onA = body.servers[0]?.entries ?? [];
     expect(onA.map((entry) => entry.changeSetId)[1]).toBe(first.id);
     expect(onA[1]?.chips).toEqual([
-      "Player slots: 32 to 20 (restart required)",
+      "Chat messages per minute: 30 to 20 (restart required)",
     ]);
     expect(onA[0]?.chips.join(" ")).toContain("(secret, hidden)");
     for (const text of [

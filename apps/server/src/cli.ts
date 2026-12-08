@@ -5,6 +5,8 @@
 //   dialwarden restore DIR --data TARGET    verify, then restore into an empty TARGET
 // It may run next to the app: the backup API of SQLite copies a live database
 // consistently. It never runs migrations.
+// First, so files the CLI writes (a restore) are owner-only too (X5).
+import "./umask.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3";

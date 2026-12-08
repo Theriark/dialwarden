@@ -44,8 +44,9 @@ async function instance(): Promise<TestApp> {
   return made;
 }
 
-/** Instance A: an owner, Paid, a server with a probe password, OIDC. */
-async function exporter(): Promise<{
+/** Instance A: an owner, Paid, a server with a probe password, OIDC; with
+ * full, also a second override and a second server (T1). */
+async function exporter(full = false): Promise<{
   a: TestApp;
   owner: SignedIn & Credentials;
 }> {
@@ -70,34 +71,38 @@ async function exporter(): Promise<{
     },
   });
   expect(hooks.statusCode, hooks.body).toBe(200);
-  // T1: a second override with a password on the same server. No pack has
-  // two password probes, and the re-encryption does not read the kind, so
-  // it is written as the hook service stores one (A's key, its context).
-  const row = app.ctx.store.sqlite
-    .prepare("SELECT overrides FROM server_hooks WHERE server_id = ?")
-    .get(slug) as { overrides: string };
-  const overrides = JSON.parse(row.overrides) as Record<string, object>;
-  overrides.a2s = {
-    host: "127.0.0.1",
-    passwordEnc: encryptControlPassword(app.ctx.aead, SECOND_PROBE_SECRET),
-  };
-  app.ctx.store.sqlite
-    .prepare("UPDATE server_hooks SET overrides = ? WHERE server_id = ?")
-    .run(JSON.stringify(overrides), slug);
-  // And a second server with its own probe password.
-  const rootB = await palworldFolder(await tempDir("dialwarden-l13-"), "b");
-  const slugB = await addServer(apiOf(app, owner), "demo-b", rootB);
-  const hooksB = await app.inject({
-    method: "PUT",
-    url: `/api/v1/servers/${slugB}/hooks`,
-    headers: headersOf(owner),
-    payload: {
-      probes: {
-        palworldRest: { host: "127.0.0.1", password: OTHER_SERVER_SECRET },
+  // Only the re-encryption test needs these (they cost a server and two
+  // more requests under a loaded full-suite run).
+  if (full) {
+    // T1: a second override with a password on the same server. No pack has
+    // two password probes, and the re-encryption does not read the kind, so
+    // it is written as the hook service stores one (A's key, its context).
+    const row = app.ctx.store.sqlite
+      .prepare("SELECT overrides FROM server_hooks WHERE server_id = ?")
+      .get(slug) as { overrides: string };
+    const overrides = JSON.parse(row.overrides) as Record<string, object>;
+    overrides.a2s = {
+      host: "127.0.0.1",
+      passwordEnc: encryptControlPassword(app.ctx.aead, SECOND_PROBE_SECRET),
+    };
+    app.ctx.store.sqlite
+      .prepare("UPDATE server_hooks SET overrides = ? WHERE server_id = ?")
+      .run(JSON.stringify(overrides), slug);
+    // And a second server with its own probe password.
+    const rootB = await palworldFolder(await tempDir("dialwarden-l13-"), "b");
+    const slugB = await addServer(apiOf(app, owner), "demo-b", rootB);
+    const hooksB = await app.inject({
+      method: "PUT",
+      url: `/api/v1/servers/${slugB}/hooks`,
+      headers: headersOf(owner),
+      payload: {
+        probes: {
+          palworldRest: { host: "127.0.0.1", password: OTHER_SERVER_SECRET },
+        },
       },
-    },
-  });
-  expect(hooksB.statusCode, hooksB.body).toBe(200);
+    });
+    expect(hooksB.statusCode, hooksB.body).toBe(200);
+  }
   // The OIDC settings as the service stores them (discovery needs a network).
   app.ctx.settings.set(OIDC_SETTING, {
     enabled: false,
@@ -167,7 +172,7 @@ const actionsOf = (app: FastifyInstance) =>
 
 describe("cross-key import (L13)", () => {
   it("re-encrypts the JSON secrets and re-keys the audit chain", async () => {
-    const { a, owner } = await exporter();
+    const { a, owner } = await exporter(true);
     const oldKid = a.app.ctx.aead.kid;
     const rowsBefore = actionsOf(a.app).length;
     const archive = await exportOf(a.app, owner);
@@ -289,7 +294,8 @@ describe("cross-key import (L13)", () => {
     const c = await instance();
     await importInto(c.app, archive);
     // Events after the import, signed with C's key.
-    for (let i = 0; i < 2; i += 1) {
+    // One event after the import's own (checkpoint, import, sign-in).
+    for (let i = 0; i < 1; i += 1) {
       const login = await c.app.inject({
         method: "POST",
         url: "/api/v1/auth/login",

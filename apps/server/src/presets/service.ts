@@ -16,6 +16,12 @@
 // P9-A adds the bulk apply of the Paid plan (presets.bulk): drafts for many
 // servers first, each with its own diff, then one apply per server with a
 // report that keeps going past a failed server.
+//
+// Panel-managed settings (the server name, ports, player slots: #46 review
+// M1) are left out of a preset: a preset saved "From server" would otherwise
+// carry one server's values, and a typed change may not change them. Create
+// does not store them, and apply and the bulk drafts skip them in a preset
+// stored before; each answer names the keys it skipped (skipped).
 import { randomUUID } from "node:crypto";
 import type { EntitlementGate } from "@dialwarden/entitlement";
 import {
@@ -69,6 +75,23 @@ export interface PresetServiceOptions {
 }
 
 type PresetRow = typeof presets.$inferSelect;
+
+/** The values without panel-managed settings, and the keys left out. */
+function withoutPanelManaged<T>(
+  pack: Pack | undefined,
+  values: Readonly<Record<string, T>>,
+): { kept: Record<string, T>; skipped: string[] } {
+  const managed = new Set(
+    (pack?.settings ?? [])
+      .filter((setting) => setting.panelManaged === true)
+      .map((setting) => setting.key),
+  );
+  const entries = Object.entries(values);
+  return {
+    kept: Object.fromEntries(entries.filter(([key]) => !managed.has(key))),
+    skipped: entries.map(([key]) => key).filter((key) => managed.has(key)),
+  };
+}
 
 /** The values with every non-empty secret setting replaced by the mask. */
 function maskSecrets(
@@ -144,9 +167,11 @@ export class PresetService {
   /**
    * POST /api/v1/presets: saves a named bundle of values of one game. The
    * pack must be loaded and every key a setting of it; on Free the fourth
-   * preset answers 402 (limit presets of contract C1).
+   * preset answers 402 (limit presets of contract C1). Panel-managed
+   * settings are not stored; the answer names them (skipped), and a preset
+   * of nothing else answers 422 panel_managed.
    */
-  create(input: NewPreset): PresetView {
+  create(input: NewPreset): PresetView & { skipped: string[] } {
     const pack = this.#packs.get(input.packId);
     if (pack === undefined) {
       throw new ApiError(422, "unknown_game", { id: input.packId });
@@ -155,6 +180,10 @@ export class PresetService {
     const unknown = Object.keys(input.values).filter((key) => !known.has(key));
     if (unknown.length > 0) {
       throw new ApiError(422, "unknown_setting", { keys: unknown });
+    }
+    const { kept, skipped } = withoutPanelManaged(pack, input.values);
+    if (skipped.length > 0 && Object.keys(kept).length === 0) {
+      throw new ApiError(422, "panel_managed", { keys: skipped });
     }
     const max = this.#entitlement.limit("presets");
     const current = this.list().length;
@@ -166,11 +195,11 @@ export class PresetService {
       name: input.name,
       description: input.description,
       packId: input.packId,
-      values: JSON.stringify(maskSecrets(pack, input.values)),
+      values: JSON.stringify(maskSecrets(pack, kept)),
       createdAt: this.#now().toISOString(),
     };
     this.#store.db.insert(presets).values(row).run();
-    return this.#viewOf(row);
+    return { ...this.#viewOf(row), skipped };
   }
 
   /** DELETE /api/v1/presets/ID: servers that applied it keep their values. */
@@ -183,13 +212,14 @@ export class PresetService {
    * POST /api/v1/presets/ID/apply: a draft change set of cause preset that
    * writes the preset's values to a server of the same game. The save dialog
    * shows its diff; the normal apply path writes it. Nothing to change
-   * answers 422 no_change, a non-editable server on Free 402.
+   * answers 422 no_change, a non-editable server on Free 402. Panel-managed
+   * settings of a preset stored before are skipped and named (skipped).
    */
   async apply(
     id: string,
     serverId: string,
     author: string,
-  ): Promise<ChangeSetView> {
+  ): Promise<ChangeSetView & { skipped: string[] }> {
     const preset = this.#require(id);
     const server = this.#servers.require(serverId);
     if (server.packId !== preset.packId) {
@@ -199,11 +229,20 @@ export class PresetService {
       });
     }
     const values = JSON.parse(preset.values) as Record<string, JsonValue>;
-    const edits: SettingEdit[] = Object.entries(values).map(([key, value]) => ({
+    const pack = this.#packs.get(preset.packId);
+    const { kept, skipped } = withoutPanelManaged(pack, values);
+    const edits: SettingEdit[] = Object.entries(kept).map(([key, value]) => ({
       key,
       value,
     }));
-    return this.#changes.create(server, { edits }, author, "preset");
+    if (edits.length === 0) throw new ApiError(422, "no_change", { skipped });
+    const view = await this.#changes.create(
+      server,
+      { edits },
+      author,
+      "preset",
+    );
+    return { ...view, skipped };
   }
 
   /**
@@ -235,15 +274,15 @@ export class PresetService {
     const items: BulkDraft[] = [];
     for (const server of new Set(serverIds)) {
       if (!this.#servers.exists(server) || !canWrite(server)) {
-        items.push({ server, changeSet: null, error: notFound() });
+        items.push({ server, changeSet: null, error: notFound(), skipped: [] });
         continue;
       }
       try {
-        const changeSet = await this.apply(id, server, author);
-        items.push({ server, changeSet, error: null });
+        const { skipped, ...changeSet } = await this.apply(id, server, author);
+        items.push({ server, changeSet, error: null, skipped });
       } catch (error) {
         const failure = this.#failureOf(error, server);
-        items.push({ server, changeSet: null, error: failure });
+        items.push({ server, changeSet: null, error: failure, skipped: [] });
       }
     }
     return items;
@@ -315,6 +354,8 @@ export interface BulkDraft {
   readonly server: string;
   readonly changeSet: ChangeSetView | null;
   readonly error: BulkFailure | null;
+  /** The panel-managed settings of the preset the draft left out. */
+  readonly skipped: string[];
 }
 
 export interface BulkApplied {

@@ -30,11 +30,15 @@ What to do:
 
 - Change keys that the panel controls in the panel, not in Dialwarden.
 - Settings that panels often control are marked **Panel-managed** and
-  shown read-only in the typed editor (the server does not enforce it), on
-  every server. The list is per game in [games/](games/). They can still be
-  changed outside the typed editor, for example by an owner or admin in the
-  raw editor or through the API, but on a panel server the panel will write
-  its value back.
+  shown read-only in the typed editor, on every server. The list is per game
+  in [games/](games/). The server enforces it: a typed change (the editor,
+  the API or an API token) that would change one is refused with
+  `422 panel_managed`, which names the keys, and a schedule may not hold one.
+  A preset leaves them out: saving one "From server" stores only the other
+  settings, and applying a preset (also in bulk) skips any it holds. The
+  answer names the settings it left out (`skipped`).
+  An owner or admin can still change them in the raw editor, but on a panel
+  server the panel will write its value back.
 - A key that is not marked can still be one your panel's egg rewrites. Check
   the egg's configuration in the panel, and look at the history after the
   next start.

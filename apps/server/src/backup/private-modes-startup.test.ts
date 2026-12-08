@@ -4,6 +4,7 @@
 // one warning naming each path and the reason. A snapshots or backups folder
 // that is itself a symbolic link is skipped with its own warning.
 /* eslint-disable security/detect-non-literal-fs-filename -- test folders under the system temporary folder */
+import { chmodSync } from "node:fs";
 import { lstat, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -11,6 +12,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { tempDir, testApp, type TestApp } from "../../test/helpers.js";
 
 const LOCKED = "locked-by-another-user.gz";
+/** A data folder whose mode the app may not change (another owner). */
+const LOCKED_DATA = "data-owned-by-another-user";
 const UNLISTABLE = "unlistable";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -21,6 +24,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     ...real,
     chmod: async (path: Parameters<typeof real.chmod>[0], mode: number) => {
       if (String(path).endsWith(LOCKED)) throw refused("EPERM");
+      if (String(path).endsWith(LOCKED_DATA)) throw refused("EPERM");
       return real.chmod(path, mode);
     },
     readdir: (async (path: string, options?: unknown) => {
@@ -105,5 +109,20 @@ describe("the start-up tighten pass (L12)", () => {
     expect((await lstat(join(elsewhere, "manifest.json"))).mode & 0o7777).toBe(
       0o644,
     );
+  });
+
+  it("warns about a data folder it cannot make 0700 and starts anyway (X5 T1)", async () => {
+    const dataDir = join(await scratch(), LOCKED_DATA);
+    await mkdir(dataDir, { recursive: true });
+    // node:fs is not mocked: the test itself may change the mode.
+    chmodSync(dataDir, 0o750);
+    const entries = await start(dataDir);
+    const warnings = entries.filter(
+      (entry) =>
+        entry.msg === "some data folder files could not be made owner-only",
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.paths).toEqual([{ path: dataDir, reason: "EPERM" }]);
+    expect((await lstat(dataDir)).mode & 0o7777).toBe(0o750);
   });
 });

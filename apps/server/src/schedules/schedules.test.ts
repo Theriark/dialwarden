@@ -11,8 +11,11 @@ import { SECRET_MASK } from "@dialwarden/packs-schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   activityOf,
+  addServer,
   apiOf,
   editOutside,
+  ENSHROUDED_SECRET,
+  enshroudedFolder,
   fileText,
   PALWORLD_SETTINGS,
 } from "../../test/servers.js";
@@ -78,7 +81,8 @@ const stateOf = (id: string) =>
 
 const maxPlayers = async () => {
   const text = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
-  return /ServerPlayerMaxNum=(\d+)/.exec(text)?.[1];
+  // eslint-disable-next-line security/detect-non-literal-regexp -- a pack setting key
+  return new RegExp(`${INT_SETTING}=(\\d+)`).exec(text)?.[1];
 };
 
 /** The change sets of cause schedule on demo-a. */
@@ -115,7 +119,7 @@ describe("run-at schedules", () => {
       nextRunAt: iso(10),
     });
     await tickAt(5);
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
     expect(scheduleChangeSets()).toBe(0);
 
     await tickAt(10.5);
@@ -134,7 +138,7 @@ describe("run-at schedules", () => {
     expect(changeSet.json<{ cause: string }>().cause).toBe("schedule");
 
     await tickAt(71);
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
     expect(stateOf(made.id)).toMatchObject({
       state: "done",
       revertDueAt: null,
@@ -176,7 +180,7 @@ describe("run-at schedules", () => {
     const made = await schedule({
       runAt: iso(10),
       revertAt: iso(20),
-      edits: [{ settingKey: INT_SETTING, value: 32 }],
+      edits: [{ settingKey: INT_SETTING, value: 30 }],
     });
     await tickAt(11);
     expect(stateOf(made.id)).toMatchObject({
@@ -210,7 +214,7 @@ describe("missed runs after a restart (grace window)", () => {
       lastChangeSetId: null,
       revertDueAt: null,
     });
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
     expect(scheduleChangeSets()).toBe(0);
     const events = await scheduleEvents();
     expect(events).toHaveLength(1);
@@ -247,7 +251,7 @@ describe("cron schedules", () => {
       revertDueAt: iso(90),
     });
     await tickAt(91);
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
     expect(stateOf(made.id).lastRevertResult).toBe("applied");
     await tickAt(120.5);
     expect(await maxPlayers()).toBe("7");
@@ -270,7 +274,7 @@ describe("cron schedules", () => {
       nextRunAt: iso(180),
     });
     await tickAt(150.5);
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
     expect(stateOf(made.id)).toMatchObject({
       revertDueAt: null,
       lastRevertResult: "applied",
@@ -292,12 +296,12 @@ describe("cron schedules", () => {
     const made = await schedule({ cron: "0 * * * *", revertAfterMinutes: 90 });
     await tickAt(60.5);
     // Someone changes the value outside the app before the next run.
-    const from = "ServerPlayerMaxNum=7";
+    const from = `${INT_SETTING}=7`;
     await editOutside(
       t.servers.rootA,
       PALWORLD_SETTINGS,
       from,
-      "ServerPlayerMaxNum=20",
+      `${INT_SETTING}=20`,
     );
     await tickAt(120.5);
     expect(await maxPlayers()).toBe("7");
@@ -306,7 +310,7 @@ describe("cron schedules", () => {
       revertDueAt: iso(150),
     });
     await tickAt(150.5);
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
   });
 
   it("records an unexpected error as failed and moves on to the next run", async () => {
@@ -441,7 +445,7 @@ describe("the Free plan pauses schedules", () => {
       state: "missed",
       lastResult: "missed",
     });
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
   });
 });
 
@@ -469,7 +473,7 @@ describe("who a schedule acts as", () => {
       lastResult: "failed",
       lastChangeSetId: null,
     });
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
     const events = await scheduleEvents();
     expect(events[0]?.data).toMatchObject({
       result: "failed",
@@ -494,10 +498,17 @@ describe("who a schedule acts as", () => {
     expect(await list(t.loner)).toEqual([]);
   });
 
+  /** An Enshrouded server: Palworld's secrets are panel-managed (#45). */
+  async function enshrouded(): Promise<string> {
+    const root = await enshroudedFolder(t.base, "e");
+    return addServer(apiOf(t.app, t.owner), "demo-e", root);
+  }
+
   it("masks the value of a secret setting in every answer", async () => {
     const made = await schedule({
+      server: await enshrouded(),
       runAt: iso(10),
-      edits: [{ settingKey: "AdminPassword", value: "hunter-2-secret" }],
+      edits: [{ settingKey: ENSHROUDED_SECRET, value: "hunter-2-secret" }],
     });
     expect(JSON.stringify(made)).not.toContain("hunter-2-secret");
     const one = await apiOf(t.app, t.owner).get(`/api/v1/schedules/${made.id}`);
@@ -509,24 +520,26 @@ describe("who a schedule acts as", () => {
   });
 
   it("masks every value when the server's pack is no longer known", async () => {
+    const server = await enshrouded();
     const made = await schedule({
+      server,
       runAt: iso(10),
       edits: [
-        { settingKey: "AdminPassword", value: "hunter-2-secret" },
-        { settingKey: INT_SETTING, value: 7 },
+        { settingKey: ENSHROUDED_SECRET, value: "hunter-2-secret" },
+        { settingKey: "userGroups.slot1.reservedSlots", value: 2 },
       ],
     });
     // A pack id this image no longer ships: which settings are secret is
     // unknown, so nothing is shown in clear.
     t.app.ctx.store.sqlite
       .prepare("UPDATE servers SET pack_id = 'retired-pack' WHERE id = ?")
-      .run(t.servers.a);
+      .run(server);
     const one = await apiOf(t.app, t.owner).get(`/api/v1/schedules/${made.id}`);
     expect(one.statusCode).toBe(200);
     expect(one.body).not.toContain("hunter-2-secret");
     expect(one.json<ScheduleBody>().edits).toEqual([
-      { settingKey: "AdminPassword", value: SECRET_MASK },
-      { settingKey: INT_SETTING, value: SECRET_MASK },
+      { settingKey: ENSHROUDED_SECRET, value: SECRET_MASK },
+      { settingKey: "userGroups.slot1.reservedSlots", value: SECRET_MASK },
     ]);
   });
 
@@ -658,7 +671,7 @@ describe("P10-A regression guards for schedules", () => {
     expect(role.statusCode).toBe(200);
     await tickAt(11);
     expect(stateOf(demoted)).toMatchObject({ lastResult: "failed" });
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
 
     const author = await inviteAndAccept(t.app, t.owner, "editor", [
       { server: t.servers.a, level: "write" },
@@ -684,6 +697,6 @@ describe("P10-A regression guards for schedules", () => {
     if (after !== undefined) {
       expect(after).toMatchObject({ lastResult: "failed" });
     }
-    expect(await maxPlayers()).toBe("32");
+    expect(await maxPlayers()).toBe("30");
   });
 });

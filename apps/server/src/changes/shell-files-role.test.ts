@@ -30,7 +30,8 @@ import {
 } from "../../test/team.js";
 
 const LAUNCH = "dialwarden-args.txt";
-const PLAYERS = "Launch.Players";
+/** A launch setting that is not panel-managed (#45 review). */
+const PLAYERS = "Launch.WorkerThreads";
 const PWN = '\nextra="$(touch /tmp/dw-pwn)"\nother=`touch /tmp/dw-pwn`\n';
 
 // SYNTHETIC: a pack written here by Theriark with one LinuxGSM-style cfg
@@ -133,7 +134,10 @@ describe("raw patches and shell-read files (H-01 to H-04)", () => {
   it("lets the owner and admins draft raw patches", async () => {
     const t = await fixture();
     const before = await fileText(t.servers.rootA, LAUNCH);
-    const text = before.replace("-players 32", "-players 30");
+    const text = before.replace(
+      "-NumberOfWorkerThreadsServer=4",
+      "-NumberOfWorkerThreadsServer=6",
+    );
     for (const user of [t.admin, t.owner]) {
       const response = await call(t.app, user, "POST", changesUrl(t), {
         patches: [{ fileId: "launch", text }],
@@ -162,7 +166,7 @@ describe("raw patches and shell-read files (H-01 to H-04)", () => {
 
   it("H-03 refuses an editor's restore into a shell-read file", async () => {
     const t = await fixture();
-    const snapshot = await beforeSnapshot(t, "launch", { [PLAYERS]: 30 });
+    const snapshot = await beforeSnapshot(t, "launch", { [PLAYERS]: 6 });
     const url = `/api/v1/snapshots/${snapshot}/restore`;
     const after = await fileText(t.servers.rootA, LAUNCH);
     const byEditor = await call(t.app, t.editor, "POST", url);
@@ -185,7 +189,7 @@ describe("raw patches and shell-read files (H-01 to H-04)", () => {
   it("H-04 keeps typed edits of shell-read files open to editors", async () => {
     const t = await fixture();
     const response = await call(t.app, t.editor, "POST", changesUrl(t), {
-      edits: [{ settingKey: PLAYERS, value: 30 }],
+      edits: [{ settingKey: PLAYERS, value: 6 }],
     });
     expect(response.statusCode).toBe(201);
   });
@@ -249,8 +253,11 @@ describe("raw patches and shell-read files (H-01 to H-04)", () => {
         edits: [{ settingKey: "Launch.ServerName", value }],
       });
       if (made.statusCode === 422) {
-        // Refused before any draft: nothing to apply.
-        expect(made.json()).toMatchObject({ error: "invalid_value" });
+        // Refused before any draft: nothing to apply. Launch.ServerName is
+        // panel-managed, so a typed edit is refused for that first (#45).
+        expect(made.json<{ error: string }>().error).toMatch(
+          /^(invalid_value|panel_managed)$/,
+        );
         continue;
       }
       expect(made.statusCode, JSON.stringify(value)).toBe(201);
@@ -278,7 +285,7 @@ describe("raw patches and shell-read files (H-01 to H-04)", () => {
   // applied stays the admin's: an editor cannot apply it again.
   it("G3.7 refuses an editor's apply of an admin's failed launch restore", async () => {
     const t = await fixture();
-    const snapshot = await beforeSnapshot(t, "launch", { [PLAYERS]: 30 });
+    const snapshot = await beforeSnapshot(t, "launch", { [PLAYERS]: 6 });
     t.app.ctx.changes.beforeWrite = async () => {
       throw new ConnectorError("Connection", "simulated drop");
     };

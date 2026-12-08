@@ -166,18 +166,15 @@ meant to be **owner-only: the folder `0700`, the files in it `0600`**.
 - The image creates `/data` owned by UID 10001 with mode `0700`. A new
   named volume copies that. For a bind mount, create the folder `0700`
   yourself ([install.md](install.md#docker-compose-with-local-bind-mounts)).
-- A named volume that an older image created keeps `/data` at `0750`. After
-  upgrading, set it to `0700` once:
-  `docker exec -u 10001 dialwarden chmod 700 /data`
-  ([install.md](install.md#upgrade)). A later fix makes the app do this at
-  start.
-- The app writes the key file, the setup token, the snapshots and the
-  backups owner-only already.
-- At this version, the database file and its `-wal` and `-shm` files are
-  created with the process umask (usually group- and world-readable), and a
-  data folder the app has to create itself gets `0750`. The app is being
-  aligned so that it makes these owner-only too. Until then, the `0700`
-  folder is what keeps them private: keep it that way.
+- The app runs with the umask `077`, so every file it makes is `0600` and
+  every folder `0700`: the database and its `-wal` and `-shm` files, the lock
+  file, the key file, the setup token, the snapshots and the backups. A data
+  folder it has to create itself gets `0700`.
+- At every start it sets `/data` to `0700`, and the database, its `-wal` and
+  `-shm` files and the lock file to `0600`. This also fixes a named volume
+  that an older image created with `/data` at `0750`. When it cannot change
+  one (for example a file another user owns), it logs a warning naming the
+  file and starts anyway; fix that file's owner or mode yourself.
 
 ### Snapshots and backups
 

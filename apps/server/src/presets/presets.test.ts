@@ -120,7 +120,7 @@ describe("saved user presets (P5 screen 7)", () => {
     const api = await ownerApp();
     expect(await presets(api)).toEqual([]);
     await make(api, "First", { ExpRate: 2 });
-    await make(api, "Second", { ServerPlayerMaxNum: 40 });
+    await make(api, "Second", { ChatPostLimitPerMinute: 40 });
     const items = await presets(api);
     expect(items.map((preset) => preset.name)).toEqual(["First", "Second"]);
     expect(items[0]).toMatchObject({
@@ -139,14 +139,31 @@ describe("saved user presets (P5 screen 7)", () => {
       values: read.values,
     });
     expect(created.statusCode).toBe(201);
-    const preset = created.json<PresetBody>();
+    const { skipped, ...preset } = created.json<
+      PresetBody & { skipped: string[] }
+    >();
     expect(preset).toMatchObject({
       name: "As running",
       description: "Lighthouse as it runs now",
       packId: "palworld",
     });
-    // The values round-trip exactly as the settings read masked them.
-    expect(preset.values).toEqual(read.values);
+    // The values round-trip exactly as the settings read masked them, but
+    // for the panel-managed ones, which a preset leaves out (#46 review M1).
+    const managed = new Set(
+      (current?.app.ctx.packs.get("palworld")?.settings ?? [])
+        .filter((setting) => setting.panelManaged === true)
+        .map((setting) => setting.key),
+    );
+    const shared = Object.fromEntries(
+      Object.entries(read.values).filter(([key]) => !managed.has(key)),
+    );
+    expect(preset.values).toEqual(shared);
+    expect(skipped.sort()).toEqual(
+      Object.keys(read.values)
+        .filter((key) => managed.has(key))
+        .sort(),
+    );
+    expect(skipped).toContain("ServerName");
     expect(await presets(api)).toEqual([preset]);
   });
 
@@ -155,7 +172,7 @@ describe("saved user presets (P5 screen 7)", () => {
     const read = await settings(api, first);
     const selection = {
       ExpRate: read.values["ExpRate"],
-      ServerPlayerMaxNum: read.values["ServerPlayerMaxNum"],
+      ChatPostLimitPerMinute: read.values["ChatPostLimitPerMinute"],
     };
     const created = await make(api, "Just the rates", selection);
     expect(created.statusCode).toBe(201);
@@ -357,14 +374,21 @@ describe("saved user presets (P5 screen 7)", () => {
   it("L11 store and show a real secret only as the mask", async () => {
     const api = await ownerApp();
     const marker = "MARKER-preset-secret-4b1e";
-    const created = await make(api, "With a secret", {
-      AdminPassword: marker,
-      ServerPlayerMaxNum: 12,
+    // Palworld's secrets are panel-managed (left out of a preset): an
+    // Enshrouded role password is a secret that is not.
+    const created = await api.post("/api/v1/presets", {
+      name: "With a secret",
+      description: "",
+      packId: "enshrouded",
+      values: {
+        "userGroups.slot1.password": marker,
+        "userGroups.slot1.reservedSlots": 2,
+      },
     });
     expect(created.statusCode).toBe(201);
     expect(created.json<PresetBody>().values).toEqual({
-      AdminPassword: SECRET_MASK,
-      ServerPlayerMaxNum: 12,
+      "userGroups.slot1.password": SECRET_MASK,
+      "userGroups.slot1.reservedSlots": 2,
     });
     const listed = await api.get("/api/v1/presets");
     expect(listed.body).not.toContain(marker);

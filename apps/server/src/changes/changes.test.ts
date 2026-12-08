@@ -21,7 +21,9 @@ import {
   apiOf,
   apply,
   change,
+  changeStrings,
   draft,
+  draftStrings,
   editOutside,
   fileText,
   history,
@@ -108,7 +110,7 @@ async function patch(api: Api, slug: string, text: string) {
 
 /** Makes and applies one change of both Palworld files. */
 const bothFiles = (api: Api, slug: string) =>
-  change(api, slug, { ExpRate: 2, "Launch.Players": 40 });
+  change(api, slug, { ExpRate: 2, "Launch.WorkerThreads": 8 });
 
 /** The before snapshots of a visible history entry, by file. */
 async function beforeSnapshots(api: Api, slug: string, id: string) {
@@ -165,9 +167,9 @@ describe("change sets (contract C5)", () => {
   });
 
   it("shows secrets masked and the raw file to the owner", async () => {
-    const { api, slug } = await palworld();
+    const { api, root, slug } = await palworld();
     const admin = `admin-${randomUUID()}`;
-    await change(api, slug, { AdminPassword: admin });
+    await changeStrings(api, slug, root, { AdminPassword: admin });
     expect(await values(api, slug)).toMatchObject({
       AdminPassword: SECRET_MASK,
       ServerPassword: "",
@@ -186,11 +188,14 @@ describe("change sets (contract C5)", () => {
   });
 
   it("masks a secret that the file holds escaped, in drafts and history", async () => {
-    const { api, slug } = await palworld();
+    const { api, root, slug } = await palworld();
     const tail = randomUUID();
-    // The UE INI writer stores \ and " escaped, so the file text differs
-    // from the value; masking by value alone would miss it.
-    const made = await draft(api, slug, { AdminPassword: `pass\\${tail}` });
+    // The UE INI file stores \ and " escaped, so the file text differs
+    // from the value; masking by value alone would miss it. Palworld's
+    // passwords are panel-managed: set through a raw patch (#45).
+    const made = await draftStrings(api, slug, root, {
+      AdminPassword: `pass\\${tail}`,
+    });
     const [text] = made.diff.text;
     expect(text?.unifiedDiff).toContain(SECRET_MASK);
     expect(JSON.stringify(made)).not.toContain(tail);
@@ -203,7 +208,9 @@ describe("change sets (contract C5)", () => {
     // A double quote: the pack refuses it on apply (quote-in-text-secret),
     // and neither the draft nor the failed change set shows it.
     const quoted = `quote"${randomUUID()}`;
-    const refused = await draft(api, slug, { ServerPassword: quoted });
+    const refused = await draftStrings(api, slug, root, {
+      ServerPassword: quoted,
+    });
     expect(JSON.stringify(refused)).not.toContain(quoted.slice(6));
     const failed = await apply(api, refused.id);
     expect(failed.status).toBe("failed");
@@ -408,8 +415,10 @@ describe("the write path (rnd-report-1 2.7)", () => {
     const [base, ours, theirs] = ["base", "ours", "theirs"].map(
       (side) => `${side}-${randomUUID()}`,
     );
-    await change(api, slug, { AdminPassword: base });
-    const made = await draft(api, slug, { AdminPassword: ours });
+    await changeStrings(api, slug, root, { AdminPassword: base ?? "" });
+    const made = await draftStrings(api, slug, root, {
+      AdminPassword: ours ?? "",
+    });
     let edited = false;
     app.ctx.changes.beforeWrite = async () => {
       if (edited) return;
@@ -422,16 +431,9 @@ describe("the write path (rnd-report-1 2.7)", () => {
     };
     const done = await apply(api, made.id);
     expect(done.status).toBe("conflict");
-    expect(done.conflict?.files[0]).toMatchObject({
-      settings: [
-        {
-          settingKey: "AdminPassword",
-          base: SECRET_MASK,
-          ours: SECRET_MASK,
-          theirs: SECRET_MASK,
-        },
-      ],
-    });
+    // A raw patch (the password is panel-managed, #45) conflicts as text;
+    // none of the three values is shown (checked below).
+    expect(done.conflict?.files[0]?.kind).toBe("text");
     const shown = await api.get(`/api/v1/change-sets/${made.id}`);
     for (const body of [JSON.stringify(done), shown.body]) {
       for (const value of [base, ours, theirs]) {
@@ -459,7 +461,10 @@ describe("the write path (rnd-report-1 2.7)", () => {
 
   it("undoes the files already written when a later file changes, then merges", async () => {
     const { app, api, root, slug } = await palworld();
-    const made = await draft(api, slug, { ExpRate: 2, "Launch.Players": 40 });
+    const made = await draft(api, slug, {
+      ExpRate: 2,
+      "Launch.WorkerThreads": 8,
+    });
     let calls = 0;
     const seen: { fileId?: string } = {};
     app.ctx.changes.beforeWrite = async (_server, fileId) => {
@@ -476,7 +481,7 @@ describe("the write path (rnd-report-1 2.7)", () => {
     const edit = outsideEditOf(seen.fileId ?? "");
     expect(await values(api, slug)).toMatchObject({
       ExpRate: 2,
-      "Launch.Players": 40,
+      "Launch.WorkerThreads": 8,
       [edit.key]: edit.value,
     });
     const past = await history(api, slug);
@@ -490,7 +495,10 @@ describe("the write path (rnd-report-1 2.7)", () => {
   it("puts the files already written back when a later file of the pass conflicts", async () => {
     const { app, api, root, slug } = await palworld();
     const before = await settingsText(root);
-    const made = await draft(api, slug, { ExpRate: 2, "Launch.Players": 40 });
+    const made = await draft(api, slug, {
+      ExpRate: 2,
+      "Launch.WorkerThreads": 8,
+    });
     const seen: string[] = [];
     app.ctx.changes.beforeWrite = async (_server, fileId) => {
       seen.push(fileId);
@@ -498,7 +506,12 @@ describe("the write path (rnd-report-1 2.7)", () => {
       // The second file of the pass (launch): the settings file is already
       // written. An outside edit of the very setting the change set edits
       // makes the retry a conflict, so the settings file must be put back.
-      await editOutside(root, PALWORLD_LAUNCH, "-players 32", "-players 48");
+      await editOutside(
+        root,
+        PALWORLD_LAUNCH,
+        "-NumberOfWorkerThreadsServer=4",
+        "-NumberOfWorkerThreadsServer=12",
+      );
     };
     const done = await apply(api, made.id);
     expect(done.status).toBe("conflict");
@@ -507,7 +520,7 @@ describe("the write path (rnd-report-1 2.7)", () => {
     expect(await settingsText(root)).toBe(before);
     expect(await values(api, slug)).toMatchObject({
       ExpRate: 1,
-      "Launch.Players": 48,
+      "Launch.WorkerThreads": 12,
     });
     const past = await history(api, slug);
     expect(past.entries.map((entry) => [entry.cause, entry.status])).toEqual([
@@ -519,7 +532,10 @@ describe("the write path (rnd-report-1 2.7)", () => {
 
   it("applies a failed change set again over its own partial write", async () => {
     const { app, api, root, slug } = await palworld();
-    const made = await draft(api, slug, { ExpRate: 2, "Launch.Players": 40 });
+    const made = await draft(api, slug, {
+      ExpRate: 2,
+      "Launch.WorkerThreads": 8,
+    });
     let calls = 0;
     app.ctx.changes.beforeWrite = async (_server, fileId) => {
       calls += 1;
@@ -535,9 +551,11 @@ describe("the write path (rnd-report-1 2.7)", () => {
     expect(again.status).toBe("applied");
     expect(await values(api, slug)).toMatchObject({
       ExpRate: 2,
-      "Launch.Players": 40,
+      "Launch.WorkerThreads": 8,
     });
-    expect(await fileText(root, PALWORLD_LAUNCH)).toContain("-players 40");
+    expect(await fileText(root, PALWORLD_LAUNCH)).toContain(
+      "-NumberOfWorkerThreadsServer=8",
+    );
   });
 
   it("merges a raw patch with an outside edit of other lines, not of the same line", async () => {
@@ -598,9 +616,9 @@ describe("the write path (rnd-report-1 2.7)", () => {
   });
 
   it("runs serverEvaluated rules on the stored values and marks them", async () => {
-    const { api, slug } = await palworld();
+    const { api, root, slug } = await palworld();
     const secret = `same-${randomUUID()}`;
-    const made = await draft(api, slug, {
+    const made = await draftStrings(api, slug, root, {
       AdminPassword: secret,
       ServerPassword: secret,
     });
@@ -714,7 +732,10 @@ describe("the change set state machine", () => {
   it("marks a multi-file change reverted only when every file is restored", async () => {
     const { api, root, slug } = await palworld();
     const launch = await fileText(root, PALWORLD_LAUNCH);
-    const made = await change(api, slug, { ExpRate: 2, "Launch.Players": 40 });
+    const made = await change(api, slug, {
+      ExpRate: 2,
+      "Launch.WorkerThreads": 8,
+    });
     expect(made.status).toBe("applied");
     const past = await history(api, slug);
     const entry = past.entries.find((item) => item.changeSetId === made.id);
@@ -733,7 +754,9 @@ describe("the change set state machine", () => {
     const first = await restore(before("settings"));
     expect(first.json()).toMatchObject({ status: "applied" });
     expect(await status()).toBe("applied");
-    expect(await fileText(root, PALWORLD_LAUNCH)).toContain("-players 40");
+    expect(await fileText(root, PALWORLD_LAUNCH)).toContain(
+      "-NumberOfWorkerThreadsServer=8",
+    );
 
     const second = await restore(before("launch"));
     expect(second.json()).toMatchObject({ status: "applied" });

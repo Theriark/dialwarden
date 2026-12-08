@@ -53,7 +53,7 @@ export class Store {
       throw new Error("the store is already open");
     }
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- the configured data folder
-    mkdirSync(this.dataDir, { recursive: true, mode: 0o750 });
+    mkdirSync(this.dataDir, { recursive: true, mode: 0o700 });
     const sqlite = openSqlite(this.path);
     try {
       this.#lastMigration = await migrate(sqlite, {
@@ -72,7 +72,7 @@ export class Store {
       since: this.#now().toISOString(),
     });
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed name in the data folder
-    writeFileSync(join(this.dataDir, LOCK_FILE), `${lock}\n`, { mode: 0o640 });
+    writeFileSync(join(this.dataDir, LOCK_FILE), `${lock}\n`, { mode: 0o600 });
     return this.#lastMigration;
   }
 

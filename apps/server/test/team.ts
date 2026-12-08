@@ -226,5 +226,8 @@ export async function teamFixture(
   };
 }
 
-/** The first integer setting of the Palworld pack, for change sets. */
-export const INT_SETTING = "ServerPlayerMaxNum";
+/**
+ * An integer setting of the Palworld pack for change sets: not panel-managed,
+ * since a typed edit may not change one (#45 review).
+ */
+export const INT_SETTING = "ChatPostLimitPerMinute";

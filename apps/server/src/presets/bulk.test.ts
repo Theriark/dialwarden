@@ -5,6 +5,7 @@
 // per server: a server the caller may not write is server_not_found in its
 // item, and a change set of such a server is change_set_not_found. Free
 // answers 402, and Paid works again after the Free switch is off.
+import { randomUUID } from "node:crypto";
 import { chmod } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,6 +32,7 @@ interface DraftItem {
   server: string;
   changeSet: ChangeSetBody | null;
   error: { code: string } | null;
+  skipped: string[];
 }
 
 interface Report {
@@ -69,6 +71,24 @@ afterEach(async () => {
   await t.current.close();
 });
 
+/** A preset row as stored before #46, which may hold panel-managed keys. */
+function storedPreset(values: Record<string, unknown>): string {
+  const id = randomUUID();
+  t.app.ctx.store.sqlite
+    .prepare(
+      'INSERT INTO presets (id, name, description, pack_id, "values", created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+    .run(
+      id,
+      "stored",
+      "",
+      "palworld",
+      JSON.stringify(values),
+      new Date().toISOString(),
+    );
+  return id;
+}
+
 const drafts = (who: typeof t.owner, servers: string[]) =>
   call(t.app, who, "POST", `/api/v1/presets/${preset}/bulk-drafts`, {
     servers,
@@ -78,7 +98,10 @@ const bulkApply = (who: typeof t.owner, changeSets: string[]) =>
   call(t.app, who, "POST", "/api/v1/presets/bulk-apply", { changeSets });
 
 const maxPlayers = async (root: string) =>
-  /ServerPlayerMaxNum=(\d+)/.exec(await fileText(root, PALWORLD_SETTINGS))?.[1];
+  // eslint-disable-next-line security/detect-non-literal-regexp -- a pack setting key
+  new RegExp(`${INT_SETTING}=(\\d+)`).exec(
+    await fileText(root, PALWORLD_SETTINGS),
+  )?.[1];
 
 describe("bulk preset apply", () => {
   it("drafts each server's own diff, then applies past a failed server", async () => {
@@ -99,13 +122,13 @@ describe("bulk preset apply", () => {
       expect(item.changeSet?.diff.semantic).toEqual([
         expect.objectContaining({
           settingKey: INT_SETTING,
-          from: 32,
+          from: 30,
           to: 10,
         }),
       ]);
     }
     // Nothing is written before the apply.
-    expect(await maxPlayers(t.servers.rootA)).toBe("32");
+    expect(await maxPlayers(t.servers.rootA)).toBe("30");
 
     // demo-c can no longer be read when the apply runs.
     const folder = join(rootC, dirname(PALWORLD_SETTINGS));
@@ -129,7 +152,7 @@ describe("bulk preset apply", () => {
     }
     expect(await maxPlayers(t.servers.rootA)).toBe("10");
     expect(await maxPlayers(t.servers.rootB)).toBe("10");
-    expect(await maxPlayers(rootC)).toBe("32");
+    expect(await maxPlayers(rootC)).toBe("30");
   });
 
   it("answers an unexpected error in its item and goes on with the others", async () => {
@@ -150,6 +173,7 @@ describe("bulk preset apply", () => {
       server: t.servers.b,
       changeSet: null,
       error: { code: "internal" },
+      skipped: [],
     });
     expect(items[0]?.changeSet?.status).toBe("draft");
     expect(items[2]?.changeSet?.status).toBe("draft");
@@ -185,6 +209,7 @@ describe("bulk preset apply", () => {
       server: "no-such-server",
       changeSet: null,
       error: { code: "server_not_found" },
+      skipped: [],
     });
     expect(items[0]?.changeSet?.status).toBe("draft");
   });
@@ -202,6 +227,7 @@ describe("bulk preset apply", () => {
       server: t.servers.b,
       changeSet: null,
       error: { code: "server_not_found" },
+      skipped: [],
     });
     const after = t.app.ctx.store.sqlite
       .prepare("SELECT count(*) AS n FROM change_sets WHERE server_id = ?")
@@ -221,7 +247,7 @@ describe("bulk preset apply", () => {
       error: { code: "change_set_not_found" },
     });
     expect(report.items[1]?.status).toBe("applied");
-    expect(await maxPlayers(t.servers.rootB)).toBe("32");
+    expect(await maxPlayers(t.servers.rootB)).toBe("30");
 
     // A viewer and a reader of one server change nothing.
     expect((await drafts(t.viewer, [t.servers.a])).statusCode).toBe(403);
@@ -250,18 +276,14 @@ describe("bulk preset apply", () => {
   // P10-A G3.5 and G4.7: a preset value with a command is never written by
   // a bulk apply, and a preset secret reaches the drafts only as a mask.
   it("G3.5 and G4.7 write no command and show no secret in a bulk apply", async () => {
-    const api = apiOf(t.app, t.owner);
-    const made = await api.post("/api/v1/presets", {
-      name: "shell",
-      description: "",
-      packId: "palworld",
-      values: {
-        "Launch.ServerName": "a `touch /tmp/dw-pwn` b",
-        AdminPassword: "MARKER-bulk-secret-value",
-      },
+    // A preset stored before #46 (the API no longer stores panel-managed
+    // settings): a command in a launch value and a real secret, both
+    // panel-managed, next to a shared setting.
+    const id = storedPreset({
+      "Launch.ServerName": "a `touch /tmp/dw-pwn` b",
+      AdminPassword: "MARKER-bulk-secret-value",
+      [INT_SETTING]: 10,
     });
-    expect(made.statusCode).toBe(201);
-    const id = made.json<{ id: string }>().id;
     const launch = "dialwarden-args.txt";
     const before = await fileText(t.servers.rootA, launch);
     const drafted = await call(
@@ -273,21 +295,25 @@ describe("bulk preset apply", () => {
     );
     expect(drafted.statusCode).toBe(200);
     expect(drafted.body).not.toContain("MARKER-bulk-secret-value");
+    expect(drafted.body).not.toContain("touch /tmp/dw-pwn");
     const item = drafted.json<{ items: DraftItem[] }>().items[0];
     const changeSet = item?.changeSet;
     if (changeSet === null || changeSet === undefined) {
       // Refused at the draft: the value never reached a change set.
       expect(item?.error?.code).toMatch(/invalid_value|validation/);
     } else {
+      // Both panel-managed values were skipped, so the draft only holds
+      // the shared one and applies.
+      expect(item?.skipped.sort()).toEqual([
+        "AdminPassword",
+        "Launch.ServerName",
+      ]);
       const report = (
         await call(t.app, t.editor, "POST", "/api/v1/presets/bulk-apply", {
           changeSets: [changeSet.id],
         })
       ).json<Report>();
-      expect(report.items[0]).toMatchObject({
-        status: "failed",
-        error: { code: "validation" },
-      });
+      expect(report.items[0]).toMatchObject({ status: "applied" });
     }
     expect(await fileText(t.servers.rootA, launch)).toBe(before);
   });

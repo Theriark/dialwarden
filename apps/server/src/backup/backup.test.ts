@@ -316,6 +316,29 @@ describe("backup", () => {
     }
   });
 
+  it("restores without the backup's sessions (X6)", async () => {
+    const { app, dataDir, owner } = await seeded();
+    const dir = join(backupsDir(dataDir), await backupNow(app, owner));
+    const count = (path: string) => {
+      const db = new Database(path, { readonly: true });
+      try {
+        const row = db.prepare("SELECT count(*) AS n FROM sessions").get() as {
+          n: number;
+        };
+        return row.n;
+      } finally {
+        db.close();
+      }
+    };
+    // The owner's session is in the backup.
+    expect(count(join(dir, DB_FILE))).toBeGreaterThan(0);
+    const target = join(await scratch(), "restored");
+    expect(await cli(["restore", dir, "--data", target])).toBe(0);
+    expect(count(join(target, DB_FILE))).toBe(0);
+    // The backup itself is left as it was.
+    expect(count(join(dir, DB_FILE))).toBeGreaterThan(0);
+  });
+
   it("refuses a non-empty target, a locked target and the live data folder", async () => {
     const { app, dataDir, owner } = await seeded();
     const dir = join(backupsDir(dataDir), await backupNow(app, owner));

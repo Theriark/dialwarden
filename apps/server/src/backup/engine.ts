@@ -386,6 +386,19 @@ async function isEmptyFolder(path: string): Promise<boolean> {
 }
 
 /**
+ * Deletes the sessions of a copied database (a restore or an import):
+ * nobody stays signed in from where the copy came from.
+ */
+export function dropSessions(path: string): void {
+  const db = new Database(path);
+  try {
+    if (tableExists(db, "sessions")) db.prepare("DELETE FROM sessions").run();
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * dialwarden restore DIR --data TARGET: verifies the backup, then copies the
  * database and the blobs into an empty target. Refuses a target that a running
  * app holds (its lock file) and any non-empty target.
@@ -410,6 +423,8 @@ export async function restoreBackup(
   await mkdir(target, { recursive: true, mode: PRIVATE_DIR_MODE });
   await copyFile(join(dir, DB_FILE), join(target, DB_FILE));
   await privateFile(join(target, DB_FILE));
+  // X6: nobody stays signed in from the backup, as on a first-run import.
+  dropSessions(join(target, DB_FILE));
   for (const blob of manifest.blobs) {
     const parts = blob.path.split("/");
     const destination = join(target, ...parts);
