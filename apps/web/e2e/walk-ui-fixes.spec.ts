@@ -4,8 +4,8 @@
 // (uifix-SCREEN-WIDTH-THEME.jpg). It runs last and leaves the instance as
 // it found it: the walk's preset is deleted again.
 //  - presets: the From server help names what is not saved, a new preset
-//    names the panel-managed settings it left out (PR 46 skipped), and an
-//    apply with nothing else left says why (422 no_change with skipped);
+//    names the panel-managed settings it left out (PR 46 skipped) and does
+//    not store them;
 //  - the add-server wizard: the Local folder example lies outside /data.
 /* eslint-disable security/detect-non-literal-fs-filename -- one shots folder the CI job owns */
 import { mkdirSync } from "node:fs";
@@ -80,10 +80,11 @@ test("a preset leaves the panel's settings out and says so", async ({
   await expect(left).toContainText("Server name");
   await shootHere(page, "preset-created-skipped", false);
 
-  // Applied to the server it came from, the answer depends on what the
-  // earlier walks left there (a pending change, for one): either a draft
-  // whose save dialog names the settings left out, or 422 no_change with
-  // skipped when nothing else differs. Both say what the panel manages.
+  // Applied back to the server it came from. The preset stored no
+  // panel-managed setting, so the apply has nothing to skip: the answer is
+  // a plain 422 no_change, or a draft when an earlier walk left a pending
+  // change there. The apply's skipped and the nothing-left sentence come
+  // only from a preset stored before PR 46; the unit tests cover those.
   const card = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: PRESET }) })
@@ -91,21 +92,25 @@ test("a preset leaves the panel's settings out and says so", async ({
   await card.getByLabel("Apply to").selectOption(SERVER);
   await card.getByRole("button", { name: "Apply with diff" }).click();
   const review = page.getByRole("dialog", { name: "Save these changes?" });
-  const nothingLeft = page
-    .getByText(/^Nothing left to apply: the other values already match/)
+  const holds = page
+    .getByText("This server already holds these values.")
     .first();
-  await expect(review.or(nothingLeft)).toBeVisible();
+  await expect(review.or(holds)).toBeVisible();
   if (await review.isVisible()) {
+    // Nothing panel-managed was stored, so nothing is named as left out.
     await expect(
-      review.getByText(/^Left out, managed by the panel: /),
-    ).toBeVisible();
-    await shootHere(page, "preset-apply-skipped", false);
+      review.getByText(/Left out, managed by the panel/),
+    ).toHaveCount(0);
     await review.getByRole("button", { name: "Cancel" }).click();
     await expect(review).toHaveCount(0);
-  } else {
-    await expect(nothingLeft).toContainText("the panel manages");
-    await shootHere(page, "preset-apply-nothing-left", false);
   }
+  // The stored preset holds none of the skipped keys.
+  const stored = (await (await page.request.get("/api/v1/presets")).json()) as {
+    items: { name: string; values: Record<string, unknown> }[];
+  };
+  const kept = stored.items.find((item) => item.name === PRESET);
+  expect(kept).toBeDefined();
+  expect(Object.keys(kept?.values ?? {})).not.toContain("ServerName");
 
   // The walk's preset goes again.
   const session = (await (
