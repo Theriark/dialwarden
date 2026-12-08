@@ -375,8 +375,8 @@ jobs:
             fi
             echo
             if [[ "${STAND_IN}" == "true" ]]; then
-              echo "> [!WARNING]"
-              echo "> **Stage is empty; dry run checked the Development digest ${DIGEST} (commit ${COMMIT}) instead; a real release still requires the Stage digest.**"
+              # The one stand-in callout of the summary (the stage step only annotates).
+              node tools/release-source/src/release-source.mjs notice --callout --digest "${DIGEST}" --commit "${COMMIT}"
               echo
               echo "- Stand-in for Stage: commit \`${COMMIT}\` (revision label of the image Development runs, a commit of development), image \`${IMAGE}@${DIGEST}\` (cosign signature verified); the gate can fast-forward stage to it: ${STAGE_FF}"
               rc_state="not tagged yet; Promote - Stage would tag it"

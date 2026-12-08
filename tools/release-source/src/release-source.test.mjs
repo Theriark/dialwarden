@@ -1,7 +1,7 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- temporary files of the test */
 // Which digest Release checks: Stage, or for a dry run on an empty Stage the
 // Development digest as a stand-in.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -204,6 +204,65 @@ describe("readDokployImage", () => {
     );
   });
 
+  /** A fake fetch that plays the given answers in order (an Error rejects). */
+  function sequence(answers) {
+    const calls = [];
+    const fetchImpl = async (url) => {
+      calls.push(String(url));
+      const answer = answers[calls.length - 1];
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      if (typeof answer === "number") {
+        return new Response(`boom ${SECRET}`, { status: answer });
+      }
+      return new Response(
+        JSON.stringify({ applicationId: STAGE_ID, dockerImage: answer }),
+        { status: 200 },
+      );
+    };
+    return { fetchImpl, calls };
+  }
+  const noPause = async () => {};
+
+  it("retries a 5xx answer and reads the digest on the third call", async () => {
+    const { fetchImpl, calls } = sequence([
+      503,
+      503,
+      `${IMAGE}@${STAGE_DIGEST}`,
+    ]);
+    await expect(
+      readDokployImage(STAGE_ID, DOKPLOY, fetchImpl, noPause),
+    ).resolves.toBe(`${IMAGE}@${STAGE_DIGEST}`);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("gives up after three 5xx answers", async () => {
+    const { fetchImpl, calls } = sequence([503, 503, 503, 503]);
+    const error = await readDokployImage(
+      STAGE_ID,
+      DOKPLOY,
+      fetchImpl,
+      noPause,
+    ).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SourceError);
+    expect(error.message).toBe(
+      `the Dokploy read of ${STAGE_ID} failed (HTTP 503)`,
+    );
+    expect(calls).toHaveLength(3);
+  });
+
+  it("retries a network error and reads the digest after it", async () => {
+    const { fetchImpl, calls } = sequence([
+      new TypeError("fetch failed"),
+      `${IMAGE}@${STAGE_DIGEST}`,
+    ]);
+    await expect(
+      readDokployImage(STAGE_ID, DOKPLOY, fetchImpl, noPause),
+    ).resolves.toBe(`${IMAGE}@${STAGE_DIGEST}`);
+    expect(calls).toHaveLength(2);
+  });
+
   it("fails closed without leaking credentials or the answer", async () => {
     const pause = async () => {};
     const cases = [
@@ -317,7 +376,7 @@ describe("main", () => {
     expect(stream.all()).not.toContain(SECRET);
   });
 
-  it("notice prints the warning and adds it to the job summary", async () => {
+  it("notice prints the warning, and never writes the job summary itself", async () => {
     const summary = join(dir, "summary.md");
     const stream = io();
     expect(
@@ -328,7 +387,20 @@ describe("main", () => {
       ),
     ).toBe(0);
     expect(stream.out.stdout).toBe(`::warning::${NOTICE}\n`);
-    expect(readFileSync(summary, "utf8")).toContain(`**${NOTICE}.**`);
+    expect(existsSync(summary)).toBe(false);
+  });
+
+  it("notice --callout prints the summary callout with the digest and commit", async () => {
+    const stream = io();
+    expect(
+      await main(
+        ["notice", "--digest", DEV_DIGEST, "--commit", COMMIT, "--callout"],
+        stream,
+        {},
+      ),
+    ).toBe(0);
+    expect(stream.out.stdout).toBe(`> [!WARNING]\n> **${NOTICE}.**\n`);
+    expect(stream.out.stdout).not.toContain("::warning::");
   });
 
   it("usage errors exit 2", async () => {

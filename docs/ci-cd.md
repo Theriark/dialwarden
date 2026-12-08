@@ -69,8 +69,8 @@ runs") decides which digest a run checks:
 | anything else (a tag such as `:latest`, another image) | fails | fails |
 | nothing (`dockerImage` empty or missing) | fails: `Stage runs '', not an immutable ...@sha256 digest` | the immutable digest Development runs, as a stand-in; fails when Development runs none |
 
-A stand-in prints a `::warning::` and puts this line at the top of the job
-summary: "Stage is empty; dry run checked the Development digest
+A stand-in prints a `::warning::` and puts this line once, as a warning
+callout under the heading of the job summary: "Stage is empty; dry run checked the Development digest
 `sha256:...` (commit `<sha>`) instead; a real release still requires the Stage
 digest". Every later check runs on the stand-in as on a Stage digest; the
 steps that use Stage facts do this instead:

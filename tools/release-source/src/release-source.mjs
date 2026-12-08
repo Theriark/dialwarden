@@ -28,13 +28,14 @@
 //     CF_ACCESS_CLIENT_SECRET from the environment (the stage environment
 //     secrets) and writes stand_in=true|false and digest=sha256:... to FILE.
 //     The Development application is read only for a dry run on an empty Stage.
-//   release-source.mjs notice --digest sha256:... --commit SHA
-//     prints the stand-in ::warning:: and adds it to the job summary
-//     (GITHUB_STEP_SUMMARY), once the workflow has read the commit of the
-//     Development digest from its revision label.
+//   release-source.mjs notice --digest sha256:... --commit SHA [--callout]
+//     prints the stand-in ::warning:: once the workflow has read the commit of
+//     the Development digest from its revision label; with --callout, prints
+//     the same line as a markdown WARNING callout instead, which the summary
+//     step writes to the job summary (once).
 // Exit 0 selected, 1 refused or unreadable, 2 usage.
-/* eslint-disable security/detect-non-literal-fs-filename -- the output and summary paths given by the runner */
-import { appendFileSync, writeFileSync } from "node:fs";
+/* eslint-disable security/detect-non-literal-fs-filename -- the output path given by the runner */
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -204,7 +205,7 @@ export async function readDokployImage(
 function usage(io) {
   io.stderr.write(
     "usage: release-source select --dry-run true|false --image IMAGE --stage-application-id ID --dev-application-id ID --out FILE\n" +
-      "       release-source notice --digest sha256:... --commit SHA\n",
+      "       release-source notice --digest sha256:... --commit SHA [--callout]\n",
   );
   return 2;
 }
@@ -229,13 +230,11 @@ export async function main(
         return usage(io);
       }
       const notice = standInNotice(digest, commit);
-      io.stdout.write(`::warning::${notice}\n`);
-      if (env.GITHUB_STEP_SUMMARY) {
-        appendFileSync(
-          env.GITHUB_STEP_SUMMARY,
-          `> [!WARNING]\n> **${notice}.**\n\n`,
-        );
-      }
+      io.stdout.write(
+        args.includes("--callout")
+          ? `> [!WARNING]\n> **${notice}.**\n`
+          : `::warning::${notice}\n`,
+      );
       return 0;
     }
     if (command !== "select") {
