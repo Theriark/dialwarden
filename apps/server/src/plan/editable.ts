@@ -55,6 +55,27 @@ export class EditableServers {
     return this.#providers.recentlyEdited().slice(0, this.max);
   }
 
+  /**
+   * A deleted server leaves the owner's choice (P10-E F6): its slot is not
+   * kept empty. The choice is topped up to the Free limit with the most
+   * recently edited servers not in it, as a first choice is made, and
+   * stored. A server that was not in the choice changes nothing.
+   */
+  forget(id: string): string[] {
+    const stored = this.#settings.getStrings(SETTING_KEYS.editableServers);
+    if (!stored.includes(id)) return this.effective();
+    const kept = stored.filter(
+      (item) => item !== id && this.#providers.exists(item),
+    );
+    for (const candidate of this.#providers.recentlyEdited()) {
+      if (kept.length >= this.max) break;
+      if (candidate === id || kept.includes(candidate)) continue;
+      if (this.#providers.exists(candidate)) kept.push(candidate);
+    }
+    this.#settings.set(SETTING_KEYS.editableServers, kept);
+    return this.effective();
+  }
+
   set(ids: readonly string[]): string[] {
     const unique = [...new Set(ids)];
     if (unique.length !== ids.length) {
