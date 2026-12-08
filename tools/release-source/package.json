@@ -1,0 +1,11 @@
+{
+  "name": "@dialwarden/tools-release-source",
+  "version": "27.0.0",
+  "private": true,
+  "description": "Release source selection: reads the image the Stage (and, for a dry run on an empty Stage only, the Development) Dokploy application runs and picks the immutable digest Release checks. Never part of the image.",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "type": "module",
+  "scripts": {
+    "release-source": "node src/release-source.mjs"
+  }
+}
