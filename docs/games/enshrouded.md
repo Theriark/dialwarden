@@ -36,7 +36,7 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 
 ## Presets
 
-Default, Relaxed friends, Hard survival.
+`Default`, `Relaxed friends`, `Hard survival`.
 
 ## Notes
 

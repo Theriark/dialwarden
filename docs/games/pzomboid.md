@@ -20,8 +20,11 @@ Pack `pzomboid`, version 1.0.0, written for Build 42.
 ## Status and hooks
 
 - Status: RCON (port from `RCONPort`, password from `RCONPassword`).
-- Save: `reloadoptions`. Stop: `quit`. These are the only commands Dialwarden
-  sends.
+- Live reload: `reloadoptions`, which makes the running server read
+  `servertest.ini` again. It is the pack's save action, but it does not save
+  the world. When you apply with restart, the server is running and every
+  changed setting is marked Live, Dialwarden sends it instead of
+  restarting. Stop: `quit`. These are the only commands Dialwarden sends.
 - Start and restart: an SSH command or Docker proxy hook.
 
 ## Panel-managed settings
@@ -37,13 +40,14 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 
 ## Presets
 
-Apocalypse (42 defaults), Builder, Survivor, hard.
+`Apocalypse (42 defaults)`, `Builder`, `Survivor, hard`.
 
 ## Notes
 
 - The paths use the default server name `servertest`.
-- Some Build 41 settings are kept when found, but never added. Their
-  descriptions say so.
+- Some settings exist only in Build 41. They carry a **Gone in** badge in
+  the typed editor, which is a label only: they can still be edited, and
+  editing one adds the key to the file if it is not there.
 
 ## See also
 

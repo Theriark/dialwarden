@@ -40,7 +40,7 @@ launch line.
 
 ## Presets
 
-Vanilla defaults, Casual, low decay, Hardcore.
+`Vanilla defaults`, `Casual, low decay`, `Hardcore`.
 
 ## Notes
 

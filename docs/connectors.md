@@ -20,14 +20,16 @@ restart it around a save. See [Status and hooks](#status-and-hooks) below.
 
 1. Mount the game folder into the container, for example
    `/srv/games/valheim:/games/valheim` ([install.md](install.md#docker-compose-with-local-bind-mounts)).
-2. In Dialwarden, Servers, Add server: choose Local and enter the path inside
-   the container, for example `/games/valheim`.
+2. In Dialwarden, open **Fleet** and choose **Add server**. Choose Local and
+   enter the path inside the container, for example `/games/valheim`.
 
 Rules:
 
 - The path must be absolute. It may not be `/`, and it may not be inside,
   contain or equal the data folder (`/data`), which holds the app key and
-  the database.
+  the database. The Server folder field shows `/data/palworld` as its
+  example today; that path is inside the data folder and is refused. Mount
+  the game folder elsewhere, for example `/games/palworld`.
 - Every path is checked against the server folder, as text and again after
   resolving symbolic links. A link that leads out of the folder is refused.
 - A file is opened without following a final symbolic link, and the opened
@@ -54,6 +56,16 @@ leaves the instance. The add-server page shows the public key.
    remote host; leave it empty to use the login folder.
 
 Host must be a DNS name or an IP address only: no scheme, port, user or path.
+This is a text check only: the SFTP host is not resolved and pinned the way
+probe and Docker proxy hosts are ([below](#which-hosts-a-probe-or-hook-may-reach)).
+The pinned host key protects the connection instead.
+
+Server folder must be an absolute path as the SFTP server shows it (it
+starts with `/`), or empty. A folder that is, or resolves to, `/` (the whole
+host) is refused, except with panel SFTP, whose login folder is the server's
+own root. The web app gives no hint for Windows paths: on a Windows host
+with OpenSSH, write the SFTP form of the path, with forward slashes and a
+leading `/` (for example `/C:/Games/valheim`), not `C:\Games\valheim`.
 
 ### Password login (panel SFTP)
 
@@ -87,7 +99,8 @@ not expect as an attack until you know why it happened.
 - A file larger than 16 MiB is not read or written. This also holds for a file
   that grows while it is read, or whose size the server reports too small.
 - A folder with more than 10,000 entries (not counting `.` and `..`), or more
-  than 4 MiB of names, is not listed.
+  than 4 MiB of listing data, is not listed. Each entry counts its file name,
+  plus the long listing line the server sends with it, plus 64 bytes.
 - A write goes to a temp file next to the target (created exclusively, mode
   0600), keeps the owner, group and mode of the old file, is synced when the
   server supports it, and is renamed over the target in one step when the
@@ -159,10 +172,12 @@ host is set there.
   it. Only commands from the pack's fixed list are ever sent.
 - **SSH command**: one fixed command line per server, run over the server's
   SSH connection with the same user, login and pinned host key as SFTP.
-  Nothing is added to it at run time. It is used to restart (and so to
-  start) the service, for example `sudo systemctl restart <game service>`.
-  It cannot stop the game on its own; the stop comes from the game's
-  protocol. Only the exit status is looked at.
+  Nothing is added to it at run time. It is the hook's restart action, and
+  also its start (for example `sudo systemctl restart <game service>`). It
+  has no stop action: a stop comes from the game's protocol or the Docker
+  proxy hook. Only the exit status is looked at. It connects to the SFTP
+  host as it is, without the resolve-and-pin rules of the next section; it
+  runs only after the host key is confirmed, and refuses a changed key.
 - **Docker through a socket proxy**: the base URL of your own
   docker-socket-proxy (http or https, no path or credentials) and a container
   label. Dialwarden can only list containers by that label and start, stop or
@@ -173,9 +188,19 @@ host is set there.
 
 Some files may only be written while the game is stopped (the pack marks them
 "stopped-only"). When Dialwarden sees the server running, a change to such a
-file waits as **pending**. It is written after the stop hook ran, or when a
-user who may write to the server opens its status while it is stopped. Then
-the start hook runs once, if one is set.
+file waits as **pending**. It is written:
+
+- after a stop hook, but only if the status probe then sees the server
+  stopped within `HOOK_WAIT_MS` (10 seconds by default). Otherwise the
+  change stays pending;
+- or when a user who may write to the server opens its status while the
+  probe reports it stopped.
+
+After the pending changes are written, the start hook runs once, and only
+if one of them was applied with a hook mode other than none (for example
+restart or stop-start). A change applied without hooks keeps the server
+down. A stop-start apply that stopped the server itself always starts it
+again.
 
 When Dialwarden cannot tell whether the server runs (no probe, or the probe
 answers "unknown"), it writes the file at once. Stop the server yourself
@@ -183,15 +208,22 @@ first.
 
 ### Which hosts a probe or hook may reach
 
-Probe and hook hosts must be a DNS name or an IP address. Names that resolve
-the system would read as a numeric IPv4 address, such as `2852039166` or
-`0x7f.1`, are refused.
+Probe hosts and the Docker proxy address must be a DNS name or an IP
+address. A name whose last label is all digits, or starts with `0x`, is
+refused, because the system resolver could read it as a numeric IPv4
+address: for example `2852039166`, `0x7f.1`, `127.1` or `game.0x1f`.
 
-Each client resolves the name once, checks every address it gets, and then
-connects only to those checked addresses. So a second DNS answer cannot move
-the connection somewhere else. Link-local addresses (where cloud metadata
-services answer), unspecified, multicast and broadcast addresses are refused.
-Private and loopback addresses are allowed, because game servers live there.
+Each of these clients resolves the name once, checks every address it gets,
+and then connects only to those checked addresses. So a second DNS answer
+cannot move the connection somewhere else. Link-local addresses (where cloud
+metadata services answer), unspecified, multicast and broadcast addresses
+are refused. Private and loopback addresses are allowed, because game
+servers live there.
+
+These rules do not cover SFTP or the SSH command hook. Both connect to the
+SFTP host by name, with the system resolver, and rely on the pinned host
+key: a connection to a host that shows another key is refused before any
+password or key is sent.
 
 ## See also
 

@@ -38,6 +38,8 @@ Until the owner exists, creating the owner and importing a backup need the
 one-time setup token. It is printed to the container log at every start and
 kept in `/data/setup-token` (mode 0600), and deleted once the owner exists.
 Keep the log private until then ([install.md](install.md#first-run-create-the-owner)).
+The log line links to `/setup#token=…`, but the setup page does not read the
+token from the link yet: paste it into the Setup token field by hand.
 
 `DEV_SEED_OWNER_EMAIL` and `DEV_SEED_OWNER_PASSWORD` create the owner without
 the token. They are for test setups. Never leave them set on a real
@@ -77,8 +79,10 @@ Ending sessions asks you to sign in again first (re-authentication):
 - A local account enters its current password. Wrong passwords count against
   the sign-in limit.
 - A single sign-on account has no local password. Its sign-in must be less
-  than 10 minutes old; otherwise the web app sends it through the identity
-  provider again.
+  than 10 minutes old. Otherwise the web app shows an alert, "Sign in again
+  first", with a **Sign in with single sign-on** link. Follow it to sign in
+  through the identity provider again, then end the session. Nothing
+  redirects on its own.
 
 Nobody can see or end another user's sessions on this screen. API tokens
 cannot reach it.
@@ -99,9 +103,15 @@ two-factor sign-in on or off.
 - The list ships in the image as `/app/data/common-passwords.txt`. The server
   checks its SHA-256 at start and does not start if the file is missing or
   changed. Its source and licence are in [licences.md](licences.md).
-- Failed sign-ins are limited per account (5 in 15 minutes) and per client
-  address (20 in 15 minutes), plus a wider per-account limit across
-  addresses.
+- Failed sign-ins are counted in a sliding 15-minute window, three ways:
+  - 5 per account from one client address (the hard limit);
+  - 20 per client address, across accounts;
+  - 100 per account across all addresses, a looser limit so nobody can lock
+    the owner out from somewhere else.
+
+  An IPv6 client is counted by its /64. While a count is over its limit,
+  every attempt is refused, a correct password included, until the oldest
+  failure leaves the window.
 
 ## Two-factor sign-in
 
@@ -147,6 +157,22 @@ least.
 - The licence in `DIALWARDEN_LICENCE` is kept in memory only.
 - Logs redact authorization headers, cookies, passwords, tokens, licences and
   every secret field.
+
+### The data folder
+
+`/data` holds the app key file, the database and the snapshots, so it is
+meant to be **owner-only: the folder `0700`, the files in it `0600`**.
+
+- The image creates `/data` owned by UID 10001 with mode `0700`. A new
+  named volume copies that. For a bind mount, create the folder `0700`
+  yourself ([install.md](install.md#docker-compose-with-local-bind-mounts)).
+- The app writes the key file, the setup token, the snapshots and the
+  backups owner-only already.
+- At this version, the database file and its `-wal` and `-shm` files are
+  created with the process umask (usually group- and world-readable), and a
+  data folder the app has to create itself gets `0750`. The app is being
+  aligned so that it makes these owner-only too. Until then, the `0700`
+  folder is what keeps them private: keep it that way.
 
 ### Snapshots and backups
 
@@ -195,8 +221,16 @@ in the [README](../README.md#privacy).
 
 ## The web app
 
-- Content-Security-Policy: everything from the app's own origin, scripts only
-  by hash, no framing (`frame-ancestors 'none'`). API answers load nothing.
+- Content-Security-Policy on the page: scripts load only from the app's own
+  origin, and inline scripts run only when their SHA-256 hash is listed
+  (`script-src 'self' 'sha256-…'`, no nonce). Styles come from the app's own
+  origin, and inline styles are allowed (`style-src 'self'
+  'unsafe-inline'`). Images from the app's own origin and `data:` URLs;
+  fonts, connections, workers and the manifest from the app's own origin
+  only. No plugins (`object-src 'none'`), no `<base>` (`base-uri 'none'`),
+  forms post only to the app (`form-action 'self'`), and no framing
+  (`frame-ancestors 'none'`, plus `X-Frame-Options: DENY`). Every other
+  answer (API, assets, errors) gets `default-src 'none'` and loads nothing.
 - `X-Content-Type-Options: nosniff`, a same-origin resource policy, and
   `noindex` for search engines.
 - HSTS (one year) when `BASE_URL` is `https://`.
@@ -207,9 +241,14 @@ in the [README](../README.md#privacy).
 
 - Recorded on every plan. Viewing and checking the chain are Free; the CSV
   export is Paid.
-- Each row carries an HMAC of the row before it, with a key derived from the
-  app key, so someone who can only write the database cannot rewrite history
-  unseen. The newest row is anchored too, so deleted rows are found.
+- Each row's hash is an HMAC-SHA256 over its own fields (id, time, actor,
+  action, target type, target id, server and data) plus the previous row's
+  hash. The HMAC key is derived from the app key (HKDF-SHA256, label
+  `dialwarden-audit-chain`), so someone who can only write the database
+  cannot rewrite history unseen. The newest row is anchored too (an HMAC of
+  its id and hash in the settings), so deleted rows are found. The client
+  address and user names are outside the hash, so the address setting and
+  erasing a user never break the chain.
 - The client address is kept truncated by default (/24 for IPv4, /48 for
   IPv6). The owner or an admin can keep it in full or not at all
   (Settings, Privacy).

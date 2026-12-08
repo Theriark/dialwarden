@@ -41,8 +41,10 @@ In development. The first release will be `27.0.0`.
 A fresh instance has no account. The first person to open it creates the owner
 on the setup page, which asks for the one-time setup token: it is printed to the
 container log at every start until the owner exists (with a link to the setup
-page) and stored in `setup-token` in the data folder. The token is deleted once
-the owner exists. Importing an app backup on the setup page needs the same token.
+page) and stored in `setup-token` in the data folder. The setup page does not
+read the token from that link yet, so paste it into the Setup token field by
+hand. The token is deleted once the owner exists. Importing an app backup on
+the setup page needs the same token.
 Step by step: [docs/install.md](docs/install.md#first-run-create-the-owner).
 
 For unattended test and automation setups, `DEV_SEED_OWNER_EMAIL` and
@@ -62,10 +64,11 @@ Every outbound connection it can make is one you set up yourself:
 | Connection | Goes to | Triggered by | How to turn it off |
 | --- | --- | --- | --- |
 | SFTP (SSH) | The game host of an SFTP server you added | Reading or saving that server's files: opening it, saves, restores, presets, schedules, background drift checks | Remove the server, or use a Local folder instead |
-| Status probes (RCON, telnet, Steam A2S query, WebRCON, Palworld HTTP API) | The SFTP host of the server, or the probe host an owner or admin set | Showing the server's status, and the stop, start and apply steps | Probes go only to your own servers. A Local server has no probe unless a host is set on its Hooks page; remove that host to stop it |
+| SFTP while adding or editing a server (owner only) | The host the owner entered | The owner pressing **Test connection**, fetching the host key to confirm it, or detecting the game | Nothing goes out until the owner does one of these |
+| Status probes and the game's own save and stop (RCON, telnet, Steam A2S query, WebRCON, Palworld HTTP API) | The SFTP host of the server, or the probe host an owner or admin set | Showing the server's status; the stop, start and apply steps; and **Save** or **Stop** run by hand on the Hooks page | Probes go only to your own servers. A Local server has no probe unless a host is set on its Hooks page; remove that host to stop it |
 | SSH command hook | The game host, over the server's SSH connection | Running the hook (restart or start), by hand or in an apply step | Remove the hook on the server's Hooks page |
 | Docker socket proxy hook | The proxy address you entered | Status, start, stop and restart of that server | Remove the hook on the server's Hooks page |
-| Single sign-on (OIDC, Paid) | Your identity provider: discovery, token and key endpoints | Saving the SSO settings, and every SSO sign-in | Turn single sign-on off in Settings, SSO |
+| Single sign-on (OIDC, Paid) | Your identity provider: discovery, token and key endpoints | Saving the SSO settings, and every SSO sign-in | Turn single sign-on off in Settings, Single sign-on |
 | Generic webhook (Paid) | The https address you entered | The activity events the channel subscribes to, and Send test | Disable or delete the channel in Settings, Notifications |
 | Discord webhook (Paid) | The Discord webhook address you entered | As above | As above |
 | E-mail over SMTP (Paid) | The SMTP server you entered | As above | As above |

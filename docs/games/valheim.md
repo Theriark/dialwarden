@@ -19,8 +19,11 @@ Pack `valheim`, version 1.0.0.
 
 - Status: the Steam A2S query on the game port plus 1, which also reports
   players.
-- The pack has no save or stop command. Stop, start and restart come from an
-  SSH command or Docker proxy hook.
+- The pack has no save or stop command.
+- With the Docker proxy hook, Dialwarden can stop, start and restart the
+  container.
+- The SSH command hook has a restart action only, which also serves as
+  start. It cannot stop the game: a stop needs the Docker proxy hook.
 
 ## Panel-managed settings
 
@@ -34,7 +37,7 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 
 ## Presets
 
-Normal, Casual, Easy, Hard, Hardcore, Immersive, Hammer, Friends, relaxed.
+`Normal`, `Casual`, `Easy`, `Hard`, `Hardcore`, `Immersive`, `Hammer`, `Friends, relaxed`.
 
 ## Notes
 
@@ -53,8 +56,13 @@ Launch page:
 - **Hosting panel**: `start_server.sh` (Linux) or `start_server.bat`
   (Windows). Read only: Dialwarden shows the line to copy into the panel.
 
-Launch values with shell characters (such as `;`, `&`, `|`, `$` or a line
-break) are refused, because LinuxGSM passes the line to a shell.
+Launch values with shell characters are refused, because LinuxGSM and the
+start snippets pass the line to a shell: `;`, `&`, `|`, a backquote, `(`,
+`)`, `<`, `>`, `\` and a line break, and any `$` other than a plain `$NAME`
+or `${NAME}` reference (as in LinuxGSM's own `-port=${port}`). `$(...)`,
+`$1` and braced forms with operators such as `${NAME:-x}` stay refused. The
+check covers every launch and shellvar source (the args file and the
+LinuxGSM config alike), not only `dialwarden-args.txt`.
 
 The admin, banned and permitted player lists (`adminlist.txt`,
 `bannedlist.txt`, `permittedlist.txt`) are not part of this pack.

@@ -30,10 +30,10 @@ No variable is required. The defaults give a working instance.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `APP_SECRET_KEY` | generated into `/data/app-secret.key` | 64 hexadecimal characters. Encrypts every stored secret (SFTP and RCON passwords, the instance SSH key, the licence pasted in the UI, notification secrets). A backup restores only with the same key. |
+| `APP_SECRET_KEY` | generated into `/data/app-secret.key` | 64 hexadecimal characters. Encrypts every stored secret (the full list is in [backup.md](backup.md#what-is-in-a-backup)). A backup restores only with the same key. |
 | `SESSION_SECRET` | derived from the app key | 64 hexadecimal characters. Signs the session cookie. |
 | `BASE_URL` | none | The address people use, for example `https://dialwarden.example.com`. With `https://` the session cookie is `Secure` with the `__Host-` prefix and responses carry HSTS. Single sign-on (OIDC) needs it. |
-| `TRUSTED_PROXIES` | none | IP addresses or CIDR ranges of your reverse proxy, comma separated. Only these may set `X-Forwarded-For`. Wildcards and very wide ranges (wider than `/8` for IPv4 or `/32` for IPv6) are refused at start. |
+| `TRUSTED_PROXIES` | none | IP addresses or CIDR ranges of your reverse proxy, comma separated, as the container sees them ([Behind a reverse proxy](#behind-a-reverse-proxy)). Only these may set `X-Forwarded-For`. Host names, wildcards and very wide ranges are refused at start: an IPv4 range needs at least `/8`, an IPv6 range at least `/32`, and an IPv6 range inside `::/80` (which holds IPv4-mapped addresses) at least `/104`. |
 | `DIALWARDEN_LICENCE` | none | A licence key. Read once at start and kept in memory only. See [licence-and-plans.md](licence-and-plans.md). |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. |
 | `BACKUP_SCHEDULE` | `30 3 * * *` | When the daily backup runs (cron syntax). |
@@ -41,8 +41,8 @@ No variable is required. The defaults give a working instance.
 | `RETENTION_SCHEDULE` | `50 3 * * *` | When the snapshot and audit retention job runs (cron syntax). |
 | `RETENTION_TZ` | `Europe/Lisbon` | Time zone of `RETENTION_SCHEDULE`. |
 | `HOOK_WAIT_MS` | `10000` | How long a stop or start waits for the server status to change (1 to 120000 ms). Raise it for games that save a large world on shutdown. |
-| `PORT` | `8080` | Listening port inside the container. |
-| `HOST` | `0.0.0.0` | Listening address inside the container. |
+| `PORT` | `8080` | Listening port inside the container. The image health check follows it. |
+| `HOST` | `0.0.0.0` | Listening address inside the container. The image health check follows it ([Health checks](#health-checks)). |
 | `DATA_DIR` | `/data` | Data folder inside the container. Keep the default in Docker. |
 
 An invalid `APP_SECRET_KEY`, `SESSION_SECRET`, `BASE_URL`, `TRUSTED_PROXIES`,
@@ -62,8 +62,9 @@ setups only:
 ### The app secret key
 
 If you do not set `APP_SECRET_KEY`, Dialwarden generates one at first start
-into `/data/app-secret.key` (mode 0600). It logs a warning, and the web app
-shows a banner until the owner confirms the key is saved.
+into `/data/app-secret.key` (mode 0600). It logs a warning, and Settings,
+Backup shows a banner until the owner confirms the key is saved (**I have
+backed it up**). The banner shows on that page only.
 
 Save the key somewhere other than the Dialwarden host. Without it, the
 encrypted values in the database and in every backup cannot be read. To make
@@ -94,8 +95,43 @@ docker run -d --name dialwarden \
   interface.
 - `--read-only --tmpfs /tmp` is optional. The app writes only to `/data` and
   `/tmp`, so a read-only root file system works.
-- A new named volume takes the owner of `/data` in the image (UID 10001), so
-  no `chown` is needed.
+- A new named volume takes the owner and mode of `/data` in the image (UID
+  10001, mode `0700`), so no `chown` is needed.
+- The examples name the container `dialwarden` (`--name dialwarden`), so
+  commands in these docs use `docker exec dialwarden ...`. With Compose, use
+  `docker compose exec dialwarden ...` instead (the service name), from the
+  folder of `compose.yaml`.
+
+### Behind a reverse proxy
+
+Set `TRUSTED_PROXIES` to the address the proxy's requests come **from, as
+the container sees it**. That is often not the proxy's own address:
+
+- **Proxy on the same host, port published with `-p` or `ports:`** (as in
+  the examples): Docker's port publishing (the userland proxy, on by
+  default) forwards each connection itself, so the container sees the
+  Docker bridge gateway as the client, not `127.0.0.1`. For `docker run` on
+  the default bridge that is usually `172.17.0.1` (`docker0`). For Compose,
+  it is the gateway of the project's network:
+
+  ```sh
+  docker network inspect <project>_default --format '{{(index .IPAM.Config 0).Gateway}}'
+  ```
+
+  Put that one address in `TRUSTED_PROXIES`, for example
+  `TRUSTED_PROXIES=172.17.0.1`. Pin the network's subnet in `compose.yaml`
+  if you want the gateway to stay the same after the network is recreated.
+- **Proxy in a container on the same Docker network**: use that
+  container's address on the network, or the network's subnet as a CIDR
+  range (for example `172.20.0.0/16`).
+- **Proxy on another host**: its address as Dialwarden sees it.
+
+Each entry is a single IP address or a CIDR range; a host name is refused.
+To check, sign in through the proxy and look at the client address of the
+newest audit log row (truncated by default): it should be your own address,
+not the proxy's or the gateway's. Never trust a range wider than the proxy
+needs: anyone who can connect from a trusted address can set their own
+client address.
 
 ## Docker Compose with Local bind mounts
 
@@ -172,7 +208,8 @@ Dialwarden first-run setup: open https://dialwarden.example.com/setup#token=<set
 
 Without `BASE_URL` the link starts with `http://localhost:8080`.
 
-1. Read the line with `docker logs dialwarden` (or `docker compose logs`),
+1. Read the line with `docker logs dialwarden` (or
+   `docker compose logs dialwarden`),
    or read the file `setup-token` in the data folder.
 2. Open `/setup` in a browser.
 3. Enter your name, e-mail address and password, and paste the token into
@@ -190,7 +227,7 @@ then: whoever has the token can create the owner.
 After setup:
 
 - Save the app secret key if Dialwarden generated it, then confirm the
-  banner.
+  banner in Settings, Backup.
 - Turn on two-factor sign-in for the owner (Settings, Profile).
 - Add a server ([connectors.md](connectors.md)).
 
@@ -202,7 +239,17 @@ After setup:
 | `/readyz` | `200` `{"status":"ready"}` when the database answers, `503` `{"status":"not_ready"}` otherwise (also during a first-run import). |
 
 Both need no sign-in. The image has a Docker `HEALTHCHECK` that calls
-`/healthz` every 30 seconds, so `docker ps` shows `healthy` or `unhealthy`.
+`/healthz` every 30 seconds (timeout 5 seconds, 3 retries, 20 seconds' grace
+at start), so `docker ps` shows `healthy` or `unhealthy`. It follows `PORT`
+and `HOST`:
+
+- It calls port `PORT`, or `8080` when `PORT` is not set.
+- It calls `127.0.0.1` when `HOST` is not set or is a wildcard (`0.0.0.0` or
+  `::`), and otherwise the `HOST` address itself (an IPv6 address in
+  brackets).
+
+Set `HOST` to an address the container itself can reach, or leave it unset;
+otherwise the container shows as `unhealthy`.
 
 ## Upgrade
 

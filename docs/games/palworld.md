@@ -39,7 +39,7 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 
 ## Presets
 
-Casual, Default, Hardcore.
+`Casual`, `Default`, `Hardcore`.
 
 ## Notes
 

@@ -12,7 +12,7 @@ MIT Future License (FCL-1.0-MIT). It is not open source software. See
 
 | | Free | Paid |
 | --- | --- | --- |
-| Servers you can edit | 3 | the number in the licence (50 when the licence names none) |
+| Servers | 3 | the number in the licence (50 when the licence names none) |
 | Users | 1 (the owner) | unlimited |
 | Visible versions in a server's history | the last 5 (older ones are kept) | all |
 | Saved presets | 3 | unlimited |
@@ -40,6 +40,14 @@ The About page shows the same list, read from the feature registry in
 `packages/entitlement/src/registry.ts`. A Paid action on Free answers HTTP
 `402` with the feature's name, and the web app explains it.
 
+The server number is a cap on how many servers can exist:
+
+- On Free, adding a 4th server answers `402` (the servers limit).
+- On Paid, every server is editable, and adding one past the licence's
+  number answers `409 server_limit_reached`.
+- An instance that falls back to Free keeps all its servers, but only 3 stay
+  editable ([What happens on Free](#what-happens-on-free)).
+
 ## Add a licence
 
 There are two ways. Both follow the same rules.
@@ -49,6 +57,11 @@ There are two ways. Both follow the same rules.
 Settings, Licence (owner only): paste the key and save. The key is stored in
 the database, encrypted with the app secret key. Removing it there takes
 effect at once.
+
+A key that is not a licence key, or whose signature is not valid, is refused
+with `422 invalid_licence` and is not stored. A key with a valid signature is
+stored whatever its state, so a revoked or ended licence can be pasted too
+(it then decides, see below).
 
 ### In the environment
 
@@ -68,24 +81,29 @@ suits Compose and other managed setups.
 ### Which licence counts
 
 1. A licence pasted in the web app decides, whatever its state, even when it
-   is invalid or ended.
+   is revoked or ended. Only keys with a valid signature are ever stored
+   there, so a malformed or badly signed key never takes this place.
 2. Without one, the environment licence decides, unless the owner switched
    to the Free plan.
 3. Otherwise the instance runs Free.
 
 The API and the web app never show the full key: only the customer name,
-kind, dates, source, state and the last 6 characters. Every change writes the
-activity event `licence.changed`.
+kind, dates, source, state, a key id and the last 6 characters. The key id is
+the first 8 characters of a hash of the licence id (`lidHash8`, the same
+value the logs show). The Licence page shows these, plus the image's build
+date. Every change writes the activity event `licence.changed`.
 
 ## When a licence ends
 
 A licence key has an **updates until** date. It does not stop working on that
 date. What it covers depends on the version of the image, not on the clock:
 
-- Every image belongs to a feature line, for example 27.0, and carries the
-  date of that line's first release (27.0.0).
+- Every image belongs to a feature line, for example 27.0, and carries a
+  feature baseline: the commit time of that line's release tag (`v27.0.0`).
+  Until that tag exists (before the line's first release), the baseline is
+  the build's own commit time. `/healthz` shows it as `featureBaseline`.
 - A licence gives Paid on an image when its updates-until date is on or after
-  that first-release date.
+  that baseline.
 - So a licence that covers 27.0.0 keeps Paid on 27.0.0 and on every later
   27.0.x release, forever.
 - A new feature line, for example 27.1, needs an updates-until date on or
@@ -93,7 +111,10 @@ date. What it covers depends on the version of the image, not on the clock:
   the Licence page says "Updates ended for this version". You can keep
   running the last image your licence covers, with Paid.
 - 30 days before the updates-until date, the Licence page shows a warning.
-  The clock is used only for that warning and for display.
+  The clock is used only for that warning and for display. Its text today
+  says that "releases after that date need a renewed key". Read that as new
+  feature lines only: patch releases of a line your licence covers keep Paid
+  (below). The page text is being corrected.
 
 ### The security-fix rule, in plain words
 

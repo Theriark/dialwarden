@@ -40,7 +40,7 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 
 ## Presets
 
-Stock V3, Friends co-op, Public PVP.
+`Stock V3`, `Friends co-op`, `Public PVP`.
 
 ## Notes
 

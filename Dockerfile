@@ -65,14 +65,17 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # The app needs neither npm, corepack nor yarn at run time: remove them, and
 # create the two volume folders of deploy/dokploy.json for UID 10001 (a new
-# named volume copies their owner). Everything else stays owned by root, so the
-# app can write only to /data, /demo-servers and /tmp.
+# named volume copies their owner and mode). Everything else stays owned by
+# root, so the app can write only to /data, /demo-servers and /tmp. /data holds
+# the app key, the database and the snapshots with the game passwords, so it
+# is owner-only (AppSec X5).
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
       /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
  && mkdir -p /data /demo-servers \
  && chown 10001:10001 /data /demo-servers \
- && chmod 0750 /data /demo-servers
+ && chmod 0700 /data \
+ && chmod 0750 /demo-servers
 WORKDIR /app
 # /app/public (the web build) is owned by root like the rest of /app.
 COPY --from=build /out/ /app/
@@ -83,6 +86,9 @@ RUN printf '{"revision":"%s","buildEpoch":"%s","featureBaselineEpoch":"%s"}\n' \
 USER 10001:10001
 VOLUME ["/data", "/demo-servers"]
 EXPOSE 8080
+# The probe follows PORT and HOST as the app reads them (config.ts): PORT or
+# 8080, and HOST unless it is unset or a wildcard (0.0.0.0, ::), which the
+# probe reaches on 127.0.0.1. An IPv6 HOST goes in brackets.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:8080/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+  CMD ["node", "-e", "const env = (name) => (process.env[name] ?? '').trim(); const bare = env('HOST').replace(/^\\[(.*)\\]$/, '$1'); const host = ['', '0.0.0.0', '::'].includes(bare) ? '127.0.0.1' : bare.includes(':') ? `[${bare}]` : bare; fetch(`http://${host}:${env('PORT') || '8080'}/healthz`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "dist/main.js"]

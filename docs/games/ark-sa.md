@@ -40,7 +40,7 @@ line.
 
 ## Presets
 
-Stock defaults, Boosted 2x, Boosted 5x breeding, Hardcore PvE.
+`Stock defaults`, `Boosted 2x`, `Boosted 5x breeding`, `Hardcore PvE`.
 
 ## Notes
 

@@ -29,10 +29,12 @@ What this means for you:
 What to do:
 
 - Change keys that the panel controls in the panel, not in Dialwarden.
-- Settings that panels often control are marked **Panel-managed** in the
-  typed editor and shown read-only, on every server. The list is per game in
-  [games/](games/). An owner or admin can still change them in the raw
-  editor, but on a panel server the panel will write its value back.
+- Settings that panels often control are marked **Panel-managed** and
+  shown read-only in the typed editor (the server does not enforce it), on
+  every server. The list is per game in [games/](games/). They can still be
+  changed outside the typed editor, for example by an owner or admin in the
+  raw editor or through the API, but on a panel server the panel will write
+  its value back.
 - A key that is not marked can still be one your panel's egg rewrites. Check
   the egg's configuration in the panel, and look at the history after the
   next start.
@@ -47,7 +49,7 @@ Use the panel's built-in SFTP:
 
 1. Find the SFTP address, port and user name on the server's page in the
    panel. The password is usually your panel password.
-2. In Dialwarden, Servers, Add server: choose SFTP, enter the address, port
+2. In Dialwarden, Fleet, **Add server**: choose SFTP, enter the address, port
    and user name, tick **Panel SFTP with a password** and enter the password.
 3. Leave Server folder empty: the panel's SFTP account starts in the server's
    own folder.
