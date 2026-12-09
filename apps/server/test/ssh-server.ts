@@ -2,9 +2,16 @@
 // host key and confinement threat tests of the security review (THE-2398:
 // T5, T6, T7 and T9). It needs no Docker. It counts authentication requests,
 // accepts one password when given one, and hands an authenticated SFTP
-// session to the test. Every key is generated when the test runs.
+// session to the test. It can also accept one public key (the app's instance
+// key, as a game host's authorized_keys does) and record exec requests (an
+// SSH command hook) without running them. Every key is generated when the
+// test runs.
 import type { AddressInfo } from "node:net";
-import ssh2, { type Connection, type SFTPWrapper } from "ssh2";
+import ssh2, {
+  type AuthenticationType,
+  type Connection,
+  type SFTPWrapper,
+} from "ssh2";
 import { publicKeyFingerprint } from "../src/connectors/host-key.js";
 
 export interface HostKeyPair {
@@ -68,14 +75,26 @@ export interface SshServerOptions {
   readonly port?: number;
   /** The one password accepted; without it every login is refused. */
   readonly password?: string;
+  /**
+   * The one public key accepted (an OpenSSH public key line, as in
+   * authorized_keys); the client must sign with it.
+   */
+  readonly authorizedKey?: string;
   /** Serves the SFTP subsystem of a logged-in client. */
   readonly sftp?: (sftp: SFTPWrapper) => void;
+  /**
+   * Answers an exec request (an SSH command hook) with an exit status; the
+   * command is never run. Without it every exec request is refused.
+   */
+  readonly exec?: (command: string) => number;
 }
 
 export interface SshServer {
   readonly port: number;
   /** Authentication requests received so far, of any method. */
   authentications(): number;
+  /** The commands of the exec requests received so far. */
+  execs(): readonly string[];
   close(): Promise<void>;
 }
 
@@ -83,6 +102,12 @@ export async function startSshServer(
   options: SshServerOptions,
 ): Promise<SshServer> {
   let authentications = 0;
+  const execs: string[] = [];
+  const authorized =
+    options.authorizedKey === undefined
+      ? null
+      : ssh2.utils.parseKey(options.authorizedKey);
+  if (authorized instanceof Error) throw authorized;
   const clients = new Set<Connection>();
   const server = new ssh2.Server(
     { hostKeys: [options.hostKey.privateKey] },
@@ -97,14 +122,35 @@ export async function startSshServer(
       client.on("error", () => undefined);
       client.on("authentication", (context) => {
         authentications += 1;
+        const methods: AuthenticationType[] =
+          authorized === null ? ["password"] : ["publickey"];
         if (
           context.method === "password" &&
           options.password !== undefined &&
           context.password === options.password
         ) {
           context.accept();
+        } else if (
+          context.method === "publickey" &&
+          authorized !== null &&
+          context.key.algo === authorized.type &&
+          context.key.data.equals(authorized.getPublicSSH())
+        ) {
+          // Without a signature the client only asks whether the key would
+          // do; with one, the signature over the session must verify.
+          if (context.signature === undefined) context.accept();
+          else if (
+            context.blob !== undefined &&
+            authorized.verify(
+              context.blob,
+              context.signature,
+              context.hashAlgo,
+            ) === true
+          ) {
+            context.accept();
+          } else context.reject(methods);
         } else {
-          context.reject(["password"]);
+          context.reject(methods);
         }
       });
       client.on("ready", () => {
@@ -113,6 +159,16 @@ export async function startSshServer(
           channel.on("sftp", (acceptSftp) => {
             const sftp = acceptSftp();
             options.sftp?.(sftp);
+          });
+          channel.on("exec", (acceptExec, rejectExec, info) => {
+            execs.push(info.command);
+            if (options.exec === undefined) {
+              rejectExec();
+              return;
+            }
+            const stream = acceptExec();
+            stream.exit(options.exec(info.command));
+            stream.end();
           });
         });
       });
@@ -126,6 +182,7 @@ export async function startSshServer(
   return {
     port,
     authentications: () => authentications,
+    execs: () => [...execs],
     close: async () => {
       for (const client of clients) client.end();
       await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -3,6 +3,7 @@
 // (in-process, through inject); the task client is a stand-in that records
 // its arguments.
 import { afterEach, describe, expect, it } from "vitest";
+import { fetchFor } from "../../../apps/server/test/fetch-inject.ts";
 import {
   headersOf,
   setupOwner,
@@ -44,26 +45,6 @@ afterEach(async () => {
   await current?.close();
   current = undefined;
 });
-
-/** fetch for the seed, answered by the app through inject; keeps requests. */
-function fetchFor(app, requests = []) {
-  return async (url, init = {}) => {
-    const { pathname } = new URL(url);
-    requests.push({ method: init.method ?? "GET", pathname, init });
-    const res = await app.inject({
-      method: init.method ?? "GET",
-      url: pathname,
-      headers: init.headers,
-      payload: init.body,
-    });
-    const type = res.headers["content-type"] ?? "application/json";
-    const headers = new Headers({ "content-type": String(type) });
-    for (const cookie of [res.headers["set-cookie"] ?? []].flat()) {
-      headers.append("set-cookie", String(cookie));
-    }
-    return new Response(res.body, { status: res.statusCode, headers });
-  };
-}
 
 /** The task client stand-in and the seed's dependencies around one app. */
 function harness(app) {
