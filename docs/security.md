@@ -256,8 +256,9 @@ once. A user without a name, or whose name is an e-mail address, shows as
 **User** and the start of the user id. A user who is gone shows as their
 stored label, or as **Former user** when that label is an address; an
 erased person shows as their erased label. Outside the Users page and the
-Audit log, which the owner and admins use, an e-mail address appears only in
-the person's own header and account menu, when they have no name.
+Audit log, which the owner and admins use, an e-mail address appears only to
+the person it belongs to: in their account menu and on their Profile page,
+and in the header instead of a name when they have none.
 
 The Audit log is the exception: it is the security record, so it keeps the
 account's e-mail address.

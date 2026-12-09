@@ -1,6 +1,7 @@
 // Run by the e2e CI job only: generates a throwaway Ed25519 pair, writes the
 // public key into the production slot of the from-source build (packages/
-// entitlement/keys/production.pub, never committed) and signs one customer
+// entitlement/keys/production.pub, overwritten only in the CI from-source
+// workspace; the committed real key is untouched) and signs one customer
 // licence token the paid spec enters through the licence page, the way a
 // customer does. The shipped image trusts no test key: this file writes the
 // slot in the CI workspace only, and the private key never leaves the job.
