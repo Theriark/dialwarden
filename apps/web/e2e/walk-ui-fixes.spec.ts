@@ -64,7 +64,7 @@ test("a preset leaves the panel's settings out and says so", async ({
   const create = page.getByRole("alertdialog", { name: "Create a preset" });
   await expect(
     create.getByText(
-      /Settings the hosting panel manages \(such as the name, ports and slots\) are not saved\./,
+      /Settings the hosting panel manages \(such as the name, ports and slots\) and settings of this one server \(such as an instance number or a save folder\) are not saved\./,
     ),
   ).toBeVisible();
   await create.getByLabel("From server").selectOption(SERVER);
