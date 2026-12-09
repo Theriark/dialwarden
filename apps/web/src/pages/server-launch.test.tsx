@@ -4,7 +4,7 @@
 // grant gets disabled flags, no save bar and a sentence about the grant,
 // while the owner edits a flag and gets the save bar (P10-B2 review L1,
 // test check G1).
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { entitlement, OWNER } from "../test/fixtures";
 import {
@@ -13,6 +13,7 @@ import {
   stubViewport,
   type Handler,
 } from "../test/render";
+import { dialogWorld, textDraft } from "../test/change-set";
 import { startRouter } from "../test/start";
 
 afterEach(resetAfterEach);
@@ -194,5 +195,30 @@ describe("ServerLaunchPage", () => {
     expect(
       screen.getByRole("button", { name: "Review and save" }),
     ).toBeTruthy();
+  });
+
+  // #59 T2 (H1-b): the save dialog heads the text diff with the file's
+  // name ("launch.txt"), never the pack id ("launch").
+  it("names the file in the save dialog's diff heading", async () => {
+    stubViewport(1280);
+    stubWorld("owner", "write", ([method, path]) => {
+      if (method === "POST" && path === "/api/v1/servers/home/change-sets") {
+        return { status: 201, body: textDraft("home", "launch") };
+      }
+      return dialogWorld("home", method, path);
+    });
+    startRouter("/servers/home/launch");
+    const port = (await screen.findByLabelText(
+      "Game port",
+    )) as HTMLInputElement;
+    fireEvent.change(port, { target: { value: "7778" } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Review and save" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Save these changes?",
+    });
+    expect(within(dialog).getByText("launch.txt")).toBeTruthy();
+    expect(within(dialog).queryByText("launch")).toBeNull();
   });
 });

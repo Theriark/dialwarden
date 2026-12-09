@@ -3,7 +3,7 @@
 // with the empty value, so Create and Apply with diff stay off until a real
 // choice (live check F12), and a preset the server already holds answers in
 // plain words instead of the raw 422 (live check F11).
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { entitlement, OWNER } from "../test/fixtures";
 import {
@@ -12,6 +12,7 @@ import {
   stubViewport,
   type Handler,
 } from "../test/render";
+import { dialogWorld, textDraft } from "../test/change-set";
 import { startRouter } from "../test/start";
 
 afterEach(resetAfterEach);
@@ -164,6 +165,52 @@ describe("PresetsPage", () => {
     await waitFor(() => {
       expect(screen.queryByText(/answered 422/)).toBeNull();
     });
+  });
+
+  // #59 T2 (H1-b): the save dialog of a preset apply heads the text diff
+  // with the file's name from the pack, for the server's system.
+  it("names the file in the save dialog of a preset apply", async () => {
+    stubViewport(1280);
+    stubWorld(([method, path]) => {
+      if (method === "POST" && path === "/api/v1/presets/p1/apply") {
+        return {
+          status: 200,
+          body: { ...textDraft("home", "settings", "preset"), skipped: [] },
+        };
+      }
+      if (method === "GET" && path === "/api/v1/games/testpack/settings-meta") {
+        return {
+          status: 200,
+          body: {
+            displayName: "Test Pack",
+            version: "1.0.0",
+            settings: [],
+            files: [
+              {
+                id: "settings",
+                paths: { linux: ["Pal/PalWorldSettings.ini"] },
+                adapter: "ini",
+                applyPolicy: "anytime",
+              },
+            ],
+          },
+        };
+      }
+      return dialogWorld("home", method, path);
+    });
+    startRouter("/presets");
+    const select = (await screen.findByLabelText(
+      "Apply to",
+    )) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "home" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply with diff" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Save these changes?",
+    });
+    expect(
+      await within(dialog).findByText("PalWorldSettings.ini"),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText("settings")).toBeNull();
   });
 
   it("labels a stopped-only file in the save dialog of a preset apply", async () => {
