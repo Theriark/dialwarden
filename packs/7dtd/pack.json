@@ -638,7 +638,7 @@
       "max": 256,
       "group": "Admin interfaces",
       "perServer": true,
-      "description": "Path that moves saves and generated worlds. The demo sets it inside the server root; empty uses the user profile instead.",
+      "description": "Path that moves saves and generated worlds, for example to a folder inside the server root; empty uses the user profile instead.",
       "restartRequired": true
     },
     {

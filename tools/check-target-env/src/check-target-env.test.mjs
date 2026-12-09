@@ -93,15 +93,17 @@ describe("checkEnvText", () => {
     });
   });
 
-  it("stage allows DEMO_SEED and the development licence (the plan sets them)", () => {
-    const text = "DEMO_SEED=true\nDIALWARDEN_LICENCE=x\nLOG_LEVEL=info\n";
-    expect(checkEnvText(text, "stage").ok).toBe(true);
-    expect(
-      checkEnvText(`${text}DEV_SEED_OWNER_PASSWORD=y\n`, "stage"),
-    ).toMatchObject({
-      ok: false,
-      offending: ["DEV_SEED_OWNER_PASSWORD"],
-    });
+  it("stage and development refuse DEMO_SEED=true, allow a licence (9 Dec)", () => {
+    const text = "DEMO_SEED=false\nDIALWARDEN_LICENCE=x\nLOG_LEVEL=info\n";
+    for (const scope of ["stage", "development"]) {
+      expect(checkEnvText(text, scope).ok, scope).toBe(true);
+      expect(
+        checkEnvText(`${text}DEV_SEED_OWNER_PASSWORD=y\n`, scope),
+      ).toMatchObject({ ok: false, offending: ["DEV_SEED_OWNER_PASSWORD"] });
+      expect(
+        checkEnvText("DEMO_SEED=TRUE\nDIALWARDEN_LICENCE=x\n", scope),
+      ).toMatchObject({ ok: false, offending: ["DEMO_SEED=true"] });
+    }
   });
 
   it("hands values to the masker without keeping them", () => {
@@ -121,12 +123,12 @@ describe("fixture mode", () => {
       ),
     ).toBe(1);
     expect(sink.out.stdout).toMatch(
-      /::error::G1\.7: .* carries DEV_SEED_OWNER_PASSWORD, a Development-only setting that must not be on production/,
+      /::error::G1\.7: .* carries DEV_SEED_OWNER_PASSWORD, a setting that must not be on production/,
     );
     expect(sink.all()).not.toContain("synthetic-fixture-value");
   });
 
-  it("the development fixture fails on Stage for the seed owner only", async () => {
+  it("the old development fixture fails on Stage for the seed owner and the demo", async () => {
     const sink = io();
     expect(
       await main(
@@ -135,21 +137,39 @@ describe("fixture mode", () => {
       ),
     ).toBe(1);
     expect(sink.out.stderr).toMatch(
-      /DEV_SEED_OWNER_EMAIL, DEV_SEED_OWNER_PASSWORD\n$/,
+      /DEV_SEED_OWNER_EMAIL, DEV_SEED_OWNER_PASSWORD, DEMO_SEED=true\n$/,
     );
-    expect(sink.all()).not.toMatch(/DIALWARDEN_LICENCE|DEMO_SEED/);
+    expect(sink.all()).not.toMatch(/DIALWARDEN_LICENCE/);
+  });
+
+  it("demo servers fail Stage and Development, never the licence", async () => {
+    for (const scope of ["stage", "development"]) {
+      const sink = io();
+      expect(
+        await main(
+          ["--scope", scope, "--fixture", fixture("dirty-demo-seed.env")],
+          sink,
+        ),
+      ).toBe(1);
+      expect(sink.out.stdout).toContain(
+        `carries DEMO_SEED=true, a setting that must not be on ${scope}`,
+      );
+      expect(sink.out.stderr).toMatch(/refused for \w+: DEMO_SEED=true\n$/);
+      expect(sink.all()).not.toContain("synthetic-fixture-value");
+    }
   });
 
   it("clean fixtures pass", async () => {
     for (const [scope, file] of [
       ["production", "clean-production.env"],
       ["stage", "clean-stage.env"],
+      ["development", "clean-stage.env"],
     ]) {
       const sink = io();
       expect(
         await main(["--scope", scope, "--fixture", fixture(file)], sink),
       ).toBe(0);
-      expect(sink.out.stdout).toMatch(/no Development-only setting/);
+      expect(sink.out.stdout).toMatch(/no refused setting/);
     }
   });
 
@@ -233,7 +253,7 @@ describe("live mode (fake Dokploy)", () => {
 
   it("a clean target passes", async () => {
     const { fetchImpl } = dokploy(
-      "DEMO_SEED=true\nDIALWARDEN_LICENCE=x\nLOG_LEVEL=info\n",
+      "DEMO_SEED=false\nDIALWARDEN_LICENCE=x\nLOG_LEVEL=info\n",
     );
     const sink = io();
     expect(

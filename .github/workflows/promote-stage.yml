@@ -206,13 +206,11 @@ jobs:
           # Dry run and real run, before the tests and any write. The fixture
           # self-test proves the check (a dirty fixture fails, a clean one passes),
           # then the Stage application's variable NAMES are read (never values;
-          # fail closed on any read error). Stage scope refuses DEV_SEED_OWNER_EMAIL
-          # and DEV_SEED_OWNER_PASSWORD. DEMO_SEED=true and DIALWARDEN_LICENCE (the
-          # dev_licence kind) are allowed on Stage because the dev work plan sets
-          # both there: P0 "renames it DEMO_SEED and sets it for both environments"
-          # so Stage has demo servers for the QA cards, and P1-C runs dokploy_prepare
-          # with DIALWARDEN_LICENCE "for Development and for Stage". Release keeps
-          # the strict Production scope.
+          # fail closed on any read error). Stage scope refuses DEV_SEED_OWNER_EMAIL,
+          # DEV_SEED_OWNER_PASSWORD and DEMO_SEED=true: Stage is production
+          # preparation (Ruben, 9 Dec), so no demo servers. DIALWARDEN_LICENCE stays
+          # allowed, because a customer licence may be set through the environment.
+          # Release keeps the strict Production scope.
           node tools/check-target-env/src/check-target-env.mjs --self-test
           node tools/check-target-env/src/check-target-env.mjs --scope stage --application-id "${STAGE_APPLICATION_ID}"
 
@@ -397,8 +395,8 @@ jobs:
         run: |
           set -euo pipefail
           # Before the tag, the image tags and the deploy. Same Stage scope as the
-          # plan job: DEV_SEED_OWNER_* are refused; DEMO_SEED and DIALWARDEN_LICENCE
-          # are set on Stage by the dev work plan (P0, P1-C), so they are allowed.
+          # plan job: DEV_SEED_OWNER_* and DEMO_SEED=true are refused;
+          # DIALWARDEN_LICENCE is allowed (a customer licence by env).
           node tools/check-target-env/src/check-target-env.mjs --scope stage --application-id "${STAGE_APPLICATION_ID}"
 
       - name: Create or reuse the annotated release candidate tag

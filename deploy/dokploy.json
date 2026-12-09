@@ -5,14 +5,10 @@
     {"name": "APP_SECRET_KEY", "kind": "hex64"},
     {"name": "SESSION_SECRET", "kind": "hex64"},
     {"name": "BASE_URL", "kind": "base_url"},
-    {"name": "DEMO_SEED", "kind": "literal", "value": "true"},
+    {"name": "DEMO_SEED", "kind": "literal", "value": "false"},
     {"name": "TRUSTED_PROXIES", "kind": "literal", "value": "172.31.1.0/24,172.17.0.1"},
     {"name": "LOG_LEVEL", "kind": "literal", "value": "info"},
-    {"name": "DIALWARDEN_LICENCE", "kind": "dev_licence", "value": "DW1"},
-    {"name": "DEV_SEED_OWNER_EMAIL", "kind": "literal", "value": "owner@dialwarden.test"},
-    {"name": "DEV_SEED_OWNER_PASSWORD", "kind": "token24"}
+    {"name": "BACKUP_SCHEDULE", "kind": "literal", "value": "2000-01-01T00:00:00"}
   ],
-  "browserAccounts": [
-    {"email": "owner@dialwarden.test", "label": "owner", "passwordEnv": "DEV_SEED_OWNER_PASSWORD"}
-  ]
+  "browserAccounts": []
 }

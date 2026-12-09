@@ -16,31 +16,24 @@
 // What fails, by scope:
 // - production (release.yml): DEV_SEED_OWNER_EMAIL, DEV_SEED_OWNER_PASSWORD,
 //   DEMO_SEED=true and DIALWARDEN_LICENCE. DIALWARDEN_LICENCE is the env name
-//   deploy/dokploy.json gives the `dev_licence` kind; Dokploy shows only the
+//   deploy/dokploy.json gave the `dev_licence` kind; Dokploy shows only the
 //   name, so the name is what is matched.
-// - stage (promote-stage.yml): DEV_SEED_OWNER_EMAIL and DEV_SEED_OWNER_PASSWORD
-//   only. The dev work plan sets DEMO_SEED and the development licence on
-//   Stage on purpose, so they are allowed there and nowhere else:
-//     P0: "Decision: P0 renames it DEMO_SEED and sets it for both
-//     environments. Without it Stage would have no demo servers and the QA
-//     cards could not be checked."
-//     P1-C: "add DIALWARDEN_LICENCE (kind dev_licence, value DW1) to
-//     deploy/dokploy.json, and run dokploy_prepare for Development and for
-//     Stage."
-//     Runtime table: "DIALWARDEN_LICENCE  dev_licence, value DW1  yes  yes
-//     Signed by the broker with the development key ...; labels Theriark
-//     Development and Theriark Stage".
+// - stage (promote-stage.yml) and development: DEV_SEED_OWNER_EMAIL,
+//   DEV_SEED_OWNER_PASSWORD and DEMO_SEED=true. Ruben's rule (9 Dec):
+//   Development and Stage are production preparation, so no demo servers and
+//   no seeded owner. DIALWARDEN_LICENCE stays allowed there, because a
+//   customer licence may be set through the environment.
 //
 // Fail closed: a Dokploy read error, an answer that is not JSON, an empty or
 // missing env, a line that is not NAME=VALUE, or an answer for another
 // application id all fail; the check never passes without having read names.
 //
 // Usage:
-//   check-target-env.mjs --scope stage|production --application-id ID
+//   check-target-env.mjs --scope stage|production|development --application-id ID
 //       reads DOKPLOY_URL, DOKPLOY_API_KEY, CF_ACCESS_CLIENT_ID and
 //       CF_ACCESS_CLIENT_SECRET from the environment (the existing stage
 //       environment secrets) and reads application.one.
-//   check-target-env.mjs --scope stage|production --fixture FILE
+//   check-target-env.mjs --scope stage|production|development --fixture FILE
 //       checks a NAME=VALUE file instead of a live target.
 //   check-target-env.mjs --self-test
 //       runs the committed fixtures: dirty ones must fail with the expected
@@ -60,10 +53,14 @@ export const SCOPES = {
     ],
     demoSeed: false,
   },
-  // DEMO_SEED and DIALWARDEN_LICENCE are allowed on Stage by the plan (above).
+  // DIALWARDEN_LICENCE is allowed on Stage and Development (above).
   stage: {
     names: ["DEV_SEED_OWNER_EMAIL", "DEV_SEED_OWNER_PASSWORD"],
-    demoSeed: true,
+    demoSeed: false,
+  },
+  development: {
+    names: ["DEV_SEED_OWNER_EMAIL", "DEV_SEED_OWNER_PASSWORD"],
+    demoSeed: false,
   },
 };
 
@@ -255,8 +252,20 @@ const FIXTURES = new URL("../fixtures/", import.meta.url);
 export const SELF_TEST = [
   { file: "clean-production.env", scope: "production", expect: [] },
   { file: "clean-stage.env", scope: "stage", expect: [] },
+  { file: "clean-stage.env", scope: "development", expect: [] },
   {
     file: "clean-stage.env",
+    scope: "production",
+    expect: ["DIALWARDEN_LICENCE"],
+  },
+  { file: "dirty-demo-seed.env", scope: "stage", expect: ["DEMO_SEED=true"] },
+  {
+    file: "dirty-demo-seed.env",
+    scope: "development",
+    expect: ["DEMO_SEED=true"],
+  },
+  {
+    file: "dirty-demo-seed.env",
     scope: "production",
     expect: ["DIALWARDEN_LICENCE", "DEMO_SEED=true"],
   },
@@ -267,13 +276,31 @@ export const SELF_TEST = [
   },
   {
     file: "dirty-seed-owner.env",
+    scope: "development",
+    expect: ["DEV_SEED_OWNER_EMAIL", "DEV_SEED_OWNER_PASSWORD"],
+  },
+  {
+    file: "dirty-seed-owner.env",
     scope: "production",
     expect: ["DEV_SEED_OWNER_EMAIL", "DEV_SEED_OWNER_PASSWORD"],
   },
   {
     file: "dirty-development.env",
     scope: "stage",
-    expect: ["DEV_SEED_OWNER_EMAIL", "DEV_SEED_OWNER_PASSWORD"],
+    expect: [
+      "DEV_SEED_OWNER_EMAIL",
+      "DEV_SEED_OWNER_PASSWORD",
+      "DEMO_SEED=true",
+    ],
+  },
+  {
+    file: "dirty-development.env",
+    scope: "development",
+    expect: [
+      "DEV_SEED_OWNER_EMAIL",
+      "DEV_SEED_OWNER_PASSWORD",
+      "DEMO_SEED=true",
+    ],
   },
   {
     file: "dirty-development.env",
@@ -290,13 +317,13 @@ export const SELF_TEST = [
 function report(io, label, scope, result) {
   if (result.ok) {
     io.stdout.write(
-      `check-target-env: ${label}: ${result.count} variable names read; no Development-only setting for ${scope}\n`,
+      `check-target-env: ${label}: ${result.count} variable names read; no refused setting for ${scope}\n`,
     );
     return 0;
   }
   for (const entry of result.offending) {
     io.stdout.write(
-      `::error::G1.7: ${label} carries ${entry}, a Development-only setting that must not be on ${scope}. Remove it from the target application before deploying.\n`,
+      `::error::G1.7: ${label} carries ${entry}, a setting that must not be on ${scope}. Remove it from the target application before deploying.\n`,
     );
   }
   io.stderr.write(
@@ -355,7 +382,7 @@ export async function main(
     (fixture === undefined) === (applicationId === undefined)
   ) {
     io.stderr.write(
-      "usage: check-target-env --scope stage|production (--application-id ID | --fixture FILE) | --self-test\n",
+      "usage: check-target-env --scope stage|production|development (--application-id ID | --fixture FILE) | --self-test\n",
     );
     return 2;
   }

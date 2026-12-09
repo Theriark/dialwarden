@@ -127,6 +127,7 @@ export const systemStatus: SystemStatus = {
   },
   backups: {
     running: false,
+    nextRun: "2026-11-22T03:30:00.000Z",
     schedule: "30 3 * * *",
     timezone: "Europe/Lisbon",
   },

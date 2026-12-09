@@ -173,6 +173,8 @@ export interface SystemStatus {
   };
   backups: {
     running: boolean;
+    /** When the daily backup runs next; null when it never will. */
+    nextRun?: string | null;
     schedule: string;
     timezone: string;
   };

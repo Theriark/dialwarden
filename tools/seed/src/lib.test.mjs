@@ -21,6 +21,7 @@ import {
   ensureInAppChannel,
   generatePassword,
   main,
+  parseSeedArgs,
   PASSWORD_ALPHABET,
   SeedError,
   variableNames,
@@ -31,6 +32,11 @@ const STAGE_URL = "https://stg-dialwarden.theriark.dev";
 const NAMES = ["DIALWARDEN_DEV_OWNER_EMAIL", "DIALWARDEN_DEV_OWNER_PASSWORD"];
 /** A token of the right form that no app holds. */
 const UNKNOWN_TOKEN = "0".repeat(64);
+const TEAM_ENV = {
+  DIALWARDEN_SEED_ADMIN_EMAIL: "admin@theriark.dev",
+  DIALWARDEN_SEED_EDITOR_EMAIL: "editor@theriark.dev",
+  DIALWARDEN_SEED_VIEWER_EMAIL: "viewer@theriark.dev",
+};
 let current;
 
 afterEach(async () => {
@@ -91,6 +97,7 @@ describe("seed-accounts", () => {
     const { calls, deps, requests, text } = harness(current.app);
     const token = setupTokenOf(current.app);
     const args = ["--base-url", DEV_URL, "--env", "dev"];
+    args.push("--email", "owner@theriark.dev");
     const code = await main([...args, "--setup-token", token], deps);
     expect(code).toBe(0);
     // Threat test T4.6 (THE-2134): the setup call carries the setup token.
@@ -116,13 +123,18 @@ describe("seed-accounts", () => {
     });
     expect(login.statusCode).toBe(200);
     expect(login.json().user.role).toBe("owner");
+    // PR-A: the name the app shows is a plain role name.
+    expect(login.json().user.name).toBe("Owner");
   });
 
   it("stops before registering anything when the owner exists", async () => {
     current = await testApp();
     await setupOwner(current.app);
     const { calls, deps, text } = harness(current.app);
-    deps.env = { DIALWARDEN_SETUP_TOKEN: UNKNOWN_TOKEN };
+    deps.env = {
+      DIALWARDEN_SETUP_TOKEN: UNKNOWN_TOKEN,
+      DIALWARDEN_SEED_OWNER_EMAIL: "owner@theriark.dev",
+    };
     const code = await main(["--base-url", DEV_URL, "--env", "dev"], deps);
     expect(code).toBe(1);
     expect(calls).toHaveLength(0);
@@ -201,6 +213,7 @@ describe("seed-accounts", () => {
     deps.env = {
       DIALWARDEN_DEV_OWNER_EMAIL: owner.email,
       DIALWARDEN_DEV_OWNER_PASSWORD: owner.password,
+      ...TEAM_ENV,
     };
     const args = ["--base-url", DEV_URL, "--env", "dev", "--team"];
     const code = await main(args, deps);
@@ -223,7 +236,11 @@ describe("seed-accounts", () => {
       const password = valueOf(sent, "--password");
       expect(password).toHaveLength(24);
       expect(text()).not.toContain(password);
-      expect(valueOf(sent, "--email")).toMatch(/@dialwarden\.test$/);
+      expect(valueOf(sent, "--email")).toBe(
+        TEAM_ENV[
+          `DIALWARDEN_SEED_${valueOf(sent, "--label").toUpperCase()}_EMAIL`
+        ],
+      );
       const login = await app.inject({
         method: "POST",
         url: "/api/v1/auth/login",
@@ -247,6 +264,14 @@ describe("seed-accounts", () => {
       four.map((server) => ({ server, level: "read" })),
     );
     expect(grantsOf("admin")).toEqual([]);
+    // PR-A: plain role names, nothing that says seed.
+    const nameOf = (role) =>
+      users.json().items.find((user) => user.role === role).name;
+    expect(["admin", "editor", "viewer"].map(nameOf)).toEqual([
+      "Admin",
+      "Editor",
+      "Viewer",
+    ]);
 
     // phase-report-09 G3: the in-app channel is made once.
     expect(text()).toContain("in-app channel made");
@@ -281,6 +306,12 @@ describe("seed-accounts", () => {
       "--owner-email",
       owner.email,
       "--owner-password-stdin",
+      "--admin-email",
+      "admin@theriark.dev",
+      "--editor-email",
+      "editor@theriark.dev",
+      "--viewer-email",
+      "viewer@theriark.dev",
     ];
     expect(await main(args, deps), text()).toBe(0);
     expect(calls.map((sent) => valueOf(sent, "--label"))).toEqual([
@@ -313,6 +344,7 @@ describe("seed-accounts", () => {
     deps.env = {
       DIALWARDEN_DEV_OWNER_EMAIL: owner.email,
       DIALWARDEN_DEV_OWNER_PASSWORD: owner.password,
+      ...TEAM_ENV,
     };
     const args = ["--base-url", DEV_URL, "--env", "dev", "--team"];
     expect(await main(args, deps), text()).toBe(1);
@@ -343,6 +375,67 @@ describe("seed-accounts", () => {
     expect(text()).toContain("DIALWARDEN_DEV_OWNER_EMAIL");
     expect(requests).toHaveLength(0);
     expect(calls).toHaveLength(0);
+  });
+
+  // PR-A: no built-in address; every one comes from the operator.
+  it("needs each address from the operator and refuses test domains", async () => {
+    const token = "a".repeat(64);
+    const owner = harness(null);
+    owner.deps.env = { DIALWARDEN_SETUP_TOKEN: token };
+    const args = ["--base-url", STAGE_URL, "--env", "stage"];
+    expect(await main(args, owner.deps)).toBe(2);
+    expect(owner.text()).toContain(
+      "the owner address is required: --email or DIALWARDEN_SEED_OWNER_EMAIL",
+    );
+    expect(owner.requests).toHaveLength(0);
+    expect(owner.calls).toHaveLength(0);
+    for (const address of [
+      "owner@dialwarden.test",
+      "owner@acme.example",
+      "owner@host.invalid",
+      "owner@box.localhost",
+    ]) {
+      const refused = harness(null);
+      refused.deps.env = { DIALWARDEN_SETUP_TOKEN: token };
+      expect(await main([...args, "--email", address], refused.deps)).toBe(2);
+      expect(refused.text()).toContain("reserved test domain");
+      expect(refused.requests).toHaveLength(0);
+    }
+    const malformed = harness(null);
+    malformed.deps.env = { DIALWARDEN_SETUP_TOKEN: token };
+    expect(await main([...args, "--email", "owner"], malformed.deps)).toBe(2);
+    expect(malformed.text()).toContain("not an e-mail address");
+    expect(
+      parseSeedArgs([...args], {
+        DIALWARDEN_SETUP_TOKEN: token,
+        DIALWARDEN_SEED_OWNER_EMAIL: " owner@theriark.dev ",
+      }).email,
+    ).toBe("owner@theriark.dev");
+    // The argument wins over the variable.
+    expect(
+      parseSeedArgs([...args, "--email", "boss@theriark.dev"], {
+        DIALWARDEN_SETUP_TOKEN: token,
+        DIALWARDEN_SEED_OWNER_EMAIL: "owner@theriark.dev",
+      }).email,
+    ).toBe("boss@theriark.dev");
+
+    // --team: each role needs its address before any request.
+    for (const missing of Object.keys(TEAM_ENV)) {
+      const team = harness(null);
+      const env = Object.fromEntries(
+        Object.entries(TEAM_ENV).filter(([name]) => name !== missing),
+      );
+      team.deps.env = {
+        DIALWARDEN_DEV_OWNER_EMAIL: "owner@theriark.dev",
+        DIALWARDEN_DEV_OWNER_PASSWORD: "pw",
+        ...env,
+      };
+      const teamArgs = ["--base-url", DEV_URL, "--env", "dev", "--team"];
+      expect(await main(teamArgs, team.deps)).toBe(2);
+      expect(team.text()).toContain(missing);
+      expect(team.requests).toHaveLength(0);
+      expect(team.calls).toHaveLength(0);
+    }
   });
 
   it("keeps only variable names from the task client answer", () => {

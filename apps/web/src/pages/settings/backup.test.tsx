@@ -251,6 +251,32 @@ describe("BackupPage", () => {
     expect(screen.queryByText("Idle")).toBeNull();
   });
 
+  it("says when the daily backup runs", async () => {
+    answers(world());
+    renderBackups();
+    await screen.findByText("Every day at 03:30 (Europe/Lisbon)");
+    expect(screen.queryByText(/No automatic backups/)).toBeNull();
+  });
+
+  it("says no automatic backups are scheduled when none will run", async () => {
+    const state = world();
+    state.status = {
+      ...systemStatus,
+      backups: {
+        ...systemStatus.backups,
+        nextRun: null,
+        schedule: "2000-01-01T00:00:00",
+      },
+    };
+    answers(state);
+    renderBackups();
+    await screen.findByText(
+      "No automatic backups are scheduled. Run now takes a backup when you need one.",
+    );
+    expect(screen.queryByText(/2000-01-01/)).toBeNull();
+    expect(screen.queryByText(/Every day at/)).toBeNull();
+  });
+
   it("removes the key banner once the owner acknowledges it", async () => {
     answers(world());
     renderBackups();

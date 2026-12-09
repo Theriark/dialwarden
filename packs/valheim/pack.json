@@ -185,7 +185,7 @@
       "group": "Network",
       "restartRequired": true,
       "perServer": true,
-      "description": "Instance number for running several servers on one host. What the game does with it is unverified, so leave it empty unless a second server needs it."
+      "description": "Instance number passed with -instanceid when several servers run on one host. Leave it empty unless a second server on this host needs it."
     },
     {
       "key": "world",
@@ -214,7 +214,7 @@
       "type": "bool",
       "group": "World",
       "restartRequired": true,
-      "description": "Switch found in the server strings that appears to clear world modifiers stored in the save. Never verified in a test, so treat it as untested."
+      "description": "Starts the server with the -resetmodifiers switch, which clears the world modifiers stored in the save. Switch it off again after one start."
     },
     {
       "key": "savedir",

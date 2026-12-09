@@ -624,7 +624,7 @@
       "unit": "level",
       "group": "Network",
       "restartRequired": true,
-      "description": "Network encryption level for client traffic. Level 0 is used together with secure off for local testing."
+      "description": "Network encryption level for client traffic. Level 0, together with secure off, suits only a private server on a local network."
     },
     {
       "key": "server.maxconnectionsperip",

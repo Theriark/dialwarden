@@ -478,6 +478,34 @@ describe("backup", () => {
     await backups.stop();
   });
 
+  it("turns automatic backups off with a past one-off BACKUP_SCHEDULE", async () => {
+    const instance = await testApp();
+    current = instance;
+    const { app } = instance;
+    const backups = app.ctx.backups;
+    const owner = await setupOwner(app);
+    const nextRun = async () => {
+      const status = await app.inject({
+        method: "GET",
+        url: "/api/v1/system/status",
+        headers: headersOf(owner),
+      });
+      expect(status.statusCode).toBe(200);
+      return (status.json() as { backups: { nextRun: string | null } }).backups
+        .nextRun;
+    };
+    // Not started: nothing is scheduled.
+    expect(await nextRun()).toBeNull();
+    backups.start("30 3 * * *", "Europe/Lisbon");
+    expect(Date.parse(String(await nextRun()))).toBeGreaterThan(Date.now());
+    await backups.stop();
+    // The value Development and Stage use (deploy/dokploy.json): croner reads
+    // it as a date in the past, never fires, and the default is not used.
+    backups.start("2000-01-01T00:00:00", "Europe/Lisbon");
+    expect(await nextRun()).toBeNull();
+    await backups.stop();
+  });
+
   it("exports with a passphrase and imports only into an empty instance", async () => {
     const { app, owner } = await seeded();
     const passphrase = `pp-${randomBytes(12).toString("hex")}`;
