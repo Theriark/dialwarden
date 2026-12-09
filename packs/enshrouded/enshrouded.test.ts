@@ -80,6 +80,19 @@ describe("Enshrouded pack", () => {
     expect(CUSTOM_KEYS).toHaveLength(38);
   });
 
+  it("reads its status from the A2S query port and runs no action", () => {
+    // Dev fleet design 5.1a: the game answers Steam A2S on queryPort itself
+    // (no offset); the query is status only, so no hook action is declared.
+    expect(pack.version).toBe("1.1.0");
+    expect(pack.probes).toEqual([
+      { kind: "a2s", portSetting: "queryPort", players: true },
+    ]);
+    expect(pack.hooksSupported).toEqual([]);
+    const port = pack.settings.find((s) => s.key === "queryPort");
+    expect(port).toMatchObject({ type: "int", unit: "port", default: 15637 });
+    expect(fixture.get("queryPort")).toBe(15637);
+  });
+
   it("finds no issue in its synthetic fixture", () => {
     expect(validate(pack, fixture)).toEqual([]);
   });
