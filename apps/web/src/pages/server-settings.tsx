@@ -31,7 +31,7 @@ import {
   serverSettingsQuery,
   settingsMetaQuery,
 } from "../api/queries";
-import { DeleteServerButton } from "../components/delete-server";
+import { DeleteServerCard } from "../components/delete-server";
 import { PageHeader } from "../components/layout/page-header";
 import { SettingField } from "../components/editor/setting-field";
 import { ReadOnlyNotice } from "../components/read-only-notice";
@@ -379,7 +379,6 @@ export function ServerSettingsPage() {
       <PageHeader
         title={`${server.data.name} settings`}
         description={`${meta.data.displayName} ${meta.data.version} · ${packLine}`}
-        actions={<DeleteServerButton slug={slug} name={server.data.name} />}
       />
       <ServerTabs slug={slug} current="settings" />
       {canWrite ? null : (
@@ -488,6 +487,7 @@ export function ServerSettingsPage() {
           </ul>
         </section>
       ) : null}
+      <DeleteServerCard slug={slug} name={server.data.name} />
       {editable && editedCount > 0 ? (
         <div className="sticky bottom-0 z-20 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface p-4 shadow-card">
           <span className="flex items-center gap-2 text-sm text-fg">

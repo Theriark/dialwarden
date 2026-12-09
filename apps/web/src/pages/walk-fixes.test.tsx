@@ -234,9 +234,23 @@ describe("P10-E walk fixes", () => {
         : undefined,
     );
     const { router } = startRouter("/servers/demo-valheim-2/settings");
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Delete server" }),
-    );
+    const button = await screen.findByRole("button", { name: "Delete server" });
+    // Code Reviewer, PR 51: an outlined button in a Danger zone at the end
+    // of the page, never above the tabs or filled.
+    const zone = button.closest("section");
+    expect(zone?.querySelector("h2")?.textContent).toBe("Danger zone");
+    expect(button.className.split(/\s+/)).not.toContain("bg-error");
+    const tabs = screen.getByRole("navigation", { name: "Server sections" });
+    expect(
+      tabs.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("heading", { name: "Demo Valheim 2 settings" })
+        .closest("header")
+        ?.querySelector("button"),
+    ).toBeFalsy();
+    fireEvent.click(button);
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete Demo Valheim 2?",
     });
@@ -261,6 +275,7 @@ describe("P10-E walk fixes", () => {
     startRouter("/servers/demo-valheim-2/settings");
     await screen.findByRole("heading", { name: "Demo Valheim 2 settings" });
     expect(screen.queryByRole("button", { name: "Delete server" })).toBeNull();
+    expect(screen.queryByText("Danger zone")).toBeNull();
   });
 
   it("opens Raw files to an admin, as the server does (F5)", async () => {

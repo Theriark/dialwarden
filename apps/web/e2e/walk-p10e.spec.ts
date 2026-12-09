@@ -6,7 +6,8 @@
 // adds to delete is gone again.
 //  - F1, F2: every fleet card's name has room at 768 and keeps its title;
 //  - F3: /servers/<slug> opens Settings; an unknown slug says so;
-//  - F4: the owner deletes a server from its Settings page;
+//  - F4: the owner deletes a server from the Danger zone of its Settings
+//    page;
 //  - F5: the admin opens Raw files; F11: the admin's Add server page
 //    never asks for the instance key;
 //  - F7: a malformed licence key is refused in words;
@@ -137,7 +138,23 @@ test("the owner's fleet, server tabs, delete and licence fixes", async ({
   });
   expect(added.status()).toBe(201);
   await page.goto(`/servers/${DOOMED.id}/settings`);
-  await page.getByRole("button", { name: "Delete server" }).click();
+  // The Danger zone at the end of the page, outlined, below the settings.
+  const zone = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Danger zone" }) });
+  const remove = zone.getByRole("button", { name: "Delete server" });
+  await remove.scrollIntoViewIfNeeded();
+  await expect(remove).toBeVisible();
+  const header = page.locator("header").filter({
+    has: page.getByRole("heading", { name: `${DOOMED.name} settings` }),
+  });
+  await expect(
+    header.getByRole("button", { name: "Delete server" }),
+  ).toHaveCount(0);
+  // The whole page: a viewport shot at each width would scroll away.
+  await shootHere(page, "danger-zone");
+  await remove.scrollIntoViewIfNeeded();
+  await remove.click();
   const confirm = page.getByRole("alertdialog", {
     name: `Delete ${DOOMED.name}?`,
   });

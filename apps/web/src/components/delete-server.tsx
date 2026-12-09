@@ -1,7 +1,9 @@
 // Delete server (P10-E walk F4): the owner removes a server from Dialwarden
-// (DELETE /api/v1/servers/:slug, owner only). A confirm dialog names the
-// server and says what goes with it; then the Fleet, with a toast. The game
-// server and its files are not touched.
+// (DELETE /api/v1/servers/:slug, owner only). It sits in a Danger zone at
+// the end of the server's Settings page, outlined rather than filled, so it
+// is never the first control on the page (Code Reviewer, PR 51). A confirm
+// dialog names the server and says what goes with it; then the Fleet, with
+// a toast. The game server and its files are not touched.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
@@ -12,10 +14,11 @@ import { p4keys } from "../api/queries";
 import { useIsOwner } from "../api/session";
 import { Alert } from "./ui/alert";
 import { Button } from "./ui/button";
+import { Card } from "./ui/card";
 import { ConfirmDialog } from "./ui/dialog";
 import { useToast } from "./ui/toast";
 
-export function DeleteServerButton({
+export function DeleteServerCard({
   slug,
   name,
 }: {
@@ -44,17 +47,23 @@ export function DeleteServerButton({
   });
   if (!isOwner) return null;
   return (
-    <>
-      <Button
-        variant="destructive"
-        icon={<Trash2 className="size-4" aria-hidden="true" />}
-        onClick={() => {
-          remove.reset();
-          setOpen(true);
-        }}
-      >
-        Delete server
-      </Button>
+    <Card
+      title="Danger zone"
+      description="Delete this server from Dialwarden. Its history, stored versions, hooks and grants go with it; the game server and its files stay as they are."
+      className="mt-6"
+    >
+      <div>
+        <Button
+          variant="destructive-outline"
+          icon={<Trash2 className="size-4" aria-hidden="true" />}
+          onClick={() => {
+            remove.reset();
+            setOpen(true);
+          }}
+        >
+          Delete server
+        </Button>
+      </div>
       <ConfirmDialog
         open={open}
         onOpenChange={(next) => {
@@ -73,6 +82,6 @@ export function DeleteServerButton({
           <Alert kind="error">{errorMessage(remove.error)}</Alert>
         ) : null}
       </ConfirmDialog>
-    </>
+    </Card>
   );
 }
