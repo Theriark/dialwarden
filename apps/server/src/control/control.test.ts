@@ -539,4 +539,34 @@ describe("pack hook actions", () => {
     const over = { ...pack, hooksSupported: ["save", "stop", "restart"] };
     expect(packActions(over as Pack)).toEqual(["save"]);
   });
+
+  /** A console probe that maps both a save and a stop command. */
+  const webRcon: Probe = {
+    kind: "rustWebRcon",
+    portSetting: "RconPort",
+    passwordSetting: "RconPassword",
+    allow: ["server.save", "quit"],
+    saveCommand: "server.save",
+    stopCommand: "quit",
+  };
+
+  // PR 52 T1 (H7): the pack client is the first probe with any action, so an
+  // action-less probe before it (an A2S query) does not hide it.
+  it("takes the actions of the first probe that has any", () => {
+    const a2s: Probe = { kind: "a2s", portSetting: "RconPort" };
+    const pack = {
+      ...palworld,
+      probes: [a2s, webRcon],
+      hooksSupported: ["save", "stop"],
+    };
+    expect(packActions(pack as Pack)).toEqual(["save", "stop"]);
+  });
+
+  // PR 52 T1 (H5): the client runs stop, but the pack declares only save, so
+  // stop is neither reported nor run.
+  it("reports only the actions the pack declares", () => {
+    const pack = { ...palworld, probes: [webRcon], hooksSupported: ["save"] };
+    expect(probeActions(webRcon)).toEqual(["save", "stop"]);
+    expect(packActions(pack as Pack)).toEqual(["save"]);
+  });
 });

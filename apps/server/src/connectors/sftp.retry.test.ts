@@ -152,7 +152,8 @@ describe("SFTP retry after a dropped connection", () => {
     plan("denied", "answers");
     await expect(connector().read("a.ini")).rejects.toMatchObject({
       code: "Connection",
-      message: "a.ini: permission denied",
+      message:
+        "The path a.ini: permission denied. Check that the SSH user may read and write it.",
     });
     expect(fake.connects).toBe(1);
   });

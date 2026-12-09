@@ -14,7 +14,12 @@ import { hostKeyId, type HostKeyId } from "./host-key.js";
 import { InstanceKey, KnownHosts, type PinnedHostKey } from "./keys.js";
 import { LocalConnector } from "./local.js";
 import { SftpConnector, type SftpAuth } from "./sftp.js";
-import { ConnectorError, SSH_UNREACHABLE, type Connector } from "./types.js";
+import {
+  ConnectorError,
+  PANEL_PASSWORD_MISSING,
+  SSH_UNREACHABLE,
+  type Connector,
+} from "./types.js";
 
 export type ConnectionSpec =
   | { readonly kind: "local"; readonly root: string }
@@ -76,7 +81,7 @@ export class ConnectorService {
     let auth: SftpAuth;
     if (spec.panel) {
       if (spec.password === undefined || spec.password === "") {
-        throw new ConnectorError("Connection", "panel SFTP needs a password");
+        throw new ConnectorError("Connection", PANEL_PASSWORD_MISSING);
       }
       auth = { method: "password", password: spec.password };
     } else {

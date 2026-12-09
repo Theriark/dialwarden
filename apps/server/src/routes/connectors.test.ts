@@ -27,6 +27,11 @@ import {
   type SshServer,
 } from "../../test/ssh-server.js";
 import { publicKeyFingerprint } from "../connectors/host-key.js";
+import {
+  PANEL_PASSWORD_MISSING,
+  SSH_LOGIN_REFUSED,
+  SSH_UNREACHABLE,
+} from "../connectors/types.js";
 
 /* eslint-disable security/detect-non-literal-fs-filename -- temporary test folders */
 
@@ -327,6 +332,83 @@ describe("connector endpoints", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ ok: false, error: "Connection" });
+  });
+
+  // PR 52 T2 (Gate 2 N5): the add-server wizard shows the message of a
+  // failed test as it is, so each one is a sentence that says what to check.
+  it("answers every failed test with a sentence that says what to check", async () => {
+    const { app, headers } = await signedIn();
+    const sentence = /^[A-Z].*\.$/s;
+    const test = async (payload: object) => {
+      const response = await app.inject({
+        method: "POST",
+        url: TEST,
+        headers,
+        payload,
+      });
+      expect(response.statusCode).toBe(200);
+      const body = response.json<{ ok: boolean; message: string }>();
+      expect(body.ok).toBe(false);
+      expect(body.message).toMatch(sentence);
+      return body.message;
+    };
+    const local = (root: string) => test({ kind: "local", root });
+    const base = await folder();
+    await writeFile(join(base, "file.txt"), "x");
+    const cases: [string, string][] = [
+      [
+        await local(join(base, "missing")),
+        "The server root does not exist. Check",
+      ],
+      [
+        await local("relative/game"),
+        "The server root must be an absolute path",
+      ],
+      [
+        await local(join(base, "file.txt")),
+        "The server root is not a folder. Check",
+      ],
+      [
+        await local("/"),
+        "The server root cannot be / (the whole host). Choose",
+      ],
+      [
+        await local(app.ctx.config.dataDir),
+        "The server root overlaps a folder",
+      ],
+    ];
+    const sftp = { kind: "sftp", host: "127.0.0.1", username: "game" };
+    cases.push([await test({ ...sftp, port: 1 }), SSH_UNREACHABLE]);
+    const hostKey = hostKeyPair();
+    const { port } = await sshServer(hostKey);
+    cases.push([
+      await test({ ...sftp, port }),
+      "The host key is not confirmed yet. Check",
+    ]);
+    const confirmed = await app.inject({
+      method: "POST",
+      url: HOST_KEYS,
+      headers,
+      payload: { host: "127.0.0.1", port, fingerprint: hostKey.fingerprint },
+    });
+    expect(confirmed.statusCode).toBe(200);
+    cases.push([await test({ ...sftp, port }), SSH_LOGIN_REFUSED]);
+    for (const [message, start] of cases) {
+      expect(message.startsWith(start), message).toBe(true);
+    }
+    // Panel SFTP without its password never reaches the test route (the
+    // route answers password_required); a stored server can, through open.
+    expect(() =>
+      app.ctx.connectors.open({
+        kind: "sftp",
+        host: "127.0.0.1",
+        port,
+        username: "game",
+        root: "",
+        panel: true,
+      }),
+    ).toThrow(PANEL_PASSWORD_MISSING);
+    expect(PANEL_PASSWORD_MISSING).toMatch(sentence);
   });
 
   it("refuses a malformed host, user name or fingerprint", async () => {

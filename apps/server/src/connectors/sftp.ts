@@ -56,7 +56,10 @@ import { asideName, insideRoot, relativeParts, tempName } from "./paths.js";
 import {
   ConnectorError,
   LIMITS,
+  SERVER_ROOT,
+  SSH_LOGIN_REFUSED,
   SSH_UNREACHABLE,
+  pathSubject,
   type Connector,
   type ConnectorTestResult,
   type FileStat,
@@ -123,20 +126,25 @@ function statusOf(error: unknown): number | undefined {
 function sftpError(error: unknown, rel: string): ConnectorError {
   if (error instanceof ConnectorError) return error;
   const status = statusOf(error);
-  const where = rel || ".";
+  const where = pathSubject(rel);
   if (status === NO_SUCH_FILE) {
-    return new ConnectorError("NotFound", `${where} does not exist`);
+    return new ConnectorError(
+      "NotFound",
+      rel === SERVER_ROOT
+        ? "The server root does not exist. Check the folder path; panel SFTP starts in the game's folder, so its root is often empty."
+        : `${where} does not exist.`,
+    );
   }
   if (status === PERMISSION_DENIED) {
     return new ConnectorError(
       "Connection",
-      `${where}: permission denied`,
+      `${where}: permission denied. Check that the SSH user may read and write it.`,
       error,
     );
   }
   return new ConnectorError(
     "Connection",
-    `${where}: the SFTP request failed`,
+    `${where}: the SFTP request failed. Try again, and check the SSH server's log if it keeps failing.`,
     error,
   );
 }
@@ -176,7 +184,7 @@ function dropError(
 ): ConnectorError {
   const error = new ConnectorError(
     "Connection",
-    `${rel || "."}: ${reason}`,
+    `${pathSubject(rel)}: ${reason}. Try again in a moment.`,
     cause,
   );
   DROPS.add(error);
@@ -274,17 +282,16 @@ export class SftpConnector implements Connector {
       if (seen?.status === "changed") {
         throw new ConnectorError(
           "HostKeyChanged",
-          "the server presented a host key other than the confirmed one",
+          "The server presented a host key other than the confirmed one. Check with the host's admin before you confirm the new key.",
         );
       }
       if (seen?.status === "unpinned") {
         throw new ConnectorError(
           "Connection",
-          "the host key is not confirmed yet",
+          "The host key is not confirmed yet. Check its fingerprint and confirm it.",
         );
       }
-      const reason =
-        seen === null ? SSH_UNREACHABLE : "the SSH server refused the login";
+      const reason = seen === null ? SSH_UNREACHABLE : SSH_LOGIN_REFUSED;
       throw new ConnectorError("Connection", reason, error);
     }
   }
@@ -363,23 +370,26 @@ export class SftpConnector implements Connector {
     if (given !== "" && !given.startsWith("/")) {
       throw new ConnectorError(
         "PathEscape",
-        "the server root must be absolute or empty",
+        "The server root must be an absolute path, or empty for the folder the SSH user starts in.",
       );
     }
     const root = await this.#realpathOf(
       sftp,
       given === "" ? "." : given,
-      "the server root",
+      SERVER_ROOT,
     );
     if (root === "/" && this.#options.rootMayBeSlash !== true) {
       throw new ConnectorError(
         "PathEscape",
-        "the server root cannot be / (the whole host)",
+        "The server root cannot be / (the whole host). Choose the game's own folder.",
       );
     }
-    const stats = await this.#lstatOf(sftp, root, "the server root");
+    const stats = await this.#lstatOf(sftp, root, SERVER_ROOT);
     if ((stats.mode & S_IFMT) !== S_IFDIR) {
-      throw new ConnectorError("NotFound", "the server root is not a folder");
+      throw new ConnectorError(
+        "NotFound",
+        "The server root is not a folder. Check the path: it must name the game's folder, not a file.",
+      );
     }
     this.#root = root;
     return root;
@@ -394,7 +404,7 @@ export class SftpConnector implements Connector {
     if (!insideRoot(root, real)) {
       throw new ConnectorError(
         "PathEscape",
-        `${rel} leads out of the server root`,
+        `${pathSubject(rel)} leads out of the server root.`,
       );
     }
     // Some servers answer realpath without looking at the file system.
@@ -402,7 +412,7 @@ export class SftpConnector implements Connector {
     if ((stats.mode & S_IFMT) === S_IFLNK) {
       throw new ConnectorError(
         "PathEscape",
-        `${rel} is a symbolic link the server did not resolve`,
+        `${pathSubject(rel)} is a symbolic link the server did not resolve.`,
       );
     }
     return real;
@@ -412,7 +422,7 @@ export class SftpConnector implements Connector {
     const parts = relativeParts(rel);
     const name = parts.at(-1);
     if (name === undefined) {
-      throw new ConnectorError("PathEscape", "the server root is not a file");
+      throw new ConnectorError("PathEscape", "The server root is not a file.");
     }
     try {
       return await this.#existing(sftp, rel);
@@ -429,7 +439,7 @@ export class SftpConnector implements Connector {
     try {
       const root = await this.#run(async (sftp) => {
         const found = await this.#rootOf(sftp);
-        await this.#listOf(sftp, found, "the server root");
+        await this.#listOf(sftp, found, SERVER_ROOT);
         return found;
       }, true);
       const result: ConnectorTestResult = { ok: true, root };
@@ -437,7 +447,7 @@ export class SftpConnector implements Connector {
         ? result
         : { ...result, hostKey: this.#hostKey };
     } catch (error) {
-      const failure = sftpError(error, "the server root");
+      const failure = sftpError(error, SERVER_ROOT);
       const result: ConnectorTestResult = {
         ok: false,
         root: null,
@@ -500,10 +510,16 @@ export class SftpConnector implements Connector {
     try {
       const stats = await this.#fstatOf(sftp, handle, rel);
       if ((stats.mode & S_IFMT) !== S_IFREG) {
-        throw new ConnectorError("NotFound", `${rel} is not a file`);
+        throw new ConnectorError(
+          "NotFound",
+          `${pathSubject(rel)} is not a file.`,
+        );
       }
       if (stats.size > LIMITS.maxFileBytes) {
-        throw new ConnectorError("Connection", `${rel} is too large to read`);
+        throw new ConnectorError(
+          "Connection",
+          `${pathSubject(rel)} is too large to read.`,
+        );
       }
       const chunks: Buffer[] = [];
       let total = 0;
@@ -527,7 +543,10 @@ export class SftpConnector implements Connector {
         chunks.push(buffer.subarray(0, count));
         total += count;
         if (total > LIMITS.maxFileBytes) {
-          throw new ConnectorError("Connection", `${rel} is too large to read`);
+          throw new ConnectorError(
+            "Connection",
+            `${pathSubject(rel)} is too large to read.`,
+          );
         }
       }
       const opened = await this.#fstatOf(sftp, handle, rel);
@@ -563,7 +582,7 @@ export class SftpConnector implements Connector {
     ) {
       throw new ConnectorError(
         "PathEscape",
-        `${rel} leads out of the server root or changed while it was read`,
+        `${pathSubject(rel)} leads out of the server root or changed while it was read.`,
       );
     }
   }
@@ -631,7 +650,7 @@ export class SftpConnector implements Connector {
           if (count > LIMITS.maxListEntries || bytes > MAX_LIST_BYTES) {
             throw new ConnectorError(
               "Connection",
-              `${rel || "."} is too large to list (more than ${LIMITS.maxListEntries} entries or ${MAX_LIST_BYTES / 1024 / 1024} MiB of names)`,
+              `${pathSubject(rel)} is too large to list (more than ${LIMITS.maxListEntries} entries or ${MAX_LIST_BYTES / 1024 / 1024} MiB of names).`,
             );
           }
           entries.push({ filename: name, attrs: entry.attrs });
@@ -685,7 +704,7 @@ export class SftpConnector implements Connector {
     if (bytes.length > LIMITS.maxFileBytes) {
       throw new ConnectorError(
         "Connection",
-        `${rel}: the new content is too large`,
+        `The new content of ${rel} is too large.`,
       );
     }
     return this.#run(async (sftp) => {
@@ -698,7 +717,10 @@ export class SftpConnector implements Connector {
           throw error;
       }
       if (current !== null && (current.mode & S_IFMT) === S_IFDIR) {
-        throw new ConnectorError("NotFound", `${rel} is a folder, not a file`);
+        throw new ConnectorError(
+          "NotFound",
+          `${pathSubject(rel)} is a folder, not a file.`,
+        );
       }
       const existing =
         current !== null && (current.mode & S_IFMT) === S_IFREG
@@ -712,7 +734,7 @@ export class SftpConnector implements Connector {
         if (found !== options.expectedSha256) {
           throw new ConnectorError(
             "HashMismatch",
-            `${rel} changed since it was read`,
+            `${pathSubject(rel)} changed since it was read. Reload it and try again.`,
           );
         }
       }
@@ -752,7 +774,7 @@ export class SftpConnector implements Connector {
       if (landed !== target || !insideRoot(await this.#rootOf(sftp), landed)) {
         throw new ConnectorError(
           "PathEscape",
-          `${rel} leads out of the server root`,
+          `${pathSubject(rel)} leads out of the server root.`,
         );
       }
       if (aside !== null) {

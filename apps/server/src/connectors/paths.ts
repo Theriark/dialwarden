@@ -13,7 +13,7 @@ import { ConnectorError, LIMITS } from "./types.js";
  */
 export function relativeParts(rel: string): string[] {
   const refuse = (why: string): never => {
-    throw new ConnectorError("PathEscape", `the path ${why}`);
+    throw new ConnectorError("PathEscape", `The path ${why}.`);
   };
   if (rel.length > LIMITS.maxPathLength) refuse("is too long");
   // eslint-disable-next-line no-control-regex -- control characters are what is refused

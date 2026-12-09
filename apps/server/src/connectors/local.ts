@@ -36,6 +36,8 @@ import { insideRoot, relativeParts, tempName } from "./paths.js";
 import {
   ConnectorError,
   LIMITS,
+  SERVER_ROOT,
+  pathSubject,
   type Connector,
   type ConnectorTestResult,
   type FileStat,
@@ -76,17 +78,22 @@ export function fsError(error: unknown, rel: string): ConnectorError {
   if (error instanceof ConnectorError) return error;
   const code = errnoOf(error);
   if (code === "ENOENT" || code === "ENOTDIR") {
-    return new ConnectorError("NotFound", `${rel || "."} does not exist`);
+    return new ConnectorError(
+      "NotFound",
+      rel === SERVER_ROOT
+        ? "The server root does not exist. Check the folder path, and that the folder is mounted into the Dialwarden container."
+        : `${pathSubject(rel)} does not exist.`,
+    );
   }
   if (code === "ELOOP") {
     return new ConnectorError(
       "PathEscape",
-      `${rel || "."} is a symbolic link where a file was expected`,
+      `${pathSubject(rel)} is a symbolic link where a file was expected.`,
     );
   }
   return new ConnectorError(
     "Connection",
-    `${rel || "."}: ${code ?? "file system error"}`,
+    `${pathSubject(rel)} could not be used (${code ?? "file system error"}). Check that Dialwarden may read and write it.`,
     error,
   );
 }
@@ -111,7 +118,7 @@ async function writeRefused(
   }
   return new ConnectorError(
     "Connection",
-    `${rel} cannot be written here (${code})`,
+    `${pathSubject(rel)} cannot be written here (${code}). Check that Dialwarden may write to its folder.`,
     error,
   );
 }
@@ -168,7 +175,10 @@ export async function assertOpenedInside(
     const [opened, named] = await Promise.all([handle.stat(), lstat(checked)]);
     if (opened.dev === named.dev && opened.ino === named.ino) return;
   }
-  throw new ConnectorError("PathEscape", `${rel} leads out of the server root`);
+  throw new ConnectorError(
+    "PathEscape",
+    `${pathSubject(rel)} leads out of the server root.`,
+  );
 }
 
 export class LocalConnector implements Connector {
@@ -192,7 +202,7 @@ export class LocalConnector implements Connector {
     if (!isAbsolute(this.#root)) {
       throw new ConnectorError(
         "PathEscape",
-        "the server root must be absolute",
+        "The server root must be an absolute path, such as /srv/games/valheim.",
       );
     }
     // Checked as written first, so a root inside the data folder is refused
@@ -202,10 +212,13 @@ export class LocalConnector implements Connector {
     try {
       real = await realpath(this.#root);
       if (!(await lstat(real)).isDirectory()) {
-        throw new ConnectorError("NotFound", "the server root is not a folder");
+        throw new ConnectorError(
+          "NotFound",
+          "The server root is not a folder. Check the path: it must name the game's folder, not a file.",
+        );
       }
     } catch (error) {
-      throw fsError(error, "the server root");
+      throw fsError(error, SERVER_ROOT);
     }
     await this.#checkDenied(real);
     this.#real = real;
@@ -214,7 +227,10 @@ export class LocalConnector implements Connector {
 
   async #checkDenied(root: string): Promise<void> {
     if (root === "/") {
-      throw new ConnectorError("PathEscape", "the server root may not be /");
+      throw new ConnectorError(
+        "PathEscape",
+        "The server root cannot be / (the whole host). Choose the game's own folder.",
+      );
     }
     for (const denied of this.#deny) {
       const forms = [resolve(denied)];
@@ -227,7 +243,7 @@ export class LocalConnector implements Connector {
         if (insideRoot(root, form) || insideRoot(form, root)) {
           throw new ConnectorError(
             "PathEscape",
-            "the server root overlaps a folder Dialwarden keeps to itself",
+            "The server root overlaps a folder Dialwarden keeps to itself. Choose a folder outside the Dialwarden data folder.",
           );
         }
       }
@@ -247,7 +263,7 @@ export class LocalConnector implements Connector {
     if (!insideRoot(root, real)) {
       throw new ConnectorError(
         "PathEscape",
-        `${rel} leads out of the server root`,
+        `${pathSubject(rel)} leads out of the server root.`,
       );
     }
     return real;
@@ -261,7 +277,7 @@ export class LocalConnector implements Connector {
     const parts = relativeParts(rel);
     const name = parts.at(-1);
     if (name === undefined) {
-      throw new ConnectorError("PathEscape", "the server root is not a file");
+      throw new ConnectorError("PathEscape", "The server root is not a file.");
     }
     try {
       return await this.#existing(rel);
@@ -280,7 +296,7 @@ export class LocalConnector implements Connector {
       await readdir(root);
       return { ok: true, root };
     } catch (error) {
-      const failure = fsError(error, "the server root");
+      const failure = fsError(error, SERVER_ROOT);
       return {
         ok: false,
         root: null,
@@ -316,14 +332,23 @@ export class LocalConnector implements Connector {
       await assertOpenedInside(handle, root, real, rel);
       const stats = await handle.stat();
       if (!stats.isFile()) {
-        throw new ConnectorError("NotFound", `${rel} is not a file`);
+        throw new ConnectorError(
+          "NotFound",
+          `${pathSubject(rel)} is not a file.`,
+        );
       }
       if (stats.size > LIMITS.maxFileBytes) {
-        throw new ConnectorError("Connection", `${rel} is too large to read`);
+        throw new ConnectorError(
+          "Connection",
+          `${pathSubject(rel)} is too large to read.`,
+        );
       }
       const bytes = new Uint8Array(await handle.readFile());
       if (bytes.length > LIMITS.maxFileBytes) {
-        throw new ConnectorError("Connection", `${rel} is too large to read`);
+        throw new ConnectorError(
+          "Connection",
+          `${pathSubject(rel)} is too large to read.`,
+        );
       }
       return { bytes, sha256: sha256Hex(bytes) };
     } catch (error) {
@@ -341,7 +366,7 @@ export class LocalConnector implements Connector {
     if (bytes.length > LIMITS.maxFileBytes) {
       throw new ConnectorError(
         "Connection",
-        `${rel}: the new content is too large`,
+        `The new content of ${rel} is too large.`,
       );
     }
     const root = await this.#rootReal();
@@ -353,7 +378,10 @@ export class LocalConnector implements Connector {
       if (errnoOf(error) !== "ENOENT") throw fsError(error, rel);
     }
     if (current !== null && current.isDirectory()) {
-      throw new ConnectorError("NotFound", `${rel} is a folder, not a file`);
+      throw new ConnectorError(
+        "NotFound",
+        `${pathSubject(rel)} is a folder, not a file.`,
+      );
     }
     const existing = current !== null && current.isFile() ? current : null;
     if (options.expectedSha256 !== undefined) {
@@ -361,7 +389,7 @@ export class LocalConnector implements Connector {
       if (found !== options.expectedSha256) {
         throw new ConnectorError(
           "HashMismatch",
-          `${rel} changed since it was read`,
+          `${pathSubject(rel)} changed since it was read. Reload it and try again.`,
         );
       }
     }
@@ -408,7 +436,7 @@ export class LocalConnector implements Connector {
     if (landed !== target) {
       throw new ConnectorError(
         "PathEscape",
-        `${rel} leads out of the server root`,
+        `${pathSubject(rel)} leads out of the server root.`,
       );
     }
     await syncFolder(dirname(target));
