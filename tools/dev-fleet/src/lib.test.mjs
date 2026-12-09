@@ -393,6 +393,69 @@ function guardedFetch(app, log, wrap) {
   };
 }
 
+/**
+ * guardedFetch whose answers edit may change: edit(pathname, method, body)
+ * returns a new body, or undefined to keep the app's answer.
+ */
+function editedFetch(app, edit) {
+  const inner = guardedFetch(app, []);
+  return async (url, init = {}) => {
+    const response = await inner(url, init);
+    const body = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    const next = edit(new URL(url).pathname, init.method ?? "GET", body);
+    if (next === undefined) return response;
+    return Response.json(next, { status: response.status });
+  };
+}
+
+/** Obvious placeholders for the session of fakeApi: none is a real secret. */
+const FAKE_SESSION = {
+  password: "placeholder-owner-password",
+  totp: "135790",
+  csrf: "placeholder-csrf-value",
+  cookie: "placeholder-cookie-value",
+};
+
+/**
+ * A fake Development API with no app: the owner signs in with a one-time
+ * code and gets FAKE_SESSION's cookie and CSRF value; answers maps
+ * "METHOD path" to [status, body] for every other request.
+ */
+function fakeApi(answers) {
+  return async (url, init = {}) => {
+    const method = init.method ?? "GET";
+    const { pathname } = new URL(url);
+    requests.push({ method, pathname, init });
+    if (pathname === "/api/v1/auth/login") {
+      return Response.json({
+        status: "totp_required",
+        challenge: "placeholder-challenge",
+      });
+    }
+    if (pathname === "/api/v1/auth/login/totp") {
+      return Response.json(
+        {
+          status: "ok",
+          csrfToken: FAKE_SESSION.csrf,
+          user: { role: "owner" },
+        },
+        {
+          headers: {
+            "set-cookie": `__Host-dw_session=${FAKE_SESSION.cookie}; Path=/; Secure; HttpOnly`,
+          },
+        },
+      );
+    }
+    if (pathname === "/api/v1/auth/logout") return Response.json({});
+    const answer = answers[`${method} ${pathname}`];
+    if (answer === undefined) throw new Error(`${method} ${pathname}`);
+    return Response.json(answer[1], { status: answer[0] });
+  };
+}
+
 /** Runs the script; its exit code, output and requests. */
 async function run(args, options = {}) {
   const log = [];
@@ -811,6 +874,41 @@ describe("dev-fleet: pre-flight (7.2.3)", () => {
     expect(serversOf(app)).toEqual([]);
   });
 
+  it("stops on a customer licence that no longer gives Paid, before any write", async () => {
+    const { app, owner, dir } = await fleetApp(FLEET.slice(0, 1));
+    // The customer licence is installed, but its term ended: Free.
+    const fetch = editedFetch(app, (pathname, method, body) =>
+      pathname === "/api/v1/entitlement"
+        ? {
+            ...body,
+            plan: "free",
+            licence: { ...body.licence, kind: "customer" },
+          }
+        : undefined,
+    );
+    const result = await run(await fleetArgs(dir), { owner, fetch });
+    expect(result.code, result.text).toBe(EXIT.precondition);
+    expect(result.text).toContain(LICENCE_STOP);
+    expect(writes(requests)).toEqual([]);
+    expect(serversOf(app)).toEqual([]);
+  });
+
+  it("stops when the licence allows fewer servers than the fleet adds", async () => {
+    const { app, owner, dir } = await fleetApp(FLEET.slice(0, 2));
+    const fetch = editedFetch(app, (pathname, method, body) =>
+      pathname === "/api/v1/entitlement"
+        ? { ...body, limits: { ...body.limits, servers: 1 } }
+        : undefined,
+    );
+    const result = await run(await fleetArgs(dir), { owner, fetch });
+    expect(result.code, result.text).toBe(EXIT.precondition);
+    expect(result.text).toContain(
+      "the licence allows 1 servers; the fleet needs 2",
+    );
+    expect(writes(requests)).toEqual([]);
+    expect(serversOf(app)).toEqual([]);
+  });
+
   it("refuses a wrong password with exit 1 and never prints it", async () => {
     const { owner, dir } = await fleetApp(FLEET.slice(0, 1));
     const wrong = randomPassword();
@@ -893,6 +991,14 @@ describe("dev-fleet: two-step sign-in (R3)", () => {
     });
     expect(bad.code).toBe(EXIT.usage);
     expect(bad.requests).toEqual([]);
+    // Six digits exactly: a seventh is not a code either.
+    const long = await run([...(await fleetArgs(dir)), "--totp-stdin"], {
+      owner,
+      stdin: "1234567\n",
+    });
+    expect(long.code).toBe(EXIT.usage);
+    expect(long.text).toContain("six-digit code");
+    expect(long.requests).toEqual([]);
   });
 });
 
@@ -1098,6 +1204,40 @@ describe("dev-fleet: host keys (7.2.6, R2)", () => {
     expect(writes(result.requests)).toEqual([]);
   });
 
+  it("sends a first pin with replace: false, the file's fingerprint", async () => {
+    const { owner, dir } = await fleetApp(FLEET.slice(0, 1));
+    const result = await run(await fleetArgs(dir), { owner });
+    expect(result.code, result.text).toBe(EXIT.ok);
+    const pins = result.requests
+      .filter((r) => r.pathname === "/api/v1/connectors/host-keys")
+      .map((r) => JSON.parse(r.init.body));
+    expect(pins).toEqual([
+      {
+        host: "127.0.0.1",
+        port: hosts[0].port,
+        fingerprint: hosts[0].fingerprint,
+        replace: false,
+      },
+    ]);
+  });
+
+  it("stops (exit 5) when the confirm shows another pinned key than the file", async () => {
+    const { app, owner, dir } = await fleetApp(FLEET.slice(0, 1));
+    const other = hostKeyPair().fingerprint;
+    let pinned = false;
+    const fetch = editedFetch(app, (pathname, method, body) => {
+      if (pathname === "/api/v1/connectors/host-keys") pinned = true;
+      if (pathname !== "/api/v1/connectors/test" || !pinned) return undefined;
+      return { ...body, hostKey: { ...body.hostKey, fingerprint: other } };
+    });
+    const result = await run(await fleetArgs(dir), { owner, fetch });
+    expect(result.code, result.text).toBe(EXIT.hostKey);
+    expect(result.text).toContain(
+      "the host key is not pinned after the confirm",
+    );
+    expect(serversOf(app)).toEqual([]);
+  });
+
   it("pins nothing when the host's key changes between the test and the pin", async () => {
     const { app, owner, dir } = await fleetApp(FLEET.slice(0, 1));
     const args = await fleetArgs(dir);
@@ -1266,6 +1406,75 @@ describe("dev-fleet: conflicts (7.2.7, R4)", () => {
     expect(serversOf(app)).toHaveLength(1);
   });
 
+  it("stops (exit 1) when Dialwarden cannot start or restart the server with the hook", async () => {
+    const { app, owner, dir } = await fleetApp(FLEET.slice(0, 1));
+    // The hook is stored, but Dialwarden would not run it for start/restart.
+    const fetch = editedFetch(app, (pathname, method, body) =>
+      pathname === "/api/v1/servers/lisbon-valheim/hooks"
+        ? {
+            ...body,
+            available: { ...body.available, start: null, restart: null },
+          }
+        : undefined,
+    );
+    const result = await run(await fleetArgs(dir), { owner, fetch });
+    expect(result.code, result.text).toBe(EXIT.runtime);
+    expect(result.text).toContain(
+      "lisbon-valheim (Lisbon Valheim): Dialwarden cannot start, restart it",
+    );
+  });
+
+  it("stops (exit 4) on a probe with a password override; nothing is written", async () => {
+    const { app, owner, dir } = await fleetApp(FLEET.slice(0, 1));
+    const args = await fleetArgs(dir, (raw) => {
+      raw.servers[0].probes = { a2s: { port: 2457 } };
+      return raw;
+    });
+    expect((await run(args, { owner })).code).toBe(EXIT.ok);
+    // A password override was set on the probe in the UI.
+    const fetch = editedFetch(app, (pathname, method, body) =>
+      pathname === "/api/v1/servers/lisbon-valheim/hooks"
+        ? {
+            ...body,
+            probes: body.probes.map((p) => ({ ...p, hasPassword: true })),
+          }
+        : undefined,
+    );
+    const from = requests.length;
+    const result = await run(args, { owner, fetch });
+    expect(result.code, result.text).toBe(EXIT.conflict);
+    expect(result.text).toContain(
+      "lisbon-valheim: the a2s probe has a password override; it is changed in the UI only",
+    );
+    expect(writes(requests.slice(from))).toEqual([]);
+  });
+
+  it("dry run reports every conflict, then exits with the first one's code", async () => {
+    const { owner, dir } = await fleetApp(FLEET.slice(0, 2));
+    expect((await run(await fleetArgs(dir), { owner })).code).toBe(EXIT.ok);
+    const other = hostKeyPair().fingerprint;
+    const args = await fleetArgs(
+      dir,
+      (raw) => {
+        raw.servers[0].connector.root = "/home/steam/valheim2";
+        return raw;
+      },
+      (raw) => {
+        raw.hosts[`127.0.0.1:${String(hosts[1].port)}`] = other;
+        return raw;
+      },
+    );
+    const result = await run([...args, "--dry-run"], { owner });
+    expect(result.code, result.text).toBe(EXIT.conflict);
+    expect(result.text).toContain(
+      "lisbon-valheim: conflict: the server named Lisbon Valheim differs from fleet.json in connector.root",
+    );
+    expect(result.text).toContain(
+      `porto-valheim: conflict: 127.0.0.1:${String(hosts[1].port)} presents the host key`,
+    );
+    expect(result.text).toContain("fleet (dry run, would be)");
+  });
+
   it("sets probe overrides from the file, and refuses a probe the pack lacks", async () => {
     const { app, owner, dir } = await fleetApp([FLEET[0], FLEET[7]]);
     const args = await fleetArgs(dir, (raw) => {
@@ -1347,6 +1556,81 @@ describe("dev-fleet: never GET /status, never a secret (7.2.10)", () => {
     expect(() =>
       parseFleetArgs(["--host-keys", "k", "--owner-email", "a@b.c"]),
     ).toThrow(/go together/);
+  });
+
+  /** Arguments for fakeApi runs: the committed fleet and a host-key file. */
+  async function fakeArgs() {
+    const fleet = parseFleet(await readFile(COMMITTED_FLEET, "utf8"));
+    const dir = await tempDir("dialwarden-fleet-");
+    const keys = join(dir, "keys.json");
+    const fingerprint = hostKeyPair().fingerprint;
+    await writeFile(
+      keys,
+      JSON.stringify({
+        schema: 1,
+        hosts: Object.fromEntries(
+          fleet.servers.map((server) => [
+            `${server.connector.host}:22`,
+            fingerprint,
+          ]),
+        ),
+      }),
+    );
+    return ["--host-keys", keys, "--totp-stdin"];
+  }
+
+  it("hides the password, code, CSRF value and cookie the API echoes back", async () => {
+    const { password, totp, csrf, cookie } = FAKE_SESSION;
+    for (const secret of [password, totp, csrf, cookie]) secrets.add(secret);
+    // The server-controlled error and code fields echo every secret.
+    const fetch = fakeApi({
+      "GET /api/v1/servers": [
+        500,
+        { error: `${password} ${totp}`, code: `${csrf} ${cookie}` },
+      ],
+    });
+    const result = await run(await fakeArgs(), {
+      owner: { email: "owner@theriark.com", password },
+      stdin: `${totp}\n`,
+      fetch,
+    });
+    expect(result.code, result.text).toBe(EXIT.runtime);
+    expect(result.text).toContain(
+      "GET /api/v1/servers answered 500 ([hidden] [hidden], [hidden] [hidden])",
+    );
+  });
+
+  it("hides a secret from four characters up", async () => {
+    // The shortest secret the mask covers, as the owner password.
+    const password = "pw4x";
+    secrets.add(password);
+    const fetch = fakeApi({
+      "GET /api/v1/servers": [500, { error: `bad_${password}` }],
+    });
+    const result = await run(await fakeArgs(), {
+      owner: { email: "owner@theriark.com", password },
+      stdin: `${FAKE_SESSION.totp}\n`,
+      fetch,
+    });
+    expect(result.code, result.text).toBe(EXIT.runtime);
+    expect(result.text).toContain("answered 500 (bad_[hidden])");
+  });
+
+  it("prints no details of a failure that is not the tool's own", async () => {
+    // A null entitlement makes the run throw a TypeError, not a FleetError.
+    const fetch = fakeApi({
+      "GET /api/v1/servers": [200, { items: [] }],
+      "GET /api/v1/entitlement": [200, null],
+    });
+    const result = await run(await fakeArgs(), {
+      owner: { email: "owner@theriark.com", password: FAKE_SESSION.password },
+      stdin: `${FAKE_SESSION.totp}\n`,
+      fetch,
+    });
+    expect(result.code).toBe(EXIT.runtime);
+    expect(result.lines).toEqual([
+      "fleet: unexpected failure (no details are printed: they could hold a secret)",
+    ]);
   });
 
   it("prints no secret when the sign-in or the run fails", async () => {
