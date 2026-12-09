@@ -36,6 +36,12 @@ describe("AccessListField", () => {
     expect(
       screen.getByText("A list is stored; its ids stay hidden."),
     ).toBeTruthy();
+    // X1: the help says Raw shows the file as stored.
+    expect(
+      screen.getByText(
+        /One id per row; the list is masked in the typed editor, diffs and reports\. The Raw editor \(owner and admins\) shows the file as stored\./,
+      ),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Replace the list" }));
     expect(screen.getByText("Add the first id")).toBeTruthy();
     const box = screen.getByLabelText("Admins");

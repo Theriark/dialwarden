@@ -248,8 +248,9 @@ export function AccessListField({
         </p>
       ) : null}
       <p id={helpId} className="text-sm text-fg-muted">
-        {setting.description} One id per row; the list is masked in the browser
-        and in every export.
+        {setting.description} One id per row; the list is masked in the typed
+        editor, diffs and reports. The Raw editor (owner and admins) shows the
+        file as stored.
       </p>
     </div>
   );

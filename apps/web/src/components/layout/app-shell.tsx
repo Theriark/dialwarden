@@ -29,7 +29,6 @@ import { useTheme } from "../../theme/theme-provider";
 import { isThemePreference, type ThemePreference } from "../../theme/theme";
 import { Logo } from "../brand/logo";
 import { DevLicenceBanner } from "../dev-licence-banner";
-import { useRouteTitle } from "./document-title";
 import { InboxBell } from "../inbox-bell";
 import { IconButton } from "../ui/button";
 import { Sheet } from "../ui/dialog";
@@ -44,11 +43,6 @@ const MENU_ITEM =
 const NAV_LINK =
   "flex h-10 items-center gap-3 border-l-[3px] border-transparent pr-3 pl-4 text-sm font-medium text-fg-muted hover:bg-accent-soft hover:text-fg";
 const NAV_ACTIVE = "border-primary bg-accent-soft text-fg";
-
-/** The page's title for the top bar; the root layout sets document.title. */
-function usePageTitle(): string | undefined {
-  return useRouteTitle();
-}
 
 /**
  * Once the local session is gone (a sign-out, or a query that learnt the
@@ -303,7 +297,6 @@ function PhoneTabs() {
 }
 
 export function AppShell() {
-  const title = usePageTitle();
   useSignedOutRedirect();
   const wide = useMediaQuery("(min-width: 1024px)");
   const phone = !useMediaQuery("(min-width: 640px)");
@@ -320,35 +313,47 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-fg">
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          {phone ? (
-            <>
-              <Link to="/" aria-label="Fleet">
-                <Logo variant="mark" />
-              </Link>
-              <span className="truncate font-heading text-xl font-semibold">
-                {title ?? "Dialwarden"}
-              </span>
-            </>
-          ) : (
-            <>
-              {!wide ? (
-                <IconButton
-                  label="Open navigation"
-                  onClick={() => {
-                    setSheetOpen(true);
-                  }}
-                >
-                  <MenuIcon className="size-5" aria-hidden="true" />
-                </IconButton>
-              ) : null}
-              <Link to="/" className="flex items-center">
-                <Logo variant="horizontal" />
-              </Link>
-            </>
-          )}
-        </div>
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface pr-4 sm:pr-6">
+        {/* The brand cell is exactly as wide as the sidebar below it and
+            shares its right border (shell review, 9 Dec): the lockup at
+            1440, the mark alone over the collapsed rail, the menu button
+            over the rail at 768 and the mark alone at 390. The page title
+            is the page's own heading, never repeated up here. */}
+        {phone ? (
+          <Link
+            to="/"
+            aria-label="Fleet"
+            className="ml-2 flex size-11 shrink-0 items-center justify-center rounded-control"
+          >
+            <Logo variant="mark" />
+          </Link>
+        ) : wide ? (
+          <Link
+            to="/"
+            className={cn(
+              "flex h-full shrink-0 items-center border-r border-border",
+              rail ? "w-16 justify-center" : "w-58 px-5",
+            )}
+          >
+            <Logo variant={rail ? "mark" : "lockup"} />
+          </Link>
+        ) : (
+          <div className="flex h-full min-w-0 items-center">
+            <div className="flex h-full w-16 shrink-0 items-center justify-center border-r border-border">
+              <IconButton
+                label="Open navigation"
+                onClick={() => {
+                  setSheetOpen(true);
+                }}
+              >
+                <MenuIcon className="size-5" aria-hidden="true" />
+              </IconButton>
+            </div>
+            <Link to="/" className="flex items-center pl-4">
+              <Logo variant="lockup" compact />
+            </Link>
+          </div>
+        )}
         <div className="flex items-center gap-1">
           <InboxBell />
           <ThemeMenu />

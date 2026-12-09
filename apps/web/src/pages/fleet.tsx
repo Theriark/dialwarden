@@ -8,7 +8,6 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   CalendarClock,
-  Gamepad2,
   History,
   Lock,
   Plus,
@@ -34,6 +33,7 @@ import type {
 } from "../api/schema";
 import { useCanUseRaw, useIsOwner } from "../api/session";
 import { dueWithinWeek } from "./schedules";
+import { GameGlyph } from "../components/game-glyph";
 import { PageHeader } from "../components/layout/page-header";
 import { PendingBadge } from "../components/pending-badge";
 import { StatusChip } from "../components/status-chip";
@@ -144,7 +144,7 @@ function ServerCard({
             aria-hidden="true"
             className="flex size-11 shrink-0 items-center justify-center rounded-card bg-accent-soft text-primary"
           >
-            <Gamepad2 className="size-6" />
+            <GameGlyph packId={server.packId} className="size-6" />
           </span>
           <div className="flex min-w-0 flex-col">
             {/* Two lines before an ellipsis: three columns at 1440 cut

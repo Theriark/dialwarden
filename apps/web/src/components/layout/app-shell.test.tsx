@@ -227,4 +227,102 @@ describe("AppShell", () => {
     });
     expect(window.localStorage.getItem(THEME_KEY)).toBe("dark");
   });
+
+  it("draws the brand cell as wide as the sidebar at 1440, and the mark over the rail", async () => {
+    stubViewport(1440);
+    stubSignedIn();
+    startRouter("/schedules");
+    await screen.findByRole("heading", { name: "Schedules", level: 1 });
+    const header = topBar();
+    const cell = within(header).getAllByRole("link")[0];
+    expect(cell?.className).toContain("w-58");
+    expect(brandFiles(cell)).toEqual([
+      "/brand/dw-lockup-horizontal.svg",
+      "/brand/dw-lockup-horizontal-dark.svg",
+    ]);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Collapse navigation" }));
+    const rail = within(header).getAllByRole("link")[0];
+    expect(rail?.className).toContain("w-16");
+    expect(brandFiles(rail)).toEqual([
+      "/brand/dw-mark-small.svg",
+      "/brand/dw-mark-small-dark.svg",
+    ]);
+  });
+
+  it("puts the menu over the rail and a 28 px lockup beside it at 768", async () => {
+    stubViewport(768);
+    stubSignedIn();
+    startRouter("/schedules");
+    await screen.findByRole("heading", { name: "Schedules", level: 1 });
+    const header = topBar();
+    const menu = within(header).getByRole("button", {
+      name: "Open navigation",
+    });
+    expect(menu.parentElement?.className).toContain("w-16");
+    const logo = within(header).getAllByRole("img", { name: "Dialwarden" });
+    for (const img of logo) {
+      expect(img.className.split(" ")).toContain("h-7");
+      expect(img.className.split(" ")).not.toContain("h-8");
+    }
+  });
+
+  it("shows only the mark in a 44 px target at 390, and the title once", async () => {
+    stubSignedIn();
+    startRouter("/schedules");
+    await screen.findByRole("heading", { name: "Schedules", level: 1 });
+    const header = topBar();
+    const home = within(header).getByRole("link", { name: "Fleet" });
+    expect(home.className).toContain("size-11");
+    expect(brandFiles(home)).toEqual([
+      "/brand/dw-mark-small.svg",
+      "/brand/dw-mark-small-dark.svg",
+    ]);
+    expect(within(header).queryByText("Schedules")).toBeNull();
+    expect(screen.getAllByText("Schedules", { selector: "h1" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("swaps the logo by the theme attribute, not by a re-render", async () => {
+    stubViewport(1440);
+    stubSignedIn();
+    startRouter("/schedules");
+    await screen.findByRole("heading", { name: "Schedules", level: 1 });
+    const before = screen.getAllByRole("img", { name: "Dialwarden" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Theme" }));
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Dark" }),
+    );
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    });
+    // The same two images stay; the stylesheet shows the dark one.
+    const after = screen.getAllByRole("img", { name: "Dialwarden" });
+    expect(after).toEqual(before);
+    const [light, dark] = after;
+    expect(light?.getAttribute("src")).toBe("/brand/dw-lockup-horizontal.svg");
+    expect(light?.className).toContain("dark:hidden");
+    expect(dark?.getAttribute("src")).toBe(
+      "/brand/dw-lockup-horizontal-dark.svg",
+    );
+    expect(dark?.className).toMatch(/(^| )hidden( |$)/);
+    expect(dark?.className).toContain("dark:block");
+  });
 });
+
+/** The brand SVGs inside an element, light first. */
+function brandFiles(element: HTMLElement | undefined): string[] {
+  return [...(element?.querySelectorAll("img") ?? [])].map(
+    (img) => img.getAttribute("src") ?? "",
+  );
+}
+
+/** The shell's top bar (the page headers are header elements too). */
+function topBar(): HTMLElement {
+  const bar = document.querySelector<HTMLElement>("body header.sticky");
+  if (bar === null) throw new Error("no top bar");
+  return bar;
+}

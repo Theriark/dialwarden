@@ -180,6 +180,12 @@ function ServerRawView({ slug }: { slug: string }) {
     languageOf(
       settings.data?.files.find((file) => file.fileId === fileId)?.path ?? "",
     );
+  // X1 (AppSec, 9 Dec): Raw shows the file as stored, secrets included, so
+  // a file the pack marks as holding one says so. Only the pack's flags
+  // decide it; no value is read for it.
+  const holdsSecrets = ((meta.data?.settings ?? []) as Setting[]).some(
+    (setting) => setting.secret === true && setting.file === chosen,
+  );
   const stoppedOnlyFiles = ((meta.data?.files ?? []) as PackFile[])
     .filter((item) => item.applyPolicy === "stopped-only")
     .map((item) => item.id);
@@ -248,6 +254,13 @@ function ServerRawView({ slug }: { slug: string }) {
                 it.
               </Alert>
             )}
+            {holdsSecrets ? (
+              <Alert kind="info">
+                This file holds secret settings (for example passwords) as
+                stored. Take care when you share your screen or take
+                screenshots.
+              </Alert>
+            ) : null}
             <LazyEditor
               text={current}
               textVersion={textVersion}
