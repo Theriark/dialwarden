@@ -84,12 +84,53 @@ export function semanticChips(
   return chips;
 }
 
-/** A chip for a file whose text changed without a known setting changing. */
+/** The file name of a path ("server/rustserver/cfg/server.cfg" to "server.cfg"). */
+export function fileNameOf(path: string): string {
+  return path.split(/[\\/]/).at(-1) ?? path;
+}
+
+/**
+ * A pack file as a reader knows it (Gate 2 N14, H1): the name of its first
+ * path on the server's system ("server.cfg"), not its id ("servercfg").
+ */
+export function fileLabel(
+  pack: Pack | undefined,
+  fileId: string,
+  os: "linux" | "windows",
+): string {
+  const file = pack?.files.find((item) => item.id === fileId);
+  const paths = os === "windows" ? file?.paths.windows : file?.paths.linux;
+  const path = paths?.[0] ?? file?.paths.linux?.[0];
+  return path === undefined ? fileId : fileNameOf(path);
+}
+
+/**
+ * The chips of a stored diff with every whole-file chip named by its file
+ * (H1): change sets made before the fix carry the pack file id as label,
+ * so History and the change set views resolve the name when they read.
+ */
+export function namedChips(
+  chips: readonly Chip[],
+  pack: Pack | undefined,
+  os: "linux" | "windows",
+): Chip[] {
+  return chips.map((chip) =>
+    chip.settingKey === null && chip.label === chip.fileId
+      ? { ...chip, label: fileLabel(pack, chip.fileId, os) }
+      : chip,
+  );
+}
+
+/**
+ * A chip for a file whose text changed without a known setting changing,
+ * labelled with the file's name (H1), never its pack id.
+ */
 export function lineChip(
   kind: "lines" | "external" | "import",
   fileId: string,
   before: string,
   after: string,
+  label: string,
 ): Chip {
   const count = changedLineCount(before, after);
   const lines = `${count} ${count === 1 ? "line" : "lines"}`;
@@ -98,7 +139,7 @@ export function lineChip(
     kind,
     fileId,
     settingKey: null,
-    label: fileId,
+    label,
     from: null,
     to,
     restartRequired: false,

@@ -9,6 +9,7 @@
 // caller may read are in a report; drafts are not history and never are.
 import type { JsonValue, Pack } from "@dialwarden/packs-schema";
 import { and, desc, gte, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
+import { fileLabel } from "../changes/plan.js";
 import type { Chip, Diff } from "../changes/types.js";
 import { changeSets } from "../db/schema.js";
 import type { Store } from "../db/store.js";
@@ -117,21 +118,8 @@ export const causeWords = (cause: string): string =>
 export const statusWords = (status: string): string =>
   wordsOf(STATUS_WORDS, status);
 
-/**
- * A pack file as a reader knows it (Gate 2 N14): the name of its first path
- * on the server's system ("server.cfg"), not its id ("servercfg").
- */
-export function fileLabel(
-  pack: Pack | undefined,
-  fileId: string,
-  os: "linux" | "windows",
-): string {
-  const file = pack?.files.find((item) => item.id === fileId);
-  const paths = os === "windows" ? file?.paths.windows : file?.paths.linux;
-  const path = paths?.[0] ?? file?.paths.linux?.[0];
-  if (path === undefined) return fileId;
-  return path.split("/").at(-1) ?? fileId;
-}
+/** Shared with History (H1): see changes/plan.ts. */
+export { fileLabel } from "../changes/plan.js";
 
 /**
  * "2026-11-25 22:10 UTC" from an ISO time; a time with an offset (the report
