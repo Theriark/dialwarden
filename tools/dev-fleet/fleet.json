@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "baseUrl": "https://dev-dialwarden.theriark.dev",
+  "defaults": {
+    "connector": { "kind": "sftp", "port": 22, "username": "steam" },
+    "hook": {
+      "kind": "sshCommand",
+      "command": "/usr/local/bin/gamectl restart"
+    }
+  },
+  "servers": [
+    {
+      "name": "Lisbon Valheim",
+      "slug": "lisbon-valheim",
+      "packId": "valheim",
+      "os": "linux",
+      "connector": { "host": "lisbon-valheim", "root": "/home/steam/valheim" }
+    },
+    {
+      "name": "Porto Valheim Hardcore",
+      "slug": "porto-valheim",
+      "packId": "valheim",
+      "os": "linux",
+      "connector": { "host": "porto-valheim", "root": "/home/steam/valheim" }
+    },
+    {
+      "name": "Weekend Palworld",
+      "slug": "weekend-palworld",
+      "packId": "palworld",
+      "os": "linux",
+      "connector": {
+        "host": "weekend-palworld",
+        "root": "/home/steam/palworld"
+      }
+    },
+    {
+      "name": "ARK The Island",
+      "slug": "ark-the-island",
+      "packId": "ark-sa",
+      "os": "linux",
+      "connector": { "host": "ark-the-island", "root": "/home/steam/ark-sa" }
+    },
+    {
+      "name": "Rust Monthly Vanilla",
+      "slug": "rust-vanilla",
+      "packId": "rust",
+      "os": "linux",
+      "connector": { "host": "rust-vanilla", "root": "/home/steam/rust" }
+    },
+    {
+      "name": "Knox Country Zomboid",
+      "slug": "knox-zomboid",
+      "packId": "pzomboid",
+      "os": "linux",
+      "connector": { "host": "knox-zomboid", "root": "/home/steam/pzomboid" }
+    },
+    {
+      "name": "Navezgane Horde Nights",
+      "slug": "navezgane-7dtd",
+      "packId": "7dtd",
+      "os": "linux",
+      "connector": { "host": "navezgane-7dtd", "root": "/home/steam/7dtd" }
+    },
+    {
+      "name": "Embervale Enshrouded",
+      "slug": "embervale-enshrouded",
+      "packId": "enshrouded",
+      "os": "linux",
+      "connector": {
+        "host": "embervale-enshrouded",
+        "root": "/home/steam/enshrouded"
+      }
+    }
+  ]
+}

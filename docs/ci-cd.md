@@ -146,7 +146,7 @@ the feature branch) and committed by it; nobody edits it by hand.
 | `packages/formats` | Format engine (contract C2), with synthetic fixtures |
 | `packages/packs-schema` | Pack schema (contract C3) |
 | `packs/` | Game packs, one folder per game with `pack.json` |
-| `tools/licence`, `tools/seed`, `tools/notices`, `tools/check-release-keys`, `tools/check-target-env`, `tools/release-source`, `tools/pack-drift` | Build, release and crew tools (`tools/pack-drift` compares default config files against a pack); never in the image |
+| `tools/licence`, `tools/seed`, `tools/dev-fleet`, `tools/notices`, `tools/check-release-keys`, `tools/check-target-env`, `tools/release-source`, `tools/pack-drift` | Build, release and crew tools (`tools/pack-drift` compares default config files against a pack; `tools/dev-fleet` registers the Development game servers, see its README); never in the image |
 
 Workspace packages resolve to their TypeScript sources for typecheck and tests
 (export condition `source`) and to `dist/` at run time; `pnpm -r run build`

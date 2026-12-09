@@ -265,6 +265,8 @@ importers:
 
   tools/check-target-env: {}
 
+  tools/dev-fleet: {}
+
   tools/licence: {}
 
   tools/notices: {}
