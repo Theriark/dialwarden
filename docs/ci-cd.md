@@ -25,12 +25,21 @@ Promote - Stage. No other major or minor number is invented
 | Workflow | Started by | What it does |
 | --- | --- | --- |
 | `ci.yml` (CI) | push to development, label `ci-go` on a pull request, manual (`mode=ci` or `mode=lock`) | Merge gate; on a merge, builds the image once, signs it and deploys the digest to Development |
-| `promote-stage.yml` (Promote - Stage) | Gate 2 approval, on development, no inputs | Verifies what Development runs, tests it, tags `v27.x.y-rc.N`, tags the same digest in GHCR, deploys it to Stage |
-| `release.yml` (Release) | Gate 3 approval, on development, no inputs | Releases what Stage runs: GHCR `27.x.y` and `latest`, tag `v27.x.y`, GitHub Release with the SBOM |
+| `promote-stage.yml` (Promote - Stage) | Gate 2 approval, on development, input `dry_run` | Verifies what Development runs, tests it, tags `v27.x.y-rc.N`, tags the same digest in GHCR, deploys it to Stage |
+| `release.yml` (Release) | Gate 3 approval, on development, input `dry_run` | Releases what Stage runs: GHCR `27.x.y` and `latest`, tag `v27.x.y`, GitHub Release with the SBOM |
 
-All three share the concurrency group `dialwarden-delivery`: no two delivery
-runs overlap and a live deployment is never cancelled. Promote - Stage and Release
-also have `dry_run=true`, which checks everything and writes nothing.
+A pull request runs CI only when its author adds the label `ci-go`; a push
+to a feature branch never runs it. Add the label again (remove it first) to
+run CI on a later push.
+
+Promote - Stage, Release, and every CI run that is not a pull request (the
+push to development and a manual run) share the concurrency group
+`dialwarden-delivery`: no two delivery runs overlap and a live deployment is
+never cancelled. A pull request run uses its own group per pull request
+(`ci-refs/pull/<n>/merge-run`) and cancels the older run of the same pull
+request; a label other than `ci-go` gets a group of its own, so it never
+cancels a `ci-go` run. Promote - Stage and Release take `dry_run=true`, which checks
+everything and writes nothing.
 
 ### Release preconditions (P10-C, G1.7)
 
@@ -105,17 +114,19 @@ passed, and a tripwire failed the run as soon as an application file existed.)
 | Job | Checks |
 | --- | --- |
 | detect | which inputs exist; STRICT value; tripwire |
-| 1 - lint, typecheck, unit tests and build | `pnpm install --frozen-lockfile`, then `pnpm run lint` (eslint with security rules, no warnings; prettier), `typecheck`, `test` (vitest; in CI it fails below 90 percent line coverage of `packages/formats` and fuzzes each format adapter for 30 seconds), `build` (ends with `check:assets`: no outside host in a CSS `url()` or `@import` of CSS files, HTML and SVG style, or CSS inlined into JavaScript; no outside font host) |
+| 1 - lint, typecheck, unit tests and build | `pnpm install --frozen-lockfile`, then `pnpm run lint` (eslint with security rules, no warnings; prettier), `typecheck`, `test` (vitest; in CI it fails below 90 percent line coverage of `packages/formats` or of `packages/packs-schema`, and fuzzes each format adapter for 30 seconds), `build` (then `check:assets`: no outside host in a CSS `url()` or `@import` of CSS files, HTML and SVG style, or CSS inlined into JavaScript; no outside font host; and ends with `check:bundle`: no private key block, no test-key helper and no public key outside a key slot in the server and entitlement builds); then the release checks without Dokploy ([above](#release-preconditions-p10-c-g17)) and a check that the web bundle carries DOMPurify 3.5 only |
+| 5 - Playwright e2e against the server from source | builds the workspace, starts the server from source with a throwaway data folder, a fixture Palworld folder and run-time test keys, and runs the Playwright editor walk on Free, then on Paid; the screenshots at 1440, 768 and 390 in light and dark are kept as artefacts for 90 days |
 | 2 - dependency audit and licence audit | `pnpm audit --prod --audit-level moderate`, `pnpm run licence:audit` |
 | 3 - hygiene | LICENSE is FCL-1.0-MIT; no edition names; no private key block; no OSS claim in README.md, LICENSING.md, docs/ or apps/web/src (the exact phrase "not open source" is the one allowed use); every `packs/*/fixtures` and `packages/formats/fixtures` folder has a SYNTHETIC.md that lists each file as a whole entry; gitleaks on the tree and on every commit of the range |
 | 4 - multi-arch image build | amd64 and arm64 with SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH; image user 10001:10001 and process UID 10001; base image Node 24; no tools/ in the image; `/data` owned by 10001, mode 0700, and `/demo-servers` owned by 10001, mode 0750; read-only root file system with /tmp as tmpfs; `/healthz` answers 200 with the commit as `revision`, the commit time as `buildDate`, the feature baseline as `featureBaseline` and the package version; `/readyz` answers 200; `/app/public` owned by root and not writable for UID 10001; `/` answers 200 `text/html` with a Content-Security-Policy that holds `frame-ancestors 'none'` and `script-src 'self'` (recorded in the step summary); `/login` answers 200 `text/html`; the first `/assets/` script of the page answers 200 with an `immutable` cache-control; `/api/v1/does-not-exist` answers 404 JSON; `/healthz` carries `X-Content-Type-Options: nosniff`; the image `HEALTHCHECK` turns `healthy` on the default port and in a second container with `PORT=9090` |
 | SBOM | syft SPDX SBOM of the image and grype scan (fails on a fixable high or critical) |
 | DCO | Signed-off-by on every commit (`.github/scripts/dco.sh`) |
-| Merge gate summary | the only required result; fails on any failure, and on any skip when STRICT is true |
+| Merge gate summary | the only required result; needs detect, jobs 1 to 5, SBOM and DCO; fails on any failure, and on any skip when STRICT is true |
 
-The root `package.json` provides the scripts `lint`, `typecheck`, `test`,
-`build`, `check:assets`, `notices` and `licence:audit`, the `packageManager`
-field (pnpm 10, exact version, through corepack) and
+The root `package.json` provides the scripts `lint`, `format` (prettier
+writes), `typecheck`, `test`, `packs:check` (the pack tests only), `build`,
+`check:assets`, `check:bundle`, `notices` and `licence:audit`, the
+`packageManager` field (pnpm 10, exact version, through corepack) and
 `pnpm.onlyBuiltDependencies` (argon2, better-sqlite3).
 
 `pnpm-lock.yaml` is resolved by the lock job (`ci.yml` with `mode=lock`, run on
@@ -125,13 +136,13 @@ the feature branch) and committed by it; nobody edits it by hand.
 
 | Path | What it is |
 | --- | --- |
-| `apps/server` | Fastify server on port 8080. P0: health stub (`/healthz`, `/readyz`); P1 replaces it with the server core |
-| `apps/web` | Vite web app, built to `apps/web/dist`; P1-B builds the shell |
-| `packages/entitlement` | Licence key functionality (LICENSING.md): build information now, licence rule and feature registry from P1; `feature-line.json` |
+| `apps/server` | Fastify server on port 8080: the API, `/healthz`, `/readyz`, and the web app on the same origin |
+| `apps/web` | Vite web app, built to `apps/web/dist`; its Playwright walk is in `apps/web/e2e` |
+| `packages/entitlement` | Licence key functionality (LICENSING.md): build information, licence rule, feature registry, key slots; `feature-line.json` |
 | `packages/formats` | Format engine (contract C2), with synthetic fixtures |
 | `packages/packs-schema` | Pack schema (contract C3) |
 | `packs/` | Game packs, one folder per game with `pack.json` |
-| `tools/licence`, `tools/seed`, `tools/notices`, `tools/check-release-keys`, `tools/check-target-env`, `tools/release-source` | Build, release and crew tools; never in the image |
+| `tools/licence`, `tools/seed`, `tools/notices`, `tools/check-release-keys`, `tools/check-target-env`, `tools/release-source`, `tools/pack-drift` | Build, release and crew tools (`tools/pack-drift` compares default config files against a pack); never in the image |
 
 Workspace packages resolve to their TypeScript sources for typecheck and tests
 (export condition `source`) and to `dist/` at run time; `pnpm -r run build`
@@ -171,7 +182,12 @@ The image is built once, on the merge to development, by the job
   `tools/` is in it. The deploy derives its lock file from `pnpm-lock.yaml`
   (`injectWorkspacePackages: true`) and installs it frozen, so the image holds
   exactly the production versions CI tested and audited; the build fails if pnpm
-  falls back to a fresh resolution. npm, corepack and yarn removed;
+  falls back to a fresh resolution. The runtime stage upgrades only
+  `zlib1g`, the libpam packages, `libc6` and `libc-bin` from
+  bookworm-security and fails the build below the floors `zlib1g`
+  >= `1:1.2.13.dfsg-1+deb12u1`, `libpam0g` >= `1.5.2-6+deb12u3`, and `libc6`
+  and `libc-bin` >= `2.36-9+deb12u15` (CVE-2026-136270), until the pinned
+  base digest carries the fixes. npm, corepack and yarn removed;
   `USER 10001:10001`; `VOLUME /data /demo-servers` (both owned by 10001;
   `/data` mode 0700, `/demo-servers` mode 0750); `EXPOSE 8080`; `HEALTHCHECK`
   with node `fetch` on `/healthz`, at `PORT` (default 8080) and `HOST` (or
@@ -214,10 +230,9 @@ cosign verify ghcr.io/theriark/dialwarden:27.0.0 \
   is committed in `packages/entitlement/keys/production.pub` (P10-C), SPKI
   SHA-256 `efae2f25c17a305681fbc5a66ad31b94e964920b1ce1db8fb7d0bfacd8f4e61a`.
 - The development signing key is held by the setup broker. Development receives a
-  development licence through the deploy-spec env kind `dev_licence`, signed by the
-  broker at prepare time. Until the broker supports that kind, `deploy/dokploy.json`
-  does not list it (the broker refuses unknown kinds); P1-C adds
-  `DIALWARDEN_LICENCE`.
+  development licence as `DIALWARDEN_LICENCE`, listed in `deploy/dokploy.json`
+  with the env kind `dev_licence` and signed by the broker at prepare time
+  (see the Runtime table below).
 - CI generates throwaway Ed25519 test keys at run time for the licence unit tests.
   No private key block may be committed (hygiene check).
 
@@ -233,6 +248,7 @@ cosign verify ghcr.io/theriark/dialwarden:27.0.0 \
 | DEMO_SEED | literal `true` on Development and Stage (renamed from DEV_SEED_DEMO in P0, so Stage has demo servers for the QA cards) |
 | TRUSTED_PROXIES | literal `172.31.1.0/24,172.17.0.1` (Dokploy network and the tunnel hop; never a wildcard) |
 | LOG_LEVEL | literal `info` |
+| DIALWARDEN_LICENCE | dev_licence (spec value `DW1`), a development licence key signed by the broker at prepare time; a secret, never printed or logged |
 | DEV_SEED_OWNER_EMAIL | literal `owner@dialwarden.test`; the broker skips `DEV_SEED_*` on Stage |
 | DEV_SEED_OWNER_PASSWORD | token24, generated by the broker on Development and registered as the `owner` test account (`browserAccounts`); never read back |
 

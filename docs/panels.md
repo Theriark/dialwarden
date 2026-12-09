@@ -43,7 +43,13 @@ What to do:
   a bind address or a save or log folder, are marked `perServer` in the
   pack. A preset leaves them out the same way, so a bulk apply never gives
   every server the same value; unlike panel-managed settings they stay
-  editable, and `skipped` does not name them.
+  editable, and `skipped` does not name them. The **From server** list says
+  so: "Settings the hosting panel manages (such as the name, ports and
+  slots) and settings of this one server (such as an instance number or a
+  save folder) are not saved." A preset that would hold only per-server
+  settings is refused with `422 per_server`, which names the keys: "These
+  settings belong to one server, such as its instance number or save
+  folder, so a preset leaves them out." Each game's page lists them.
 - A key that is not marked can still be one your panel's egg rewrites. Check
   the egg's configuration in the panel, and look at the history after the
   next start.
@@ -59,7 +65,8 @@ Use the panel's built-in SFTP:
 1. Find the SFTP address, port and user name on the server's page in the
    panel. The password is usually your panel password.
 2. In Dialwarden, Fleet, **Add server**: choose SFTP, enter the address, port
-   and user name, tick **Panel SFTP with a password** and enter the password.
+   and user name, turn on the switch **Panel SFTP with a password** and enter
+   the password.
 3. Leave Server folder empty: the panel's SFTP account starts in the server's
    own folder.
 4. Confirm the host key fingerprint

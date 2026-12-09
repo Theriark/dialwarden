@@ -20,16 +20,18 @@ restart it around a save. See [Status and hooks](#status-and-hooks) below.
 
 1. Mount the game folder into the container, for example
    `/srv/games/valheim:/games/valheim` ([install.md](install.md#docker-compose-with-local-bind-mounts)).
-2. In Dialwarden, open **Fleet** and choose **Add server**. Choose Local and
-   enter the path inside the container, for example `/games/valheim`.
+2. In Dialwarden, open **Fleet** and choose **Add server**. Choose **Local
+   folder** and enter the path inside the container, for example
+   `/games/valheim`.
 
 Rules:
 
 - The path must be absolute. It may not be `/`, and it may not be inside,
   contain or equal the data folder (`/data`), which holds the app key and
-  the database. The Server folder field shows `/data/palworld` as its
-  example today; that path is inside the data folder and is refused. Mount
-  the game folder elsewhere, for example `/games/palworld`.
+  the database ("The server root overlaps a folder Dialwarden keeps to
+  itself. Choose a folder outside the Dialwarden data folder."). The Server folder field says so ("outside the data folder
+  of Dialwarden"). Its example, `/srv/palworld`, is only a placeholder, not
+  a folder that exists: enter the path you mounted.
 - Every path is checked against the server folder, as text and again after
   resolving symbolic links. A link that leads out of the folder is refused.
 - A file is opened without following a final symbolic link, and the opened
@@ -69,9 +71,9 @@ leading `/` (for example `/C:/Games/valheim`), not `C:\Games\valheim`.
 
 ### Password login (panel SFTP)
 
-Some game panels give SFTP with a password and no keys. Tick **Panel SFTP
-with a password** and enter the panel password. It is stored encrypted and
-never shown again. Only that one method is tried. Read
+Some game panels give SFTP with a password and no keys. Turn on the switch
+**Panel SFTP with a password** and enter the panel password. It is stored
+encrypted and never shown again. Only that one method is tried. Read
 [panels.md](panels.md) before you use Dialwarden next to a panel.
 
 ### Confirm the host key
@@ -137,6 +139,19 @@ knows and stores each one as the first version in the history
 (cause "import"), so later changes and outside edits have something to
 compare with. See [games/](games/) for each game's files.
 
+## Delete a server
+
+Only the owner can delete a server. Open the server's **Settings** page and
+scroll to **Danger zone** at the end, choose **Delete server**, and confirm
+in the dialog that names the server. Dialwarden forgets the server: its
+change history, stored versions, hooks and grants go with it. The game
+server and its files on the game host stay as they are. The Fleet opens
+again with the toast "Server deleted".
+
+On the Free plan, deleting a server that was one of the 3 editable servers
+the owner chose gives its place to the most recently edited server not
+chosen yet ([licence-and-plans.md](licence-and-plans.md#what-happens-on-free)).
+
 ## Errors
 
 | Code | Meaning |
@@ -146,6 +161,24 @@ compare with. See [games/](games/) for each game's files.
 | `HashMismatch` | The file changed since Dialwarden read it. Open the server again and redo the change. |
 | `NotFound` | The file or folder does not exist. |
 | `Connection` | Any other I/O failure: refused, timed out, permission denied, disk full. |
+
+Every error carries a sentence that the web app shows as it is, and that
+says what to check. A path inside the server folder is named "The path
+`<path>`", the folder itself "The server root". For example:
+
+| Code | Message |
+| --- | --- |
+| `Connection` | Could not reach the SSH server. Check the host name and the port, and that no firewall blocks the connection from Dialwarden. |
+| `Connection` | The SSH server refused the login. Check the user name, and that the Dialwarden public key (or the panel password) is set up for that user. |
+| `Connection` | A panel SFTP connection needs a password. Enter the SFTP password the panel shows for this server. |
+| `Connection` | The host key is not confirmed yet. Check its fingerprint and confirm it. |
+| `HostKeyChanged` | The server presented a host key other than the confirmed one. Check with the host's admin before you confirm the new key. |
+| `NotFound` | The server root does not exist. Check the folder path, and that the folder is mounted into the Dialwarden container. (Local folder) |
+| `NotFound` | The server root does not exist. Check the folder path; panel SFTP starts in the game's folder, so its root is often empty. (SFTP) |
+| `NotFound` | The server root is not a folder. Check the path: it must name the game's folder, not a file. |
+| `PathEscape` | The server root cannot be / (the whole host). Choose the game's own folder. |
+| `PathEscape` | The path `<path>` leads out of the server root. |
+| `HashMismatch` | The path `<path>` changed since it was read. Reload it and try again. |
 
 Error messages never contain file contents or credentials.
 
@@ -169,7 +202,11 @@ host is set there.
 ### Control hooks
 
 - **Save and stop**: through the game's own protocol, when the pack supports
-  it. Only commands from the pack's fixed list are ever sent.
+  it. Only commands from the pack's fixed list are ever sent. A pack's own
+  protocol never starts or restarts a game. 7 Days to Die, ARK, Palworld,
+  Project Zomboid and Rust can save and stop this way; Enshrouded and
+  Valheim offer no protocol action, so a hook is the only way to stop or
+  start them ([games/](games/)). The Hooks page shows what the pack offers.
 - **SSH command**: one fixed command line per server, run over the server's
   SSH connection with the same user, login and pinned host key as SFTP.
   Nothing is added to it at run time. It is the hook's restart action, and
@@ -209,9 +246,10 @@ first.
 ### Which hosts a probe or hook may reach
 
 Probe hosts and the Docker proxy address must be a DNS name or an IP
-address. A name whose last label is all digits, or starts with `0x`, is
-refused, because the system resolver could read it as a numeric IPv4
-address: for example `2852039166`, `0x7f.1`, `127.1` or `game.0x1f`.
+address. A name whose last label is all digits, or is `0x` followed only by
+hex digits, is refused, because the system resolver could read it as a
+numeric IPv4 address: for example `2852039166`, `0x7f.1`, `127.1` or
+`game.0x1f`. A last label such as `0xzz` is not numeric and is allowed.
 
 Each of these clients resolves the name once, checks every address it gets,
 and then connects only to those checked addresses. So a second DNS answer

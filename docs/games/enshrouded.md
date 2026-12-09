@@ -17,7 +17,9 @@ Pack `enshrouded`, version 1.0.0.
 
 ## Status and hooks
 
-- The pack has no status probe and no save or stop command.
+- The pack has no status probe and no save or stop command. The Hooks page
+  says: "This pack offers no protocol action of its own, so a hook is the
+  only way to stop or start the server from here."
 - With the Docker proxy hook, the status comes from the container's state,
   and Dialwarden can stop, start and restart it.
 - With an SSH command hook, or no hook, Dialwarden cannot tell whether the
@@ -37,6 +39,9 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 ## Presets
 
 `Default`, `Relaxed friends`, `Hard survival`.
+
+Per-server settings, which a preset never holds ([panels.md](../panels.md)):
+`saveDirectory` (Save folder), `logDirectory` (Log folder).
 
 ## Notes
 

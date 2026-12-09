@@ -38,8 +38,9 @@ Until the owner exists, creating the owner and importing a backup need the
 one-time setup token. It is printed to the container log at every start and
 kept in `/data/setup-token` (mode 0600), and deleted once the owner exists.
 Keep the log private until then ([install.md](install.md#first-run-create-the-owner)).
-The log line links to `/setup#token=…`, but the setup page does not read the
-token from the link yet: paste it into the Setup token field by hand.
+The log line links to `/setup#token=…`. The setup page fills in the Setup
+token field from that link and removes the token from the address bar and the
+browser history entry at once; it is never sent to the server in the URL.
 
 `DEV_SEED_OWNER_EMAIL` and `DEV_SEED_OWNER_PASSWORD` create the owner without
 the token. They are for test setups. Never leave them set on a real
@@ -126,9 +127,9 @@ least.
 - It carries a role no higher than its creator's, and always acts with the
   lower of that role and the creator's current role.
 - It cannot sign in, make tokens, manage users or reach your sessions.
-- **Expiry**: the web app offers 7, 30, 90 (preselected), 180 or 365 days, a
-  custom date, or **No expiry**. No expiry shows a warning: the token works
-  until someone revokes it, so a leaked one stays usable. Choose an expiry
+- **Expiry**: the web app offers 7, 30, 90 (preselected) or 180 days,
+  **1 year**, a custom date, or **No expiry**. No expiry shows a warning: the
+  token works until someone revokes it, so a leaked one stays usable. Choose an expiry
   unless a long-running job really needs it. Through the API, a token made
   without `expiresAt` never expires. An expiry in the past is refused.
 - An expired token answers `401 token_expired` on every route, and is listed
@@ -221,6 +222,13 @@ no update check, no licence check. A test boots the app with default settings
 and fails on any network attempt. The connections you can turn on are listed
 in the [README](../README.md#privacy).
 
+Webhook and Discord channels never follow a redirect and read at most
+512 KiB of an answer. **Send test** then shows why the message was not
+delivered. A redirect reads: "The receiver answered with a redirect, which
+Dialwarden does not follow. Use the receiver's final address, one that
+takes the message without a sign-in." An answer that is too large reads:
+"The receiver's answer was larger than Dialwarden accepts."
+
 ## The web app
 
 - Content-Security-Policy on the page: scripts load only from the app's own
@@ -238,6 +246,21 @@ in the [README](../README.md#privacy).
 - HSTS (one year) when `BASE_URL` is `https://`.
 - Behind a reverse proxy, set `TRUSTED_PROXIES`, so client addresses in the
   sign-in limits and the audit log are right.
+
+## How people are named
+
+History, Activity, the fleet, schedules, the Hooks page, notifications and
+the change reports (print, Markdown and Discord) name a person by the
+display name set in Profile, never by the e-mail address. A rename shows at
+once. A user without a name, or whose name is an e-mail address, shows as
+**User** and the start of the user id. A user who is gone shows as their
+stored label, or as **Former user** when that label is an address; an
+erased person shows as their erased label. Only the person themselves sees
+their own e-mail address in the header and account menu when they have no
+name.
+
+The Audit log is the exception: it is the security record, so it keeps the
+account's e-mail address.
 
 ## Audit log
 
@@ -259,6 +282,11 @@ in the [README](../README.md#privacy).
 
 - Runs as UID 10001, not root. Works with a read-only root file system.
 - No npm, corepack or yarn at run time.
+- The image build upgrades the base image's zlib, libpam and glibc packages
+  to their bookworm-security fixes and fails below these floors: `zlib1g`
+  >= `1:1.2.13.dfsg-1+deb12u1` (CVE-2026-85091), `libpam0g`
+  >= `1.5.2-6+deb12u3` (CVE-2025-6020), and `libc6` and `libc-bin`
+  >= `2.36-9+deb12u15` (CVE-2026-136270).
 - Every image is built in CI for amd64 and arm64, scanned, and signed with
   cosign; see [ci-cd.md](ci-cd.md).
 
