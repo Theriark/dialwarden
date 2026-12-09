@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 import { entitlementQuery } from "../../api/queries";
 import { signOut, useSessionUser } from "../../api/session";
 import { cn } from "../../lib/cn";
-import { initials } from "../../lib/format";
+import { accountLabel, initials } from "../../lib/format";
 import { readStored, writeStored } from "../../lib/storage";
 import { useMediaQuery } from "../../lib/use-media-query";
 import { useTheme } from "../../theme/theme-provider";
@@ -125,31 +125,36 @@ function UserMenu() {
     await signOut(client);
     await router.navigate({ to: "/login" });
   };
+  // An OIDC account without a usable name claim has name "" (N19-A): the
+  // header, avatar and menu then name the person by their own e-mail
+  // address, never an empty name, a "?" avatar or "Account menu for ".
+  const shown = accountLabel(user);
+  const named = user.name.trim() !== "";
   return (
     <Menu.Root>
       <Menu.Trigger asChild>
         <button
           type="button"
           className="flex h-9 items-center gap-2 rounded-control px-1.5 text-sm hover:bg-accent-soft"
-          aria-label={`Account menu for ${user.name}`}
+          aria-label={`Account menu for ${shown}`}
         >
           <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-fg">
-            {initials(user.name)}
+            {initials(shown)}
           </span>
           <span className="hidden max-w-32 truncate text-fg md:inline">
-            {user.name}
+            {shown}
           </span>
         </button>
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content align="end" sideOffset={6} className={MENU_CONTENT}>
           <Menu.Label className="px-2 py-1.5">
-            <span className="block truncate font-medium text-fg">
-              {user.name}
-            </span>
-            <span className="block truncate text-xs text-fg-muted">
-              {user.email}
-            </span>
+            <span className="block truncate font-medium text-fg">{shown}</span>
+            {named ? (
+              <span className="block truncate text-xs text-fg-muted">
+                {user.email}
+              </span>
+            ) : null}
             <span className="block text-xs text-fg-muted capitalize">
               {user.role}
             </span>

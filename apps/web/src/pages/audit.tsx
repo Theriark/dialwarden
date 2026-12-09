@@ -49,6 +49,7 @@ import { UpgradeHint } from "../components/upgrade-hint";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { SelectField, TextField } from "../components/ui/field";
+import { accountLabel } from "../lib/format";
 import {
   CardSkeleton,
   EmptyState,
@@ -306,7 +307,7 @@ function AuditAdmin() {
   // (erased users and anonymous sign-ins have no user row).
   const actorOptions = new Map<string, string>();
   for (const user of users.data?.items ?? []) {
-    actorOptions.set(user.id, `${user.name} (${user.email})`);
+    actorOptions.set(user.id, actorChoice(user));
   }
   for (const entry of loaded) {
     if (!actorOptions.has(entry.actor.id)) {
@@ -555,6 +556,16 @@ function AuditAdmin() {
       </span>
     </>
   );
+}
+
+/**
+ * A user in the Who filter: "Name (address)", or the address alone when
+ * the name is empty (an OIDC account without a usable name claim, N19-A),
+ * never " (address)" with a leading space.
+ */
+export function actorChoice(user: { name: string; email: string }): string {
+  const label = accountLabel(user);
+  return label === user.email ? user.email : `${label} (${user.email})`;
 }
 
 export function AuditPage() {

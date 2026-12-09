@@ -69,6 +69,15 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
+ * How the signed-in person is named to themselves: the name, or their own
+ * e-mail address when the name is empty (an OIDC account without a usable
+ * name claim after N19-A).
+ */
+export function accountLabel(user: { name: string; email: string }): string {
+  return user.name.trim() === "" ? user.email : user.name;
+}
+
+/**
  * Initials for the avatar: the first letter or digit of the first two words
  * that hold one. Brackets and other punctuation never count, so "admin (seed)"
  * gives "AS" and "(seed)" alone gives "S".

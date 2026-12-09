@@ -157,6 +157,40 @@ describe("AppShell", () => {
     expect(client.getQueryData(keys.session)).toBeNull();
   });
 
+  // N19-A (Code Reviewer on PR 53): an OIDC account without a usable name
+  // claim has name ""; the header, avatar and menu use the person's own
+  // e-mail address instead of an empty name and a "?".
+  it("names a signed-in user without a name by their own e-mail address", async () => {
+    stubViewport(1280);
+    const nameless = {
+      ...OWNER,
+      user: { ...OWNER.user, name: "", email: "sso.person@example.test" },
+    };
+    stubSignedIn(entitlement(), ([method, path]) =>
+      method === "GET" && path === "/api/v1/auth/session"
+        ? { status: 200, body: nameless }
+        : undefined,
+    );
+    startRouter("/schedules");
+    await screen.findByRole("heading", { name: "Schedules", level: 1 });
+    const trigger = screen.getByRole("button", {
+      name: "Account menu for sso.person@example.test",
+    });
+    expect(within(trigger).getByText("S")).toBeTruthy();
+    expect(within(trigger).queryByText("?")).toBeNull();
+    expect(within(trigger).getByText("sso.person@example.test")).toBeTruthy();
+    const user = userEvent.setup();
+    await user.click(trigger);
+    const menu = await screen.findByRole("menu");
+    // The address once, as the name line, not twice.
+    expect(within(menu).getAllByText("sso.person@example.test")).toHaveLength(
+      1,
+    );
+    expect(
+      screen.queryByRole("button", { name: /^Account menu for\s*$/ }),
+    ).toBeNull();
+  });
+
   it("reaches About from the account menu", async () => {
     stubSignedIn(entitlement(), ([method, path]) => {
       if (method === "GET" && path === "/healthz") {

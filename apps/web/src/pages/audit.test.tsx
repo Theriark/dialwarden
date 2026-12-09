@@ -10,6 +10,7 @@ import { entitlement, OWNER, paidFromUi } from "../test/fixtures";
 import { resetAfterEach, stubFetch, stubViewport } from "../test/render";
 import { startRouter } from "../test/start";
 import {
+  actorChoice,
   chainWords,
   dateBounds,
   EXPORT_PAID_SENTENCE,
@@ -49,7 +50,11 @@ const BROKEN: AuditVerify = {
   reason: "hash_mismatch",
 };
 
-function stubWorld(paid: boolean, verify: AuditVerify): string[] {
+function stubWorld(
+  paid: boolean,
+  verify: AuditVerify,
+  users: unknown[] = [],
+): string[] {
   const seen: string[] = [];
   stubFetch(([method, path]) => {
     if (method === "GET" && path === "/api/v1/setup") {
@@ -65,7 +70,7 @@ function stubWorld(paid: boolean, verify: AuditVerify): string[] {
       return { status: 200, body: { items: [] } };
     }
     if (method === "GET" && path === "/api/v1/users") {
-      return { status: 200, body: { items: [] } };
+      return { status: 200, body: { items: users } };
     }
     if (method === "GET" && path === "/api/v1/audit/verify") {
       return { status: 200, body: verify };
@@ -156,6 +161,45 @@ describe("AuditPage", () => {
     expect(screen.getByRole("button", { name: "Export CSV" })).toHaveProperty(
       "disabled",
       true,
+    );
+  });
+
+  // N19-A (Test Engineer on PR 53): a user without a name is offered in
+  // the Who filter by the address alone, never " (address)".
+  it("offers a user without a name by the address in the Who filter", async () => {
+    stubViewport(1280);
+    stubWorld(true, VALID, [
+      {
+        id: "u9",
+        email: "sso.person@example.test",
+        name: "",
+        role: "viewer",
+        effectiveRole: "viewer",
+        totpEnabled: false,
+        sso: true,
+        localPassword: false,
+        createdAt: "2026-12-01T00:00:00Z",
+        grants: [],
+      },
+    ]);
+    startRouter("/audit");
+    await screen.findByRole("table", { name: "Audit log" });
+    const who = screen.getByLabelText("Who") as HTMLSelectElement;
+    await waitFor(() => {
+      expect(
+        Array.from(who.options).map((option) => option.textContent),
+      ).toContain("sso.person@example.test");
+    });
+    expect(
+      Array.from(who.options).some((option) =>
+        (option.textContent ?? "").startsWith(" "),
+      ),
+    ).toBe(false);
+    expect(actorChoice({ name: "Ann", email: "a@example.test" })).toBe(
+      "Ann (a@example.test)",
+    );
+    expect(actorChoice({ name: "", email: "a@example.test" })).toBe(
+      "a@example.test",
     );
   });
 
