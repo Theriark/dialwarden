@@ -78,10 +78,10 @@ export function defaultGame(games: readonly GameChoice[]): string {
   return best?.packId ?? "";
 }
 
-/** A cell's text: the chip value words, or hidden for a secret. */
 /** The words of an empty value in a cell. */
 export const EMPTY = "(empty)";
 
+/** A cell's text: the chip value words, or hidden for a secret. */
 export function cellText(
   row: MatrixRow,
   serverId: string,

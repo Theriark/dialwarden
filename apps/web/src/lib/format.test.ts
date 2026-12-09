@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountLabel,
   daysUntil,
   describeSchedule,
   formatBytes,
@@ -63,6 +64,18 @@ describe("format helpers", () => {
     );
     expect(describeSchedule("*/15 * * * *", "UTC")).toBe(
       "On the schedule */15 * * * * (UTC)",
+    );
+  });
+
+  it("names the signed-in person by e-mail when the name is empty", () => {
+    expect(accountLabel({ name: "", email: "a@example.test" })).toBe(
+      "a@example.test",
+    );
+    expect(accountLabel({ name: "  ", email: "a@example.test" })).toBe(
+      "a@example.test",
+    );
+    expect(accountLabel({ name: "Ann Lee", email: "a@example.test" })).toBe(
+      "Ann Lee",
     );
   });
 });
