@@ -63,6 +63,7 @@
   "settings": [
     {
       "key": "ServerName",
+      "label": "Server name",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -79,6 +80,7 @@
     },
     {
       "key": "ServerDescription",
+      "label": "Server description",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -93,6 +95,7 @@
     },
     {
       "key": "ServerWebsiteURL",
+      "label": "Website link",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -107,6 +110,7 @@
     },
     {
       "key": "ServerPassword",
+      "label": "Join password",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -123,6 +127,7 @@
     },
     {
       "key": "ServerLoginConfirmationText",
+      "label": "Login confirmation text",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -137,6 +142,7 @@
     },
     {
       "key": "Region",
+      "label": "Region",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -192,6 +198,7 @@
     },
     {
       "key": "Language",
+      "label": "Language",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -206,6 +213,7 @@
     },
     {
       "key": "ServerPort",
+      "label": "Game port",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -223,6 +231,7 @@
     },
     {
       "key": "ServerVisibility",
+      "label": "Visibility",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -251,6 +260,7 @@
     },
     {
       "key": "ServerDisabledNetworkProtocols",
+      "label": "Disabled network protocols",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -265,6 +275,7 @@
     },
     {
       "key": "ServerMaxWorldTransferSpeedKiBs",
+      "label": "World download speed limit",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -281,6 +292,7 @@
     },
     {
       "key": "ServerAllowCrossplay",
+      "label": "Crossplay",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -294,6 +306,7 @@
     },
     {
       "key": "EACEnabled",
+      "label": "Anti-cheat (EAC)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -307,6 +320,7 @@
     },
     {
       "key": "IgnoreEOSSanctions",
+      "label": "Ignore EOS sanctions",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -320,6 +334,7 @@
     },
     {
       "key": "ServerMaxPlayerCount",
+      "label": "Player slots",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -337,6 +352,7 @@
     },
     {
       "key": "ServerReservedSlots",
+      "label": "Reserved slots",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -353,6 +369,7 @@
     },
     {
       "key": "ServerReservedSlotsPermission",
+      "label": "Reserved slots permission level",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -369,6 +386,7 @@
     },
     {
       "key": "ServerAdminSlots",
+      "label": "Admin slots",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -385,6 +403,7 @@
     },
     {
       "key": "ServerAdminSlotsPermission",
+      "label": "Admin slots permission level",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -401,6 +420,7 @@
     },
     {
       "key": "PlayerKillingMode",
+      "label": "Player killing mode",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -432,6 +452,7 @@
     },
     {
       "key": "PartySharedKillRange",
+      "label": "Party shared kill range",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -448,6 +469,7 @@
     },
     {
       "key": "PersistentPlayerProfiles",
+      "label": "Persistent player profiles",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -461,6 +483,7 @@
     },
     {
       "key": "TelnetEnabled",
+      "label": "Telnet console",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -474,6 +497,7 @@
     },
     {
       "key": "TelnetPort",
+      "label": "Telnet port",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -491,6 +515,7 @@
     },
     {
       "key": "TelnetPassword",
+      "label": "Telnet password",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -507,6 +532,7 @@
     },
     {
       "key": "TelnetFailedLoginLimit",
+      "label": "Telnet failed login limit",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -523,6 +549,7 @@
     },
     {
       "key": "TelnetFailedLoginsBlocktime",
+      "label": "Telnet block time",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -539,6 +566,7 @@
     },
     {
       "key": "TerminalWindowEnabled",
+      "label": "Terminal window",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -552,6 +580,7 @@
     },
     {
       "key": "HideCommandExecutionLog",
+      "label": "Hide command log",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -583,6 +612,7 @@
     },
     {
       "key": "AdminFileName",
+      "label": "Admin file name",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -597,6 +627,7 @@
     },
     {
       "key": "UserDataFolder",
+      "label": "User data folder",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -606,11 +637,13 @@
       "default": "UserData",
       "max": 256,
       "group": "Admin interfaces",
+      "perServer": true,
       "description": "Path that moves saves and generated worlds. The demo sets it inside the server root; empty uses the user profile instead.",
       "restartRequired": true
     },
     {
       "key": "WebDashboardEnabled",
+      "label": "Web dashboard",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -624,6 +657,7 @@
     },
     {
       "key": "WebDashboardPort",
+      "label": "Web dashboard port",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -635,11 +669,13 @@
       "max": 65535,
       "unit": "port",
       "group": "Web dashboard",
+      "perServer": true,
       "description": "HTTP port of the built-in dashboard. It must differ from the console port and the three game ports.",
       "restartRequired": true
     },
     {
       "key": "WebDashboardUrl",
+      "label": "Web dashboard address",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -649,11 +685,13 @@
       "default": "",
       "max": 256,
       "group": "Web dashboard",
+      "perServer": true,
       "description": "Needed only when players reach the dashboard through a reverse proxy or a domain: the complete address, with https and port. Empty means the server IP and dashboard port.",
       "restartRequired": true
     },
     {
       "key": "EnableMapRendering",
+      "label": "Map rendering",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -667,6 +705,7 @@
     },
     {
       "key": "GameWorld",
+      "label": "World",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -682,6 +721,7 @@
     },
     {
       "key": "WorldGenSeed",
+      "label": "World generation seed",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -698,6 +738,7 @@
     },
     {
       "key": "WorldGenSize",
+      "label": "World generation size",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -726,6 +767,7 @@
     },
     {
       "key": "GameName",
+      "label": "Game name",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -742,6 +784,7 @@
     },
     {
       "key": "GameMode",
+      "label": "Game mode",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -756,6 +799,7 @@
     },
     {
       "key": "MaxChunkAge",
+      "label": "Chunk reset age",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -772,6 +816,7 @@
     },
     {
       "key": "SaveDataLimit",
+      "label": "Save data limit",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -788,6 +833,7 @@
     },
     {
       "key": "MaxUncoveredMapChunksPerPlayer",
+      "label": "Map reveal limit per player",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -804,6 +850,7 @@
     },
     {
       "key": "PlayerSafeZoneLevel",
+      "label": "Safe zone level",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -820,6 +867,7 @@
     },
     {
       "key": "PlayerSafeZoneHours",
+      "label": "Safe zone hours",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -836,6 +884,7 @@
     },
     {
       "key": "BuildCreate",
+      "label": "Creative mode",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -849,6 +898,7 @@
     },
     {
       "key": "BedrollDeadZoneSize",
+      "label": "Bedroll dead zone size",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -865,6 +915,7 @@
     },
     {
       "key": "BedrollExpiryTime",
+      "label": "Bedroll expiry time",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -881,6 +932,7 @@
     },
     {
       "key": "AllowSpawnNearFriend",
+      "label": "Spawn near friend",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -908,6 +960,7 @@
     },
     {
       "key": "CameraRestrictionMode",
+      "label": "Camera restriction",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -935,6 +988,7 @@
     },
     {
       "key": "TwitchServerPermission",
+      "label": "Twitch permission level",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -951,6 +1005,7 @@
     },
     {
       "key": "TwitchBloodMoonAllowed",
+      "label": "Twitch actions during blood moon",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -964,6 +1019,7 @@
     },
     {
       "key": "LandClaimCount",
+      "label": "Land claims per player",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -980,6 +1036,7 @@
     },
     {
       "key": "LandClaimSize",
+      "label": "Land claim size",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -996,6 +1053,7 @@
     },
     {
       "key": "LandClaimDeadZone",
+      "label": "Land claim dead zone",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1012,6 +1070,7 @@
     },
     {
       "key": "LandClaimExpiryTime",
+      "label": "Land claim expiry time",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1028,6 +1087,7 @@
     },
     {
       "key": "LandClaimDecayMode",
+      "label": "Land claim decay mode",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1055,6 +1115,7 @@
     },
     {
       "key": "LandClaimOnlineDurabilityModifier",
+      "label": "Online claim durability",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1071,6 +1132,7 @@
     },
     {
       "key": "LandClaimOfflineDurabilityModifier",
+      "label": "Offline claim durability",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1087,6 +1149,7 @@
     },
     {
       "key": "LandClaimOfflineDelay",
+      "label": "Offline claim delay",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1103,6 +1166,7 @@
     },
     {
       "key": "MaxSpawnedZombies",
+      "label": "Zombie limit",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1119,6 +1183,7 @@
     },
     {
       "key": "MaxSpawnedAnimals",
+      "label": "Animal limit",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1135,6 +1200,7 @@
     },
     {
       "key": "ServerMaxAllowedViewDistance",
+      "label": "Maximum view distance",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1151,6 +1217,7 @@
     },
     {
       "key": "MaxQueuedMeshLayers",
+      "label": "Queued mesh layer limit",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1167,6 +1234,7 @@
     },
     {
       "key": "DynamicMeshEnabled",
+      "label": "Dynamic mesh",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1180,6 +1248,7 @@
     },
     {
       "key": "DynamicMeshLandClaimOnly",
+      "label": "Dynamic mesh on claims only",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1193,6 +1262,7 @@
     },
     {
       "key": "DynamicMeshLandClaimBuffer",
+      "label": "Dynamic mesh claim margin",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1209,6 +1279,7 @@
     },
     {
       "key": "DynamicMeshMaxItemCache",
+      "label": "Dynamic mesh jobs",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1225,6 +1296,7 @@
     },
     {
       "key": "SandboxCode",
+      "label": "Sandbox code",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1240,6 +1312,7 @@
     },
     {
       "key": "GameDifficulty",
+      "label": "Difficulty (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1251,6 +1324,7 @@
     },
     {
       "key": "BlockDamagePlayer",
+      "label": "Player block damage (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1262,6 +1336,7 @@
     },
     {
       "key": "BlockDamageAI",
+      "label": "Zombie block damage (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1273,6 +1348,7 @@
     },
     {
       "key": "BlockDamageAIBM",
+      "label": "Blood moon block damage (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1284,6 +1360,7 @@
     },
     {
       "key": "XPMultiplier",
+      "label": "Experience multiplier (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1295,6 +1372,7 @@
     },
     {
       "key": "DayNightLength",
+      "label": "Day length (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1306,6 +1384,7 @@
     },
     {
       "key": "DayLightLength",
+      "label": "Daylight hours (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1317,6 +1396,7 @@
     },
     {
       "key": "BiomeProgression",
+      "label": "Biome progression (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1328,6 +1408,7 @@
     },
     {
       "key": "StormFreq",
+      "label": "Storm frequency (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1339,6 +1420,7 @@
     },
     {
       "key": "DeathPenalty",
+      "label": "Death penalty (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1350,6 +1432,7 @@
     },
     {
       "key": "DropOnDeath",
+      "label": "Drop on death (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1361,6 +1444,7 @@
     },
     {
       "key": "DropOnQuit",
+      "label": "Drop on quit (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1372,6 +1456,7 @@
     },
     {
       "key": "JarRefund",
+      "label": "Jar refund (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1383,6 +1468,7 @@
     },
     {
       "key": "EnemySpawnMode",
+      "label": "Enemy spawning (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1394,6 +1480,7 @@
     },
     {
       "key": "EnemyDifficulty",
+      "label": "Enemy difficulty (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1405,6 +1492,7 @@
     },
     {
       "key": "ZombieFeralSense",
+      "label": "Feral sense (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1416,6 +1504,7 @@
     },
     {
       "key": "ZombieMove",
+      "label": "Zombie day speed (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1427,6 +1516,7 @@
     },
     {
       "key": "ZombieMoveNight",
+      "label": "Zombie night speed (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1438,6 +1528,7 @@
     },
     {
       "key": "ZombieFeralMove",
+      "label": "Feral zombie speed (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1449,6 +1540,7 @@
     },
     {
       "key": "ZombieBMMove",
+      "label": "Blood moon zombie speed (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1460,6 +1552,7 @@
     },
     {
       "key": "AISmellMode",
+      "label": "Zombie smell (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1471,6 +1564,7 @@
     },
     {
       "key": "BloodMoonFrequency",
+      "label": "Blood moon frequency (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1482,6 +1576,7 @@
     },
     {
       "key": "BloodMoonRange",
+      "label": "Blood moon range (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1493,6 +1588,7 @@
     },
     {
       "key": "BloodMoonWarning",
+      "label": "Blood moon warning (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1504,6 +1600,7 @@
     },
     {
       "key": "BloodMoonEnemyCount",
+      "label": "Blood moon enemy count (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1515,6 +1612,7 @@
     },
     {
       "key": "LootAbundance",
+      "label": "Loot abundance (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1526,6 +1624,7 @@
     },
     {
       "key": "LootRespawnDays",
+      "label": "Loot respawn days (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1537,6 +1636,7 @@
     },
     {
       "key": "AirDropFrequency",
+      "label": "Air drop frequency (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1548,6 +1648,7 @@
     },
     {
       "key": "AirDropMarker",
+      "label": "Air drop marker (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1559,6 +1660,7 @@
     },
     {
       "key": "QuestProgressionDailyLimit",
+      "label": "Daily quest limit (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",
@@ -1570,6 +1672,7 @@
     },
     {
       "key": "LootTimer",
+      "label": "Loot timer (legacy)",
       "file": "serverconfig",
       "locator": {
         "kind": "xml",

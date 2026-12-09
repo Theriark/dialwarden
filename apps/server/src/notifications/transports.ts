@@ -8,7 +8,7 @@
 // address and verifies the certificate against the configured host name.
 //
 // Failures become a DeliveryError with a short code (http_500, timeout,
-// url_refused, auth_failed, ...), never the server's answer or the address,
+// url_refused, redirect, answer_too_large, auth_failed, ...), never the server's answer or the address,
 // which can hold the webhook token. Only transient failures are retried:
 // connection errors, timeouts, 408, 429 (after its Retry-After, at most 60 s)
 // and 5xx; a refused URL, a 4xx or an SMTP authentication failure is a
@@ -17,6 +17,8 @@ import { randomUUID } from "node:crypto";
 import {
   checkHost,
   policyFetch,
+  REDIRECT_REASON,
+  TOO_LARGE_REASON,
   UrlRefusedError,
   type NetworkPolicy,
 } from "../oidc/network.js";
@@ -97,7 +99,15 @@ function retryAfterMs(value: string | null, now: Date): number | null {
 function fetchFailure(error: unknown): DeliveryError {
   if (error instanceof DeliveryError) return error;
   if (error instanceof UrlRefusedError) {
-    // The policy refused the URL or an answer (a redirect, too large).
+    // A redirect or an answer past the cap is the receiver's doing, not its
+    // address's (Gate 2 DIAL-18: a receiver behind a sign-in page answers
+    // 307, which read as "The address is not allowed").
+    if (error.message === REDIRECT_REASON) {
+      return new DeliveryError("redirect", false);
+    }
+    if (error.message === TOO_LARGE_REASON) {
+      return new DeliveryError("answer_too_large", false);
+    }
     return new DeliveryError("url_refused", false);
   }
   const name = error instanceof Error ? error.name : "";

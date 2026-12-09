@@ -11,6 +11,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import type { SFTPWrapper } from "ssh2";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   headersOf,
@@ -25,8 +26,14 @@ import {
   startSshServer,
   type HostKeyPair,
   type SshServer,
+  type SshServerOptions,
 } from "../../test/ssh-server.js";
 import { publicKeyFingerprint } from "../connectors/host-key.js";
+import {
+  PANEL_PASSWORD_MISSING,
+  SSH_LOGIN_REFUSED,
+  SSH_UNREACHABLE,
+} from "../connectors/types.js";
 
 /* eslint-disable security/detect-non-literal-fs-filename -- temporary test folders */
 
@@ -63,9 +70,13 @@ async function signedIn(options: { logStream?: Writable } = {}) {
 }
 
 /** An SSH server in the test process, closed after the test. */
-async function sshServer(hostKey: HostKeyPair, port?: number) {
+async function sshServer(
+  hostKey: HostKeyPair,
+  port?: number,
+  extra: Omit<SshServerOptions, "hostKey" | "port"> = {},
+) {
   const server = await startSshServer(
-    port === undefined ? { hostKey } : { hostKey, port },
+    port === undefined ? { hostKey, ...extra } : { hostKey, port, ...extra },
   );
   servers.push(server);
   return server;
@@ -91,6 +102,26 @@ function logCapture(): { stream: Writable; text: () => string } {
     },
   });
   return { stream, text: () => lines.join("") };
+}
+
+/** The attributes of a regular file, for a root that is no folder. */
+const FILE_ATTRS = {
+  mode: 0o100644,
+  uid: 1000,
+  gid: 1000,
+  size: 1,
+  atime: 0,
+  mtime: 0,
+};
+
+/** SFTP that resolves every path to itself and calls it a regular file. */
+function fileRoot(sftp: SFTPWrapper): void {
+  sftp.on("REALPATH", (reqId, given) => {
+    sftp.name(reqId, [{ filename: given, longname: given, attrs: FILE_ATTRS }]);
+  });
+  sftp.on("LSTAT", (reqId) => {
+    sftp.attrs(reqId, FILE_ATTRS);
+  });
 }
 
 async function folder(): Promise<string> {
@@ -327,6 +358,104 @@ describe("connector endpoints", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ ok: false, error: "Connection" });
+  });
+
+  // PR 52 T2 (Gate 2 N5): the add-server wizard shows the message of a
+  // failed test as it is, so each one is a sentence that says what to check.
+  it("answers every failed test with a sentence that says what to check", async () => {
+    const { app, headers } = await signedIn();
+    const sentence = /^[A-Z].*\.$/s;
+    const test = async (payload: object) => {
+      const response = await app.inject({
+        method: "POST",
+        url: TEST,
+        headers,
+        payload,
+      });
+      expect(response.statusCode).toBe(200);
+      const body = response.json<{ ok: boolean; message: string }>();
+      expect(body.ok).toBe(false);
+      expect(body.message).toMatch(sentence);
+      return body.message;
+    };
+    const local = (root: string) => test({ kind: "local", root });
+    const base = await folder();
+    await writeFile(join(base, "file.txt"), "x");
+    const cases: [string, string][] = [
+      [
+        await local(join(base, "missing")),
+        "The server root does not exist. Check",
+      ],
+      [
+        await local("relative/game"),
+        "The server root must be an absolute path",
+      ],
+      [
+        await local(join(base, "file.txt")),
+        "The server root is not a folder. Check",
+      ],
+      [
+        await local("/"),
+        "The server root cannot be / (the whole host). Choose",
+      ],
+      [
+        await local(app.ctx.config.dataDir),
+        "The server root overlaps a folder",
+      ],
+    ];
+    const sftp = { kind: "sftp", host: "127.0.0.1", username: "game" };
+    cases.push([await test({ ...sftp, port: 1 }), SSH_UNREACHABLE]);
+    const hostKey = hostKeyPair();
+    const pinned = await sshServer(hostKey);
+    const { port } = pinned;
+    cases.push([
+      await test({ ...sftp, port }),
+      "The host key is not confirmed yet. Check",
+    ]);
+    const confirmed = await app.inject({
+      method: "POST",
+      url: HOST_KEYS,
+      headers,
+      payload: { host: "127.0.0.1", port, fingerprint: hostKey.fingerprint },
+    });
+    expect(confirmed.statusCode).toBe(200);
+    cases.push([await test({ ...sftp, port }), SSH_LOGIN_REFUSED]);
+    // PR 52 R2-1: another key on the confirmed port.
+    await stop(pinned);
+    const changed = await sshServer(hostKeyPair(), port);
+    cases.push([
+      await test({ ...sftp, port }),
+      "The server presented a host key other than the confirmed one. Check",
+    ]);
+    // PR 52 R2-1: a panel login that works, then a root it cannot use.
+    await stop(changed);
+    const password = randomPassword();
+    await sshServer(hostKey, port, { password, sftp: fileRoot });
+    const panel = { ...sftp, port, panel: true, password };
+    cases.push([
+      await test({ ...panel, root: "relative/game" }),
+      "The server root must be an absolute path, or empty",
+    ]);
+    cases.push([
+      await test({ ...panel, root: "/srv/game.ini" }),
+      "The server root is not a folder. Check",
+    ]);
+    for (const [message, start] of cases) {
+      expect(message.startsWith(start), message).toBe(true);
+    }
+    // Panel SFTP without its password never reaches the test route (the
+    // route answers password_required); a stored server can, through open.
+    expect(() =>
+      app.ctx.connectors.open({
+        kind: "sftp",
+        host: "127.0.0.1",
+        port,
+        username: "game",
+        root: "",
+        panel: true,
+      }),
+    ).toThrow(PANEL_PASSWORD_MISSING);
+    expect(PANEL_PASSWORD_MISSING).toMatch(sentence);
   });
 
   it("refuses a malformed host, user name or fingerprint", async () => {

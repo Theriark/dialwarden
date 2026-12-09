@@ -211,4 +211,88 @@ describe("presets and panel-managed settings (#46 M1)", () => {
       skipped: ["ServerName"],
     });
   });
+
+  // Gate 2 N20: a preset copied Valheim's instance number to every server
+  // of a bulk apply. Per-server settings are left out like panel-managed
+  // ones, but stay editable, so skipped does not name them.
+  describe("per-server settings (Gate 2 N20)", () => {
+    const OWN = ["UserDataFolder", "WebDashboardPort", "WebDashboardUrl"];
+
+    it("marks the per-server settings in the packs", () => {
+      const own = (id: string) =>
+        (t.app.ctx.packs.get(id)?.settings ?? [])
+          .filter((setting) => setting.perServer === true)
+          .map((setting) => setting.key);
+      expect(own("valheim")).toEqual(["instanceid", "savedir", "logFile"]);
+      expect(own("7dtd")).toEqual(OWN);
+    });
+
+    it("leaves them out of a preset From server, alone and in bulk", async () => {
+      const api = apiOf(t.app, t.owner);
+      const root = await sevenDaysFolder(t.base, "seven");
+      const slug = await addServer(api, "seven", root);
+      const values = await settingsOf(api, slug);
+      expect(values).toHaveProperty("WebDashboardPort", 8080);
+      const created = await api.post("/api/v1/presets", {
+        name: "From seven",
+        description: "",
+        packId: "7dtd",
+        values,
+      });
+      expect(created.statusCode, created.body).toBe(201);
+      const saved = created.json<{
+        values: Record<string, unknown>;
+        skipped: string[];
+      }>();
+      for (const key of OWN) {
+        expect(saved.values).not.toHaveProperty(key);
+        expect(saved.skipped).not.toContain(key);
+      }
+
+      // A preset stored before the flag, holding one: applied alone and in
+      // bulk, the server keeps its own value.
+      const stored = storedPreset("7dtd", {
+        WebDashboardPort: 9090,
+        PlayerKillingMode: 1,
+      });
+      const single = await api.post(`/api/v1/presets/${stored}/apply`, {
+        server: slug,
+      });
+      expect(single.statusCode, single.body).toBe(200);
+      const body = single.json<Applied>();
+      expect(body.diff.semantic.map((chip) => chip.settingKey)).toEqual([
+        "PlayerKillingMode",
+      ]);
+      expect(body.skipped).toEqual([]);
+      const bulk = await call(
+        t.app,
+        t.owner,
+        "POST",
+        `/api/v1/presets/${stored}/bulk-drafts`,
+        { servers: [slug] },
+      );
+      expect(bulk.statusCode).toBe(200);
+      const item = bulk.json<{
+        items: { changeSet: Applied | null; skipped: string[] }[];
+      }>().items[0];
+      const keys = item?.changeSet?.diff.semantic.map((c) => c.settingKey);
+      expect(keys).not.toContain("WebDashboardPort");
+      expect(item?.skipped).toEqual([]);
+    });
+
+    it("refuses a preset of per-server settings only", async () => {
+      const api = apiOf(t.app, t.owner);
+      const created = await api.post("/api/v1/presets", {
+        name: "Ports",
+        description: "",
+        packId: "7dtd",
+        values: { WebDashboardPort: 8081 },
+      });
+      expect(created.statusCode).toBe(422);
+      expect(created.json()).toEqual({
+        error: "per_server",
+        keys: ["WebDashboardPort"],
+      });
+    });
+  });
 });

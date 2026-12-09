@@ -81,6 +81,13 @@ export interface Setting {
   readonly since?: string;
   readonly removedIn?: string;
   readonly panelManaged?: boolean;
+  /**
+   * Part of one server's identity (an instance number, a bind address, a
+   * save or log folder): two servers of the same game must not share the
+   * value, so a preset, "From server" and a bulk apply leave it out. Unlike
+   * panelManaged, a typed edit may still change it.
+   */
+  readonly perServer?: boolean;
   readonly liveReloadable?: boolean;
   readonly overrideNote?: string;
 }

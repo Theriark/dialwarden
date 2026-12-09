@@ -60,6 +60,7 @@
   "settings": [
     {
       "key": "server.description",
+      "label": "Server description",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -75,6 +76,7 @@
     },
     {
       "key": "server.url",
+      "label": "Website link",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -89,6 +91,7 @@
     },
     {
       "key": "server.headerimage",
+      "label": "Header image",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -103,6 +106,7 @@
     },
     {
       "key": "server.logoimage",
+      "label": "Logo image",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -117,6 +121,7 @@
     },
     {
       "key": "server.tags",
+      "label": "Browser tags",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -131,6 +136,7 @@
     },
     {
       "key": "server.motd",
+      "label": "Message of the day",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -145,6 +151,7 @@
     },
     {
       "key": "server.gamemode",
+      "label": "Game mode",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -172,6 +179,7 @@
     },
     {
       "key": "server.pve",
+      "label": "PvE mode",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -185,6 +193,7 @@
     },
     {
       "key": "server.radiation",
+      "label": "Radiation",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -198,6 +207,7 @@
     },
     {
       "key": "chat.globalchat",
+      "label": "Global chat",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -211,6 +221,7 @@
     },
     {
       "key": "chat.localchat",
+      "label": "Local chat",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -224,6 +235,7 @@
     },
     {
       "key": "craft.instant",
+      "label": "Instant crafting",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -237,6 +249,7 @@
     },
     {
       "key": "relationshipmanager.maxteamsize",
+      "label": "Team size limit",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -253,6 +266,7 @@
     },
     {
       "key": "server.corpsedespawn",
+      "label": "Corpse despawn time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -269,6 +283,7 @@
     },
     {
       "key": "server.itemdespawn",
+      "label": "Dropped item despawn time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -285,6 +300,7 @@
     },
     {
       "key": "spawn.min_rate",
+      "label": "Respawn rate when empty",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -301,6 +317,7 @@
     },
     {
       "key": "spawn.max_rate",
+      "label": "Respawn rate when full",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -317,6 +334,7 @@
     },
     {
       "key": "spawn.min_density",
+      "label": "Resource density when empty",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -333,6 +351,7 @@
     },
     {
       "key": "spawn.max_density",
+      "label": "Resource density when full",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -349,6 +368,7 @@
     },
     {
       "key": "hackablelockedcrate.requiredhackseconds",
+      "label": "Locked crate hack time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -365,6 +385,7 @@
     },
     {
       "key": "server.events",
+      "label": "World events",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -378,6 +399,7 @@
     },
     {
       "key": "bradley.enabled",
+      "label": "Bradley APC",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -391,6 +413,7 @@
     },
     {
       "key": "cargoship.event_enabled",
+      "label": "Cargo ship event",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -404,6 +427,7 @@
     },
     {
       "key": "decay.scale",
+      "label": "Decay scale",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -420,6 +444,7 @@
     },
     {
       "key": "decay.upkeep",
+      "label": "Upkeep",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -433,6 +458,7 @@
     },
     {
       "key": "decay.upkeep_period_minutes",
+      "label": "Upkeep period",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -449,6 +475,7 @@
     },
     {
       "key": "decay.upkeep_grief_protection",
+      "label": "Upkeep grief protection",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -465,6 +492,7 @@
     },
     {
       "key": "decay.upkeep_heal_scale",
+      "label": "Upkeep heal scale",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -481,6 +509,7 @@
     },
     {
       "key": "decay.upkeep_inside_decay_scale",
+      "label": "Inside decay scale",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -497,6 +526,7 @@
     },
     {
       "key": "decay.duration_twig",
+      "label": "Twig decay time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -513,6 +543,7 @@
     },
     {
       "key": "decay.duration_wood",
+      "label": "Wood decay time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -529,6 +560,7 @@
     },
     {
       "key": "decay.duration_stone",
+      "label": "Stone decay time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -545,6 +577,7 @@
     },
     {
       "key": "decay.duration_metal",
+      "label": "Sheet metal decay time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -561,6 +594,7 @@
     },
     {
       "key": "decay.duration_toptier",
+      "label": "Armoured decay time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -577,6 +611,7 @@
     },
     {
       "key": "server.encryption",
+      "label": "Network encryption",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -593,6 +628,7 @@
     },
     {
       "key": "server.maxconnectionsperip",
+      "label": "Connections per address",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -609,6 +645,7 @@
     },
     {
       "key": "server.idlekick",
+      "label": "Idle kick time",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -625,6 +662,7 @@
     },
     {
       "key": "server.saveinterval",
+      "label": "Save interval",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -641,6 +679,7 @@
     },
     {
       "key": "server.savebackupcount",
+      "label": "Kept save backups",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -657,6 +696,7 @@
     },
     {
       "key": "fps.limit",
+      "label": "Frame rate limit",
       "file": "servercfg",
       "locator": {
         "kind": "cfg",
@@ -673,6 +713,7 @@
     },
     {
       "key": "server.hostname",
+      "label": "Server name",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -688,6 +729,7 @@
     },
     {
       "key": "server.port",
+      "label": "Game port",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -705,6 +747,7 @@
     },
     {
       "key": "server.queryport",
+      "label": "Query port",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -721,6 +764,7 @@
     },
     {
       "key": "server.ip",
+      "label": "Listen address",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -730,10 +774,12 @@
       "default": "0.0.0.0",
       "group": "Network",
       "restartRequired": true,
+      "perServer": true,
       "description": "Address of the host interface the game listens on. Keep 0.0.0.0 unless the host has several addresses and only one should serve players."
     },
     {
       "key": "app.port",
+      "label": "Companion app port",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -751,6 +797,7 @@
     },
     {
       "key": "app.listenip",
+      "label": "Companion app address",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -760,10 +807,12 @@
       "default": "0.0.0.0",
       "group": "Network",
       "restartRequired": true,
+      "perServer": true,
       "description": "Local address the companion app listener binds to. Keep it in line with the game address on hosts with several networks."
     },
     {
       "key": "server.maxplayers",
+      "label": "Player slots",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -781,6 +830,7 @@
     },
     {
       "key": "server.secure",
+      "label": "Secure mode (anti-cheat)",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -794,6 +844,7 @@
     },
     {
       "key": "server.level",
+      "label": "Map",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -826,6 +877,7 @@
     },
     {
       "key": "server.seed",
+      "label": "Map seed",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -841,6 +893,7 @@
     },
     {
       "key": "server.salt",
+      "label": "Map salt",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -851,10 +904,12 @@
       "max": 2147483647,
       "group": "World",
       "restartRequired": true,
+      "perServer": true,
       "description": "Extra generation value that, with seed and size, rebuilds an exact earlier map. Usually left unset."
     },
     {
       "key": "server.worldsize",
+      "label": "World size",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -872,6 +927,7 @@
     },
     {
       "key": "server.tickrate",
+      "label": "Tick rate",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -888,6 +944,7 @@
     },
     {
       "key": "rcon.port",
+      "label": "Remote console port",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -905,6 +962,7 @@
     },
     {
       "key": "rcon.password",
+      "label": "Remote console password",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -919,6 +977,7 @@
     },
     {
       "key": "rcon.web",
+      "label": "Web remote console",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -932,6 +991,7 @@
     },
     {
       "key": "rcon.ip",
+      "label": "Remote console address",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -941,10 +1001,12 @@
       "default": "0.0.0.0",
       "group": "Remote console",
       "restartRequired": true,
+      "perServer": true,
       "description": "Local address the remote console binds to. 127.0.0.1 keeps it reachable only from the host."
     },
     {
       "key": "batchmode",
+      "label": "Headless mode",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -957,6 +1019,7 @@
     },
     {
       "key": "logfile",
+      "label": "Log file",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -965,6 +1028,7 @@
       "type": "string",
       "group": "Launch",
       "restartRequired": true,
+      "perServer": true,
       "description": "File that receives the server log. Without it the output goes to the standard output."
     }
   ],

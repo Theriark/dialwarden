@@ -50,6 +50,12 @@ export class UrlRefusedError extends Error {
   }
 }
 
+/** The reason of a refused redirect answer. */
+export const REDIRECT_REASON = "redirects are not followed";
+
+/** The reason of an answer past MAX_BODY_BYTES. */
+export const TOO_LARGE_REASON = "answer too large";
+
 const PRIVATE_RANGES = new Set(["private", "carrierGradeNat", "uniqueLocal"]);
 
 export const systemResolver: Resolver = async (host) => {
@@ -196,7 +202,7 @@ async function readCapped(
     size += value.byteLength;
     if (size > MAX_BODY_BYTES) {
       await reader.cancel();
-      throw new UrlRefusedError("answer too large");
+      throw new UrlRefusedError(TOO_LARGE_REASON);
     }
     chunks.push(Buffer.from(value));
   }
@@ -238,7 +244,7 @@ export async function policyFetch(
     });
     if (answer.status >= 300 && answer.status < 400) {
       await answer.body?.cancel();
-      throw new UrlRefusedError("redirects are not followed");
+      throw new UrlRefusedError(REDIRECT_REASON);
     }
     const bytes = await readCapped(
       answer.body as ReadableStream<Uint8Array> | null,

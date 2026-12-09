@@ -12,7 +12,7 @@ import {
 } from "../../test/ssh-server.js";
 import { randomPassword, testApp, type TestApp } from "../../test/helpers.js";
 import { SftpConnector, type SftpAuth } from "./sftp.js";
-import { ConnectorError } from "./types.js";
+import { ConnectorError, SSH_UNREACHABLE } from "./types.js";
 
 const PASSWORD = randomPassword();
 
@@ -122,6 +122,31 @@ describe("SFTP host key before credentials (T5)", () => {
       await sftp.close();
     }
     expect(server.authentications()).toBe(0);
+  });
+
+  // Gate 2 N5: the add-server wizard shows this message as it is.
+  it("says what to check when nothing answers on the port", async () => {
+    current = await testApp();
+    const port = server.port;
+    await server.close();
+    const sftp = connector(panel, null);
+    try {
+      expect(await sftp.test()).toMatchObject({
+        ok: false,
+        error: "Connection",
+        message: SSH_UNREACHABLE,
+      });
+    } finally {
+      await sftp.close();
+    }
+    const scan = await failure(
+      current.app.ctx.connectors.scanHostKey("127.0.0.1", port),
+    );
+    expect(scan.code).toBe("Connection");
+    expect(scan.text).toContain(SSH_UNREACHABLE);
+    expect(SSH_UNREACHABLE).toMatch(
+      /^Could not reach .*host name.*port.*firewall.*\.$/,
+    );
   });
 
   it("scans the host key without logging in", async () => {

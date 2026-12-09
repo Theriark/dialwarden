@@ -19,7 +19,8 @@ Pack `valheim`, version 1.0.0.
 
 - Status: the Steam A2S query on the game port plus 1, which also reports
   players.
-- The pack has no save or stop command.
+- The pack has no save or stop command, and its own protocol runs no
+  action at all: the Hooks page says so, and every action comes from a hook.
 - With the Docker proxy hook, Dialwarden can stop, start and restart the
   container.
 - The SSH command hook has a restart action only, which also serves as

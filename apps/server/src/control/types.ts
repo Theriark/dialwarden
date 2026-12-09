@@ -35,6 +35,9 @@ export interface ProbeResult {
 /** The hook actions a change set can ask for (contract C5 runHooks). */
 export type ControlAction = "save" | "stop" | "start" | "restart";
 
+/** The actions a pack's own protocol client can run (never start). */
+export type PackAction = Extract<ControlAction, "save" | "stop">;
+
 /** Every GameControl failure. Messages never hold credentials. */
 export type ControlErrorCode =
   | "Connection"

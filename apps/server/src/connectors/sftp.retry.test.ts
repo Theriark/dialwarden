@@ -140,6 +140,22 @@ describe("SFTP retry after a dropped connection", () => {
     expect(fake.connects).toBe(2);
   });
 
+  // PR 52 R2-1: a drop is told in a sentence too, for both of its causes.
+  it.each<[Plan, string]>([
+    ["silent", "The path a.ini: the request timed out. Try again in a moment."],
+    [
+      "fails-first",
+      "The path a.ini: the connection was lost. Try again in a moment.",
+    ],
+  ])("says a twice-dropped read (%s) in a sentence", async (drop, message) => {
+    plan(drop, drop);
+    await expect(connector().read("a.ini")).rejects.toMatchObject({
+      code: "Connection",
+      message,
+    });
+    expect(fake.connects).toBe(2);
+  });
+
   it("never retries a write", async () => {
     plan("fails-first", "answers");
     const write = connector().writeAtomic("b.ini", Buffer.from("x"));
@@ -152,7 +168,8 @@ describe("SFTP retry after a dropped connection", () => {
     plan("denied", "answers");
     await expect(connector().read("a.ini")).rejects.toMatchObject({
       code: "Connection",
-      message: "a.ini: permission denied",
+      message:
+        "The path a.ini: permission denied. Check that the SSH user may read and write it.",
     });
     expect(fake.connects).toBe(1);
   });

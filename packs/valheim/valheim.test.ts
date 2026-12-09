@@ -95,7 +95,8 @@ describe("Valheim pack", () => {
     expect(pack.files.map((f) => [f.id, f.adapter, f.applyPolicy])).toEqual([
       ["launch", "launch", "anytime"],
     ]);
-    expect(pack.hooksSupported).toEqual(["restart"]);
+    // Gate 2 N11: the A2S query runs no action, so the pack declares none.
+    expect(pack.hooksSupported).toEqual([]);
     expect(pack.probes).toEqual([
       {
         kind: "a2s",

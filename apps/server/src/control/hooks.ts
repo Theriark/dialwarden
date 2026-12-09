@@ -28,6 +28,7 @@ import {
   decryptControlPassword,
   encryptControlPassword,
   hookClient,
+  packActions,
   probeClient,
   type ControlContext,
   type StatusProbe,
@@ -508,7 +509,8 @@ export class HookService {
   ): Where | null {
     const pack = this.#servers.pack(server);
     const hook = sources.packHook;
-    if (hook === null || !pack.hooksSupported.includes(action)) return null;
+    const supported: readonly ControlAction[] = packActions(pack);
+    if (hook === null || !supported.includes(action)) return null;
     if (action === "save" && typeof hook.save === "function") {
       // The method runs bound to its client: it reads the client's own
       // options, so it can never be called as a bare function.

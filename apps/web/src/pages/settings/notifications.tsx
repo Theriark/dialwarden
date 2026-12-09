@@ -152,8 +152,7 @@ function ChannelCard({
         </Alert>
       ) : (
         <Alert kind="error" title="Test message not delivered">
-          {codeWords(result.answer.error ?? "connection")} (
-          {result.answer.error})
+          {codeWords(result.answer.error ?? "connection")}
         </Alert>
       )}
       <div className="flex flex-wrap gap-2">

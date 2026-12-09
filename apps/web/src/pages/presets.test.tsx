@@ -299,6 +299,14 @@ describe("PresetsPage", () => {
         description: "",
         panelManaged: true,
       },
+      {
+        key: "instanceid",
+        label: "Instance number",
+        file: "settings",
+        type: "int",
+        description: "",
+        perServer: true,
+      },
     ],
   };
 
@@ -349,7 +357,12 @@ describe("PresetsPage", () => {
             editable: true,
             access: "write",
             files: [],
-            values: { expRate: 2, ServerName: "Home", PublicPort: 8211 },
+            values: {
+              expRate: 2,
+              ServerName: "Home",
+              PublicPort: 8211,
+              instanceid: 3,
+            },
             lint: [],
           },
         };
@@ -383,7 +396,7 @@ describe("PresetsPage", () => {
     );
     expect(
       screen.getByText(
-        /Settings the hosting panel manages \(such as the name, ports and slots\) are not saved\./,
+        /Settings the hosting panel manages \(such as the name, ports and slots\) and settings of this one server \(such as an instance number or a save folder\) are not saved\./,
       ),
     ).toBeTruthy();
     fireEvent.change(screen.getByLabelText("From server"), {
@@ -393,6 +406,10 @@ describe("PresetsPage", () => {
     await screen.findByText("Exp rate");
     expect(screen.queryByRole("checkbox", { name: "Server name" })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Public port" })).toBeNull();
+    // Gate 2 N20: a per-server setting is never offered either.
+    expect(
+      screen.queryByRole("checkbox", { name: "Instance number" }),
+    ).toBeNull();
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "All of Home" },
     });

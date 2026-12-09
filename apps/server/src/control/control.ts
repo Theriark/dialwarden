@@ -26,6 +26,7 @@ import {
   usablePort,
   type ControlTimeouts,
   type GameControl,
+  type PackAction,
   type ProbeOverride,
   type ProbeResult,
   type SettingValue,
@@ -350,6 +351,48 @@ export async function probeClient(
     case "a2s":
       return new A2sProbe(resolved.options);
   }
+}
+
+/**
+ * The hook actions the pack's own client of one probe declaration runs
+ * (Gate 2 N11). The Palworld REST client has fixed save and shutdown
+ * endpoints; the console clients run only the commands the probe maps
+ * (saveCommand, stopCommand); the A2S query runs none, and the SSH command
+ * and docker proxy are per-server hooks, not pack clients. control.test.ts
+ * checks this against the client classes.
+ */
+export function probeActions(probe: Probe): readonly PackAction[] {
+  switch (probe.kind) {
+    case "palworldRest":
+      return ["save", "stop"];
+    case "sourceRcon":
+    case "rustWebRcon":
+    case "telnet7dtd": {
+      const actions: PackAction[] = [];
+      if (probeText(probe, "saveCommand") !== undefined) actions.push("save");
+      if (probeText(probe, "stopCommand") !== undefined) actions.push("stop");
+      return actions;
+    }
+    case "a2s":
+    case "sshCommand":
+    case "dockerProxy":
+      return [];
+  }
+}
+
+/**
+ * The hook actions a pack's own protocol runs: those of its first probe with
+ * any (the hook service's pack client), limited to what the pack declares in
+ * hooksSupported. The hooks view reports these, and only these run, so the
+ * page never promises an action no client serves (Gate 2 N11).
+ */
+export function packActions(pack: Pack): readonly PackAction[] {
+  for (const probe of pack.probes) {
+    const actions = probeActions(probe);
+    if (actions.length === 0) continue;
+    return actions.filter((action) => pack.hooksSupported.includes(action));
+  }
+  return [];
 }
 
 /**

@@ -25,6 +25,36 @@ export class ConnectorError extends Error {
   }
 }
 
+/** How a message names the server root (sentence case: Gate 2 N5, PR 52 T2). */
+export const SERVER_ROOT = "the server root";
+
+/**
+ * The subject of a connector message: "The server root", or "The path X"
+ * for a path inside it. Every message is a sentence the UI shows as it is.
+ */
+export function pathSubject(rel: string): string {
+  if (rel === "" || rel === "." || rel === SERVER_ROOT) {
+    return "The server root";
+  }
+  return `The path ${rel}`;
+}
+
+/**
+ * The message of an SSH server that never answered the handshake (Gate 2
+ * N5): the add-server wizard shows it as it is, so it is a sentence that
+ * says what to check.
+ */
+export const SSH_UNREACHABLE =
+  "Could not reach the SSH server. Check the host name and the port, and that no firewall blocks the connection from Dialwarden.";
+
+/** The message of an SSH server that answered but refused the login. */
+export const SSH_LOGIN_REFUSED =
+  "The SSH server refused the login. Check the user name, and that the Dialwarden public key (or the panel password) is set up for that user.";
+
+/** The message of a panel SFTP connection without its password. */
+export const PANEL_PASSWORD_MISSING =
+  "A panel SFTP connection needs a password. Enter the SFTP password the panel shows for this server.";
+
 export function isConnectorError(
   error: unknown,
   code?: ConnectorErrorCode,

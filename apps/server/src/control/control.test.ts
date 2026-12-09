@@ -15,6 +15,9 @@ import {
   decryptControlPassword,
   encryptControlPassword,
   hookClient,
+  packActions,
+  probeActions,
+  probeClient,
   probeClients,
   probeOptions,
   type ControlContext,
@@ -458,5 +461,112 @@ describe("control resolver: 7 Days to Die telnet password", () => {
     } finally {
       listener.close();
     }
+  });
+});
+
+// Gate 2 N11: the Valheim pack declared restart, which no pack client
+// serves, so the Hooks page promised an action that never ran. Every
+// shipped pack declares exactly what its client runs.
+describe("pack hook actions", () => {
+  /** Values that resolve every probe of a pack to a client. */
+  const resolving = (probe: Probe): ControlContext => {
+    const fields = new Map(Object.entries(probe));
+    return context(
+      {
+        [String(fields.get("enabledSetting"))]: true,
+        [String(fields.get("portSetting"))]: 27_015,
+        [String(fields.get("passwordSetting"))]: "control-test-secret",
+      },
+      "127.0.0.1",
+    );
+  };
+
+  /** The methods a resolved client carries, of the four hook actions. */
+  const methodsOf = (client: object): string[] => {
+    const methods = new Map(
+      ["save", "stop", "start", "restart"].map((action) => [
+        action,
+        Reflect.get(client, action),
+      ]),
+    );
+    return [...methods]
+      .filter(([, method]) => typeof method === "function")
+      .map(([action]) => action);
+  };
+
+  it("declares in hooksSupported exactly what each pack's client runs", () => {
+    expect(packs.size).toBe(7);
+    for (const pack of packs.values()) {
+      const first = pack.probes.find((p) => probeActions(p).length > 0);
+      const runs = first === undefined ? [] : probeActions(first);
+      expect([...pack.hooksSupported].sort(), pack.id).toEqual(
+        [...runs].sort(),
+      );
+      expect(packActions(pack), pack.id).toEqual(runs);
+    }
+    expect(packs.get("valheim")?.hooksSupported).toEqual([]);
+  });
+
+  it("derives the actions from the client classes of every probe", async () => {
+    for (const pack of packs.values()) {
+      for (const probe of pack.probes) {
+        const client = await probeClient({ probe, context: resolving(probe) });
+        if (client === null) throw new Error(`${pack.id} ${probe.kind}`);
+        const methods = methodsOf(client);
+        // No pack client starts or restarts a game.
+        expect(methods, `${pack.id} ${probe.kind}`).not.toContain("restart");
+        expect(methods, `${pack.id} ${probe.kind}`).not.toContain("start");
+        for (const action of probeActions(probe)) {
+          expect(methods, `${pack.id} ${probe.kind}`).toContain(action);
+        }
+        if (probe.kind === "a2s") expect(methods).toEqual([]);
+      }
+    }
+  });
+
+  it("drops a console action the probe maps no command to", () => {
+    const rcon: Probe = {
+      kind: "sourceRcon",
+      portSetting: "RconPort",
+      passwordSetting: "RconPassword",
+      allow: ["save"],
+      saveCommand: "save",
+    };
+    expect(probeActions(rcon)).toEqual(["save"]);
+    const pack = { ...palworld, probes: [rcon], hooksSupported: ["save"] };
+    expect(packActions(pack as Pack)).toEqual(["save"]);
+    // A declared action no client serves is never reported.
+    const over = { ...pack, hooksSupported: ["save", "stop", "restart"] };
+    expect(packActions(over as Pack)).toEqual(["save"]);
+  });
+
+  /** A console probe that maps both a save and a stop command. */
+  const webRcon: Probe = {
+    kind: "rustWebRcon",
+    portSetting: "RconPort",
+    passwordSetting: "RconPassword",
+    allow: ["server.save", "quit"],
+    saveCommand: "server.save",
+    stopCommand: "quit",
+  };
+
+  // PR 52 T1 (H7): the pack client is the first probe with any action, so an
+  // action-less probe before it (an A2S query) does not hide it.
+  it("takes the actions of the first probe that has any", () => {
+    const a2s: Probe = { kind: "a2s", portSetting: "RconPort" };
+    const pack = {
+      ...palworld,
+      probes: [a2s, webRcon],
+      hooksSupported: ["save", "stop"],
+    };
+    expect(packActions(pack as Pack)).toEqual(["save", "stop"]);
+  });
+
+  // PR 52 T1 (H5): the client runs stop, but the pack declares only save, so
+  // stop is neither reported nor run.
+  it("reports only the actions the pack declares", () => {
+    const pack = { ...palworld, probes: [webRcon], hooksSupported: ["save"] };
+    expect(probeActions(webRcon)).toEqual(["save", "stop"]);
+    expect(packActions(pack as Pack)).toEqual(["save"]);
   });
 });
