@@ -39,6 +39,9 @@ const APP_SECRET_TEXT =
   "This instance generated DATA_DIR/app-secret.key at first start. A backup restores only with the same key, so keep a copy outside this server.";
 const NO_SCHEDULE_TEXT =
   "No automatic backups are scheduled. Run now takes a backup when you need one.";
+const SCHEDULED_EMPTY =
+  "The first one runs on the schedule above, or now with Run now.";
+const NO_SCHEDULE_EMPTY = "Run now takes the first one.";
 const RETENTION_TEXT =
   "The last three days are kept, and never fewer than the last three good backups. Copies are local to this instance.";
 
@@ -398,6 +401,9 @@ function BackupsCard() {
   const client = useQueryClient();
   const toast = useToast();
   const backups = useQuery(backupsQuery());
+  // With no automatic backup scheduled, the empty state names Run now only.
+  const status = useQuery(statusQuery());
+  const unscheduled = status.data?.backups.nextRun === null;
   const table = useMediaQuery(TABLE_QUERY);
   const [exportOpen, setExportOpen] = useState(false);
   const [report, setReport] = useState<DrillReport | null>(null);
@@ -487,7 +493,7 @@ function BackupsCard() {
       <EmptyState
         icon={<DatabaseBackup className="size-6" aria-hidden="true" />}
         title="No backups yet"
-        description="The first one runs on the schedule above, or now with Run now."
+        description={unscheduled ? NO_SCHEDULE_EMPTY : SCHEDULED_EMPTY}
       />
     );
   } else if (table) {

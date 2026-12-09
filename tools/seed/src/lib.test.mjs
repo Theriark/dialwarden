@@ -261,6 +261,8 @@ describe("seed-accounts", () => {
     const inApp = () =>
       app.ctx.channels.list().filter((channel) => channel.kind === "in_app");
     expect(inApp()).toHaveLength(1);
+    // The channel name a user sees is exactly In-app (no demo or seed word).
+    expect(inApp().map((channel) => channel.name)).toEqual(["In-app"]);
 
     // A second run leaves the accounts alone and registers nothing.
     const again = harness(app);
