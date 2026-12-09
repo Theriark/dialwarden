@@ -20,6 +20,7 @@ import {
   checkBaseUrl,
   ensureInAppChannel,
   generatePassword,
+  grantServers,
   main,
   parseSeedArgs,
   PASSWORD_ALPHABET,
@@ -204,7 +205,8 @@ describe("seed-accounts", () => {
     const api = apiOf(app, owner);
     const base = await tempDir("dialwarden-seed-");
     const servers = [];
-    for (const name of ["demo-e", "demo-d", "demo-c", "demo-b", "demo-a"]) {
+    // Any server counts, not only demo-* ones (PR-A F1).
+    for (const name of ["echo", "delta", "charlie", "bravo", "alpha"]) {
       servers.push(
         await addServer(api, name, await palworldFolder(base, name)),
       );
@@ -294,6 +296,8 @@ describe("seed-accounts", () => {
     current = await paidApp();
     const { app } = current;
     const owner = await setupOwner(app);
+    const base = await tempDir("dialwarden-seed-");
+    await addServer(apiOf(app, owner), "valley", await palworldFolder(base));
     const { calls, deps, text } = harness(app);
     deps.env = {};
     deps.readStdin = async () => owner.password;
@@ -340,6 +344,8 @@ describe("seed-accounts", () => {
     current = await testApp();
     const { app } = current;
     const owner = await setupOwner(app);
+    const base = await tempDir("dialwarden-seed-");
+    await addServer(apiOf(app, owner), "valley", await palworldFolder(base));
     const { calls, deps, text } = harness(app);
     deps.env = {
       DIALWARDEN_DEV_OWNER_EMAIL: owner.email,
@@ -377,6 +383,65 @@ describe("seed-accounts", () => {
     expect(calls).toHaveLength(0);
   });
 
+  // PR-A F1: without a server the editor and the viewer would get no access,
+  // so the tool stops before inviting anyone.
+  it("refuses --team with exit 2 when no game server exists", async () => {
+    current = await paidApp();
+    const { app } = current;
+    const owner = await setupOwner(app);
+    const { calls, deps, requests, text } = harness(app);
+    deps.env = {
+      DIALWARDEN_DEV_OWNER_EMAIL: owner.email,
+      DIALWARDEN_DEV_OWNER_PASSWORD: owner.password,
+      ...TEAM_ENV,
+    };
+    const args = ["--base-url", DEV_URL, "--env", "dev", "--team"];
+    expect(await main(args, deps)).toBe(2);
+    expect(text()).toContain("no game server exists yet");
+    expect(calls).toHaveLength(0);
+    const posted = requests.filter((request) => request.method === "POST");
+    expect(posted.map((request) => request.pathname)).toEqual([
+      "/api/v1/auth/login",
+      "/api/v1/auth/logout",
+    ]);
+    const users = await app.inject({
+      method: "GET",
+      url: "/api/v1/users",
+      headers: headersOf(owner),
+    });
+    expect(users.json().items).toHaveLength(1);
+    expect(grantServers([{ id: "b" }, { id: "a" }, { id: "" }, {}])).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+
+  // PR-A F3: flags of the other mode are refused, not ignored.
+  it("refuses team addresses without --team and --email with --team", async () => {
+    const lone = harness(null);
+    lone.deps.env = { DIALWARDEN_SETUP_TOKEN: "a".repeat(64) };
+    for (const flag of ["--admin-email", "--editor-email", "--viewer-email"]) {
+      const args = ["--base-url", DEV_URL, "--env", "dev"];
+      args.push("--email", "owner@theriark.dev", flag, "x@theriark.dev");
+      const run = harness(null);
+      run.deps.env = lone.deps.env;
+      expect(await main(args, run.deps)).toBe(2);
+      expect(run.text()).toContain("need --team");
+      expect(run.requests).toHaveLength(0);
+    }
+    const team = harness(null);
+    team.deps.env = {
+      DIALWARDEN_DEV_OWNER_EMAIL: "owner@theriark.dev",
+      DIALWARDEN_DEV_OWNER_PASSWORD: "pw",
+      ...TEAM_ENV,
+    };
+    const args = ["--base-url", DEV_URL, "--env", "dev", "--team"];
+    args.push("--email", "owner@theriark.dev");
+    expect(await main(args, team.deps)).toBe(2);
+    expect(team.text()).toContain("with --team use --owner-email");
+    expect(team.requests).toHaveLength(0);
+  });
+
   // PR-A: no built-in address; every one comes from the operator.
   it("needs each address from the operator and refuses test domains", async () => {
     const token = "a".repeat(64);
@@ -391,15 +456,33 @@ describe("seed-accounts", () => {
     expect(owner.calls).toHaveLength(0);
     for (const address of [
       "owner@dialwarden.test",
+      "OWNER@DIALWARDEN.TEST",
       "owner@acme.example",
       "owner@host.invalid",
       "owner@box.localhost",
+      "owner@example.com",
+      "owner@example.net",
+      "owner@example.org",
+      "a@sub.example.net",
+      "Owner@Mail.Example.ORG",
     ]) {
       const refused = harness(null);
       refused.deps.env = { DIALWARDEN_SETUP_TOKEN: token };
       expect(await main([...args, "--email", address], refused.deps)).toBe(2);
       expect(refused.text()).toContain("reserved test domain");
       expect(refused.requests).toHaveLength(0);
+    }
+    // Real domains that only look alike are accepted.
+    for (const address of [
+      "owner@notexample.com",
+      "owner@example.company",
+      "owner@test.theriark.dev",
+    ]) {
+      expect(
+        parseSeedArgs([...args, "--email", address], {
+          DIALWARDEN_SETUP_TOKEN: token,
+        }).email,
+      ).toBe(address);
     }
     const malformed = harness(null);
     malformed.deps.env = { DIALWARDEN_SETUP_TOKEN: token };

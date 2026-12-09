@@ -252,7 +252,7 @@ cosign verify ghcr.io/theriark/dialwarden:27.0.0 \
 | DEMO_SEED | literal `false` (9 Dec: Development is production preparation, with no demo servers) |
 | TRUSTED_PROXIES | literal `172.31.1.0/24,172.17.0.1` (Dokploy network and the tunnel hop; never a wildcard) |
 | LOG_LEVEL | literal `info` |
-| BACKUP_SCHEDULE | literal `2000-01-01T00:00:00` on Development and Stage: a date in the past, so the automatic backups never run (Ruben's rule, 9 Dec: no backups are kept on our VMs) |
+| BACKUP_SCHEDULE | literal `2000-01-01T00:00:00` on Development and Stage: a date in the past, so the scheduled backups never run (Ruben's rule, 9 Dec: no backups are kept on our VMs). It stops only the scheduled backups: a pending migration still writes a pre-migration copy to `/data/backups/pre-migration/` (newest 3 kept), and existing backups are not removed, because retention runs only after a backup. Removing them is the operator's call ([backup.md](backup.md#schedule)). |
 
 `DIALWARDEN_LICENCE`, `DEV_SEED_OWNER_EMAIL` and `DEV_SEED_OWNER_PASSWORD` are
 no longer declared (9 Dec), and `browserAccounts` is empty. Development holds a
@@ -279,8 +279,9 @@ the owner's address (`--email` or `DIALWARDEN_SEED_OWNER_EMAIL`) and, with
 `--team`, the admin, editor and viewer addresses (`--admin-email`,
 `--editor-email`, `--viewer-email`, or `DIALWARDEN_SEED_ADMIN_EMAIL`,
 `DIALWARDEN_SEED_EDITOR_EMAIL`, `DIALWARDEN_SEED_VIEWER_EMAIL`). Addresses on
-reserved test domains (`.test`, `.example`, `.invalid`, `.localhost`) are
-refused. The accounts are named Owner, Admin, Editor and Viewer.
+reserved domains are refused, in any case: the `.test`, `.example`, `.invalid` and
+`.localhost` top-level domains and `example.com`, `example.net` and `example.org`
+with their subdomains (RFC 2606, RFC 6761). The accounts are named Owner, Admin, Editor and Viewer.
 
 Dokploy project `Dialwarden`, applications `Dialwarden Development`
 (`dev-dialwarden.theriark.dev`) and `Dialwarden Stage`

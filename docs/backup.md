@@ -92,6 +92,16 @@ are scheduled, and `GET /api/v1/system/status` answers `backups.nextRun`
 `null`. **Run now**, the export and the `dialwarden backup` command still
 take a backup when someone asks for one.
 
+This stops only the scheduled backups. Two things go on as before:
+
+- Before each pending database migration (an upgrade that changes the
+  schema), the app still writes a pre-migration copy to
+  `DATA_DIR/backups/pre-migration/` and keeps the newest 3
+  ([Retention](#retention) below).
+- Backups that already exist stay. Retention runs only after a backup, so
+  with no new backups nothing older is pruned. Delete them yourself if you no
+  longer want them.
+
 Inside the app, only one backup runs at a time: **Run now** while a backup
 runs answers `409 backup_running`, and the daily run is skipped when
 another backup is still running. The command-line backup does not take part

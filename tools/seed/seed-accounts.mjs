@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Seeds the owner of a fresh Stage instance through the setup API (dev-work-plan
-// P1-A step 9, references/test-accounts.md, R&D decision THE-2141). On
-// Development the owner comes from DEV_SEED_OWNER_EMAIL and
-// DEV_SEED_OWNER_PASSWORD at start instead. See src/lib.mjs.
+// P1-A step 9, references/test-accounts.md, R&D decision THE-2141).
+// Development's owner is made by first-run setup like a customer's (9 Dec:
+// deploy/dokploy.json no longer sets DEV_SEED_OWNER_*). See src/lib.mjs.
 //   node tools/seed/seed-accounts.mjs \
 //     --base-url https://stg-dialwarden.theriark.dev --env stage \
 //     --setup-token TOKEN --email OWNER_ADDRESS

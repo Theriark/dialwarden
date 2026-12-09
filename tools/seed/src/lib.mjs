@@ -1,7 +1,8 @@
 // Seed accounts (dev-work-plan P1-A step 9, references/test-accounts.md, R&D
-// decision THE-2141). On Development the owner is created at start from
-// DEV_SEED_OWNER_EMAIL and DEV_SEED_OWNER_PASSWORD (deploy/dokploy.json), so
-// this tool creates the owner only on Stage (operator item 11) and in tests:
+// decision THE-2141). Since 9 Dec Development and Stage are production
+// preparation: deploy/dokploy.json no longer sets DEV_SEED_OWNER_*, and
+// Development's owner is made by first-run setup like a customer's. This
+// tool creates the owner on Stage (operator item 11) and in tests:
 // 1. GET /api/v1/setup must say that first-run setup is still open.
 //    The owner address is --email or DIALWARDEN_SEED_OWNER_EMAIL, given by
 //    the operator for each environment; there is no built-in address.
@@ -21,7 +22,8 @@
 // owner from the registered DIALWARDEN_DEV_OWNER_EMAIL and
 // DIALWARDEN_DEV_OWNER_PASSWORD (DIALWARDEN_STAGE_OWNER_* with --env stage,
 // which the operator runs after Gate 2; the crew never does). The editor gets
-// write grants and the viewer read grants on the first four demo servers.
+// write grants and the viewer read grants on the first four servers by id;
+// with no server at all it stops with exit 2 before inviting anyone.
 // Their addresses are --admin-email, --editor-email and --viewer-email (or
 // DIALWARDEN_SEED_ADMIN_EMAIL, _EDITOR_EMAIL and _VIEWER_EMAIL), required.
 // Each password is generated here, registered with browser_account (labels
@@ -60,7 +62,14 @@ export const EMAIL_VARIABLES = new Map([
   ["viewer", "DIALWARDEN_SEED_VIEWER_EMAIL"],
 ]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]+$/;
-const RESERVED_DOMAIN = /\.(?:test|example|invalid|localhost)$/i;
+/**
+ * Reserved names (RFC 2606, RFC 6761): the .test, .example, .invalid and
+ * .localhost top-level domains, and the documentation domains example.com,
+ * example.net and example.org with their subdomains. Matched on the domain
+ * part, in any case.
+ */
+const RESERVED_DOMAIN =
+  /(?:^|\.)(?:test|example|invalid|localhost|example\.com|example\.net|example\.org)$/i;
 export const DEFAULT_REPO = "dialwarden";
 
 const USAGE =
@@ -112,8 +121,7 @@ export function checkBaseUrl(value, env) {
 
 /**
  * The address of one account: the argument, else its variable. Required,
- * with no default; a reserved test domain (.test, .example, .invalid,
- * .localhost) is refused.
+ * with no default; a reserved domain (RESERVED_DOMAIN) is refused.
  */
 export function accountEmail(label, given, env) {
   const variable = EMAIL_VARIABLES.get(label);
@@ -130,7 +138,7 @@ export function accountEmail(label, given, env) {
   if (!EMAIL.test(value)) {
     throw new SeedError(`the ${label} address is not an e-mail address`);
   }
-  if (RESERVED_DOMAIN.test(value)) {
+  if (RESERVED_DOMAIN.test(value.slice(value.lastIndexOf("@") + 1))) {
     throw new SeedError(`the ${label} address is on a reserved test domain`);
   }
   return value;
@@ -170,6 +178,18 @@ export function parseSeedArgs(argv, env = process.env) {
   }
   if (ownerPasswordStdin && !ownerEmail) {
     throw new SeedError("--owner-password-stdin needs --owner-email");
+  }
+  const teamFlags = ["admin-email", "editor-email", "viewer-email"];
+  const passed = new Map(Object.entries(values));
+  if (values.team !== true && teamFlags.some((flag) => passed.has(flag))) {
+    throw new SeedError(
+      "--admin-email, --editor-email and --viewer-email need --team",
+    );
+  }
+  if (values.team === true && values.email !== undefined) {
+    throw new SeedError(
+      "--email is the new owner's address, without --team; with --team use --owner-email",
+    );
   }
   if (values.team === true) {
     return {
@@ -356,7 +376,7 @@ export const TEAM_ACCOUNTS = [
   { label: "viewer", grant: "read" },
 ];
 
-/** How many demo servers the editor and the viewer get grants on. */
+/** How many servers (the first by id) the editor and the viewer get grants on. */
 export const TEAM_GRANT_SERVERS = 4;
 
 /** The variables the owner was registered under (references/test-accounts). */
@@ -453,11 +473,14 @@ export async function ensureInAppChannel(call) {
   return "made";
 }
 
-/** The first demo servers by id: the grants of the editor and the viewer. */
-export function demoServers(items, count = TEAM_GRANT_SERVERS) {
+/**
+ * The first servers by id: the grants of the editor and the viewer. Any
+ * server counts (Development and Stage have no demo servers any more).
+ */
+export function grantServers(items, count = TEAM_GRANT_SERVERS) {
   return items
     .map((item) => item.id)
-    .filter((id) => typeof id === "string" && id.startsWith("demo-"))
+    .filter((id) => typeof id === "string" && id !== "")
     .sort()
     .slice(0, count);
 }
@@ -530,7 +553,14 @@ export async function seedTeam(options, deps) {
     if (listed.status !== 200) {
       throw new SeedError(`GET /api/v1/servers answered ${listed.status}`);
     }
-    const servers = demoServers(listed.body?.items ?? []);
+    const servers = grantServers(listed.body?.items ?? []);
+    if (servers.length === 0) {
+      // Without a server the editor and the viewer would have no access.
+      stderr.write(
+        "seed: no game server exists yet: add one first, so the editor and the viewer get access (nothing was invited)\n",
+      );
+      return 2;
+    }
     const done = [];
     const names = [];
     for (const account of TEAM_ACCOUNTS) {
