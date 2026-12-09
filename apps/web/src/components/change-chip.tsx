@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { Chip, ChipKind } from "../api/schema";
 import { cn } from "../lib/cn";
+import { useValueWords, type ValueWords } from "../lib/value-words";
 
 /** A value as a chip shows it: booleans as on and off, JSON kept compact. */
 export function formatChipValue(value: unknown): string {
@@ -38,8 +39,12 @@ export function formatChipValue(value: unknown): string {
   }
 }
 
-/** The full sentence of a chip, also its title and accessible name. */
-export function chipText(chip: Chip): string {
+/**
+ * The full sentence of a chip, also its title and accessible name. The
+ * values read as the editor words them when the page knows the pack (Gate
+ * 2 N17); otherwise as stored.
+ */
+export function chipText(chip: Chip, words?: ValueWords): string {
   if (chip.kind === "lines") {
     // The server's line count already ends with the word changed, so the
     // chip never repeats it.
@@ -54,8 +59,14 @@ export function chipText(chip: Chip): string {
   }
   // The pack's label is the human name; the key is the fallback only.
   const label = chip.label === "" ? (chip.settingKey ?? "") : chip.label;
-  const from = formatChipValue(chip.from);
-  const to = formatChipValue(chip.to);
+  const from =
+    chip.kind === "masked"
+      ? formatChipValue(chip.from)
+      : (words?.(chip.settingKey, chip.from) ?? formatChipValue(chip.from));
+  const to =
+    chip.kind === "masked"
+      ? formatChipValue(chip.to)
+      : (words?.(chip.settingKey, chip.to) ?? formatChipValue(chip.to));
   if (from === "not set") {
     return `${label}: set to ${to}`;
   }
@@ -109,7 +120,7 @@ const CHIP =
 
 export function ChangeChip({ chip, className }: ChangeChipProps) {
   const { Icon, word } = kindIcon(chip.kind);
-  const text = chipText(chip);
+  const text = chipText(chip, useValueWords());
   return (
     <li className={cn(CHIP, kindClass(chip.kind), className)}>
       <Icon className="size-3.5 shrink-0" aria-hidden="true" />

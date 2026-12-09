@@ -43,7 +43,7 @@ describe("StatusChip", () => {
     expect(titled?.getAttribute("title")).toContain("No probe is configured");
     expect(
       unknownReason(status({ state: "unknown", source: "dockerProxy" })),
-    ).toBe("The dockerProxy probe did not answer.");
+    ).toBe("The docker proxy probe did not answer.");
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -68,5 +68,23 @@ describe("StatusChip", () => {
     render(<StatusChip status={status()} simulated />);
     expect(screen.getByText("Simulated")).toBeTruthy();
     expect(screen.getByText("Running · 3 players")).toBeTruthy();
+  });
+
+  // Gate 2 N3: the probe is named as the Hooks page names it, never by its
+  // client id.
+  it("names the probe that did not answer in words (N3)", () => {
+    const status = {
+      state: "unknown" as const,
+      players: null,
+      source: "palworldRest",
+      at: "2026-12-09T00:00:00Z",
+      pending: 0,
+    };
+    expect(unknownReason(status)).toBe(
+      "The Palworld REST API probe did not answer.",
+    );
+    expect(unknownReason({ ...status, source: "brandNew" })).toBe(
+      "The brandNew probe did not answer.",
+    );
   });
 });

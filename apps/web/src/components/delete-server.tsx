@@ -11,6 +11,7 @@ import { useState } from "react";
 import { removeServer } from "../api/changes";
 import { errorMessage } from "../api/errors";
 import { p4keys } from "../api/queries";
+import type { ServerList } from "../api/schema";
 import { useIsOwner } from "../api/session";
 import { Alert } from "./ui/alert";
 import { Button } from "./ui/button";
@@ -34,15 +35,34 @@ export function DeleteServerCard({
     mutationFn: () => removeServer(slug),
     onSuccess: async () => {
       setOpen(false);
-      // The server's own answers go; the fleet and its lists are read again.
+      // Off this server's pages first: while they are mounted, dropping or
+      // invalidating its answers (["servers", slug, ...]: the server, its
+      // settings, history, status, hooks) refetches them, and the gone
+      // server answers 404 (Gate 2 N4). Then its answers go and the fleet
+      // is read again.
+      await client.cancelQueries({ queryKey: p4keys.server(slug) });
+      // The fleet renders from the cached list first: without the server
+      // in it, no card asks for the gone server's history or status.
+      client.setQueryData<ServerList>(p4keys.servers, (current) =>
+        current === undefined
+          ? current
+          : {
+              ...current,
+              items: current.items.filter((item) => item.id !== slug),
+            },
+      );
+      await router.navigate({ to: "/" });
       client.removeQueries({ queryKey: p4keys.server(slug) });
-      void client.invalidateQueries({ queryKey: p4keys.servers });
+      void client.invalidateQueries({
+        queryKey: p4keys.servers,
+        // Only the list: anything of the deleted server is gone already.
+        predicate: (query) => query.queryKey[1] !== slug,
+      });
       toast.push({
         kind: "success",
         title: "Server deleted",
         description: `${name} is no longer in Dialwarden. Its files on the game host are unchanged.`,
       });
-      await router.navigate({ to: "/" });
     },
   });
   if (!isOwner) return null;

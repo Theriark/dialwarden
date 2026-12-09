@@ -4,7 +4,8 @@
 // and scheduled items and backups; the list grows page by page with the
 // server's nextBefore cursor, grouped by day.
 /* eslint-disable security/detect-object-injection -- the keys are the event words of the server's own JSON answer looked up in constant word tables, never free-form input */
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import type { PackFile } from "@dialwarden/packs-schema";
 import { Link } from "@tanstack/react-router";
 import {
   Activity,
@@ -22,8 +23,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { fetchActivityPage, p6keys, serversQuery } from "../api/queries";
-import type { ActivityEvent, ActivityType } from "../api/schema";
+import {
+  fetchActivityPage,
+  p6keys,
+  serversQuery,
+  settingsMetaQuery,
+} from "../api/queries";
+import type { ActivityEvent, ActivityType, Server } from "../api/schema";
 import { useIsOwner } from "../api/session";
 import { PageHeader } from "../components/layout/page-header";
 import { Badge, type BadgeKind } from "../components/ui/badge";
@@ -109,6 +115,7 @@ const CAUSE_WORDS: Readonly<Record<string, string>> = {
   external: "Outside edit recorded",
   rollback: "Version restored",
   schedule: "Scheduled change applied",
+  schedule_revert: "Scheduled change reverted",
   preset: "Preset applied",
   import: "First import",
 };
@@ -119,8 +126,37 @@ const RUN_HOOKS_WORDS: Readonly<Record<string, string>> = {
   "stop-start": "stop, write and start",
 };
 
+/** The name of a pack file of the event's server, by its file id. */
+export type FileNames = (
+  serverId: string | null,
+  fileId: string,
+) => string | undefined;
+
+/**
+ * The file names of every server's pack: the last part of the file's path
+ * for the server's OS ("server.cfg", not the pack id "servercfg"; Gate 2
+ * N14). Unknown files keep their id.
+ */
+export function fileNamesOf(
+  servers: readonly Server[],
+  packs: ReadonlyMap<string, readonly PackFile[]>,
+): FileNames {
+  return (serverId, fileId) => {
+    const server = servers.find((item) => item.id === serverId);
+    if (server === undefined) return undefined;
+    const file = packs.get(server.packId)?.find((item) => item.id === fileId);
+    const paths = file?.paths as
+      Readonly<Record<string, readonly string[]>> | undefined;
+    const path = paths?.[server.os]?.[0] ?? Object.values(paths ?? {})[0]?.[0];
+    return path === undefined ? undefined : path.split("/").at(-1);
+  };
+}
+
 /** The icon, badge and sentence of one event. */
-export function describeEvent(event: ActivityEvent): {
+export function describeEvent(
+  event: ActivityEvent,
+  fileNames?: FileNames,
+): {
   icon: LucideIcon;
   kind: BadgeKind;
   word: string;
@@ -175,7 +211,12 @@ export function describeEvent(event: ActivityEvent): {
     }
     case "drift.detected": {
       const files = Array.isArray(data["files"])
-        ? data["files"].map(String).join(", ")
+        ? data["files"]
+            .map((id) => {
+              const fileId = String(id);
+              return fileNames?.(event.serverId, fileId) ?? fileId;
+            })
+            .join(", ")
         : "";
       const via = text(data["via"]);
       const how =
@@ -300,11 +341,13 @@ function dayOf(at: string): string {
 export function EventRow({
   event,
   serverName,
+  fileNames,
 }: {
   event: ActivityEvent;
   serverName: string | null;
+  fileNames?: FileNames | undefined;
 }) {
-  const { icon: Icon, kind, word, sentence } = describeEvent(event);
+  const { icon: Icon, kind, word, sentence } = describeEvent(event, fileNames);
   return (
     <li className="flex gap-3 px-4 py-3">
       <span
@@ -365,6 +408,19 @@ export function ActivityPage() {
     staleTime: 10_000,
   });
 
+  // Each game of the fleet once, for the file names of its events.
+  const packIds = [
+    ...new Set((servers.data?.items ?? []).map((server) => server.packId)),
+  ];
+  const metas = useQueries({
+    queries: packIds.map((packId) => settingsMetaQuery(packId)),
+  });
+  const packs = new Map<string, readonly PackFile[]>();
+  packIds.forEach((packId, index) => {
+    const files = metas[index]?.data?.files;
+    if (files !== undefined) packs.set(packId, files as PackFile[]);
+  });
+  const fileNames = fileNamesOf(servers.data?.items ?? [], packs);
   const names = new Map(
     (servers.data?.items ?? []).map((server) => [server.id, server.name]),
   );
@@ -444,6 +500,7 @@ export function ActivityPage() {
             <ul className="flex flex-col divide-y divide-border rounded-card border border-border bg-surface shadow-card">
               {group.events.map((event) => (
                 <EventRow
+                  fileNames={fileNames}
                   key={event.id}
                   event={event}
                   serverName={

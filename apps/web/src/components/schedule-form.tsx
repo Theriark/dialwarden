@@ -21,6 +21,7 @@ import {
 import type { RunHooks } from "../api/changes";
 import { fieldErrors, errorMessage } from "../api/errors";
 import { serverSettingsQuery, settingsMetaQuery } from "../api/queries";
+import { ValueWordsProvider } from "../lib/value-words";
 import type { Chip, Schedule, ScheduleInput, Server } from "../api/schema";
 import {
   parseCron,
@@ -747,14 +748,18 @@ export function ScheduleForm({
                 <span className="text-xs font-medium tracking-wide text-fg-muted uppercase">
                   Each run writes
                 </span>
-                <ul className="flex flex-wrap gap-1.5">
-                  {chips.map((chip) => (
-                    <ChangeChip
-                      key={chip.settingKey ?? chip.label}
-                      chip={chip}
-                    />
-                  ))}
-                </ul>
+                <ValueWordsProvider
+                  settings={meta.data?.settings as Setting[] | undefined}
+                >
+                  <ul className="flex flex-wrap gap-1.5">
+                    {chips.map((chip) => (
+                      <ChangeChip
+                        key={chip.settingKey ?? chip.label}
+                        chip={chip}
+                      />
+                    ))}
+                  </ul>
+                </ValueWordsProvider>
                 {state.mode === "once" && state.revertAtLocal !== "" ? (
                   <span className="flex items-center gap-1.5 text-xs text-fg-muted">
                     <Undo2 className="size-3.5" aria-hidden="true" />

@@ -23,7 +23,9 @@ import { ApiError } from "../api/client";
 import { codeWords, errorMessage } from "../api/errors";
 import { bulkApply, bulkDrafts } from "../api/fleet";
 import { skippedOf, skippedSentence } from "../lib/panel-managed";
-import { entitlementQuery, p4keys } from "../api/queries";
+import { entitlementQuery, p4keys, settingsMetaQuery } from "../api/queries";
+import type { Setting } from "@dialwarden/packs-schema";
+import { ValueWordsProvider } from "../lib/value-words";
 import type {
   BulkDraftItem,
   BulkReport,
@@ -198,6 +200,8 @@ export function BulkApplyWizard({
 }: BulkApplyWizardProps) {
   const client = useQueryClient();
   const entitlement = useQuery(entitlementQuery());
+  // The pack's option labels for the review chips (Gate 2 N17).
+  const presetMeta = useQuery(settingsMetaQuery(preset.packId));
   const [step, setStep] = useState<WizardStep>("servers");
   const [selected, setSelected] = useState<string[]>(() =>
     servers.filter(bulkSelectable).map((server) => server.id),
@@ -638,24 +642,28 @@ export function BulkApplyWizard({
   }
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose();
-        }
-      }}
-      title={`Apply ${preset.name} to many servers`}
-      description={
-        step === "results"
-          ? "What each server did with the preset."
-          : "One change set per server, applied one after the other."
-      }
-      className="max-w-3xl"
-      footer={footer}
+    <ValueWordsProvider
+      settings={presetMeta.data?.settings as Setting[] | undefined}
     >
-      <StepList current={step} />
-      {body}
-    </Dialog>
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) {
+            onClose();
+          }
+        }}
+        title={`Apply ${preset.name} to many servers`}
+        description={
+          step === "results"
+            ? "What each server did with the preset."
+            : "One change set per server, applied one after the other."
+        }
+        className="max-w-3xl"
+        footer={footer}
+      >
+        <StepList current={step} />
+        {body}
+      </Dialog>
+    </ValueWordsProvider>
   );
 }

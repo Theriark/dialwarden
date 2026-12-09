@@ -4,7 +4,7 @@
 // tablets and a bottom tab bar with a More sheet on phones.
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useMatches, useRouter } from "@tanstack/react-router";
+import { Link, Outlet, useRouter } from "@tanstack/react-router";
 import {
   Info,
   LogOut,
@@ -27,9 +27,9 @@ import { readStored, writeStored } from "../../lib/storage";
 import { useMediaQuery } from "../../lib/use-media-query";
 import { useTheme } from "../../theme/theme-provider";
 import { isThemePreference, type ThemePreference } from "../../theme/theme";
-import { pageTitle } from "../../title";
 import { Logo } from "../brand/logo";
 import { DevLicenceBanner } from "../dev-licence-banner";
+import { useRouteTitle } from "./document-title";
 import { InboxBell } from "../inbox-bell";
 import { IconButton } from "../ui/button";
 import { Sheet } from "../ui/dialog";
@@ -45,18 +45,9 @@ const NAV_LINK =
   "flex h-10 items-center gap-3 border-l-[3px] border-transparent pr-3 pl-4 text-sm font-medium text-fg-muted hover:bg-accent-soft hover:text-fg";
 const NAV_ACTIVE = "border-primary bg-accent-soft text-fg";
 
+/** The page's title for the top bar; the root layout sets document.title. */
 function usePageTitle(): string | undefined {
-  const matches = useMatches();
-  let title: string | undefined;
-  for (const match of matches) {
-    if (typeof match.staticData.title === "string") {
-      title = match.staticData.title;
-    }
-  }
-  useEffect(() => {
-    document.title = pageTitle(title);
-  }, [title]);
-  return title;
+  return useRouteTitle();
 }
 
 /**

@@ -13,6 +13,7 @@ import {
 } from "@tanstack/react-router";
 import { sessionQuery, setupQuery } from "./api/queries";
 import { AppShell } from "./components/layout/app-shell";
+import { useDocumentTitle } from "./components/layout/document-title";
 import { SettingsLayout } from "./components/layout/settings-layout";
 import { AboutPage } from "./pages/about";
 import { ActivityPage } from "./pages/activity";
@@ -49,6 +50,7 @@ export interface RouterContext {
 }
 
 function RootLayout() {
+  useDocumentTitle();
   return <Outlet />;
 }
 

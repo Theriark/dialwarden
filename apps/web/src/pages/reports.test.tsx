@@ -137,6 +137,11 @@ describe("ReportsPage", () => {
       within(preview).getByText("Admin password: changed (secret, hidden)"),
     ).toBeTruthy();
     expect(within(preview).getByText("Restart required")).toBeTruthy();
+    // Gate 2 N18: the cause and status read as History says them.
+    expect(within(preview).getByText("Changed in Dialwarden")).toBeTruthy();
+    expect(within(preview).getByText("Applied")).toBeTruthy();
+    expect(within(preview).queryByText("app")).toBeNull();
+    expect(within(preview).queryByText("applied")).toBeNull();
     const print = screen.getByRole("link", { name: /Open the print view/ });
     expect(print.getAttribute("href")).toBe(
       "/api/v1/reports/changes/print?from=2026-11-19T10%3A00%3A00.000Z",

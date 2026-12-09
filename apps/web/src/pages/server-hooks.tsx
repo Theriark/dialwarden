@@ -56,33 +56,16 @@ import { PasswordField, TextField } from "../components/ui/field";
 import { ErrorState, RowsSkeleton } from "../components/ui/states";
 import { useToast } from "../components/ui/toast";
 import { formatDateTime } from "../lib/format";
+import { sourceWord } from "../lib/probe-words";
 
 type HookKind = "none" | "sshCommand" | "dockerProxy";
 
 const OPTION =
   "flex cursor-pointer gap-3 rounded-control border border-border-strong bg-surface p-3 has-[:checked]:border-primary has-[:checked]:bg-accent-soft has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60";
 
-/** The plain words of a client kind, for badges and sentences. */
-export function sourceWord(source: string): string {
-  switch (source) {
-    case "palworldRest":
-      return "Palworld REST API";
-    case "sourceRcon":
-      return "RCON";
-    case "rustWebRcon":
-      return "WebRCON";
-    case "telnet7dtd":
-      return "telnet";
-    case "a2s":
-      return "A2S query";
-    case "sshCommand":
-      return "SSH command";
-    case "dockerProxy":
-      return "docker proxy";
-    default:
-      return source;
-  }
-}
+// The probe and client names live in lib/probe-words.ts (Gate 2 N3: the
+// status chip needs them too); re-exported for the pages that import them.
+export { sourceWord } from "../lib/probe-words";
 
 /**
  * The words of a control error code (control/hooks.ts controlFailure):
@@ -709,13 +692,17 @@ export function ServerHooksPage() {
           <dd className="text-fg">{formatDateTime(status.data.at)}</dd>
         </div>
         <div className="flex flex-col gap-0.5">
+          {/* "Probe", not "Answered by": an unknown state means the probe
+              was asked and did not answer (Gate 2 N13). */}
           <dt className="text-xs font-medium tracking-wide text-fg-muted uppercase">
-            Answered by
+            Probe
           </dt>
           <dd className="text-fg">
             {status.data.source === null
               ? "No probe"
-              : sourceWord(status.data.source)}
+              : status.data.state === "unknown"
+                ? `${sourceWord(status.data.source)} (no answer)`
+                : sourceWord(status.data.source)}
           </dd>
         </div>
         <div className="flex flex-col gap-0.5">

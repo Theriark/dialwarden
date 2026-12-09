@@ -4,11 +4,12 @@
 // per type) or, for failures, in the browser.
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ActivityEvent } from "../api/schema";
+import type { PackFile } from "@dialwarden/packs-schema";
+import type { ActivityEvent, Server } from "../api/schema";
 import { entitlement, OWNER } from "../test/fixtures";
 import { resetAfterEach, stubFetch, stubViewport } from "../test/render";
 import { startRouter } from "../test/start";
-import { describeEvent, isFailure, typeOfTab } from "./activity";
+import { describeEvent, fileNamesOf, isFailure, typeOfTab } from "./activity";
 
 afterEach(resetAfterEach);
 
@@ -118,7 +119,7 @@ describe("ActivityPage", () => {
       screen.getByText("Change saved as pending (written at the next stop)"),
     ).toBeTruthy();
     expect(
-      screen.getByText("Backup done, 2.5 MB, 1 older copy pruned"),
+      screen.getByText("Backup done, 2.5 MiB, 1 older copy pruned"),
     ).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Home" }).length).toBe(4);
     expect(seen[0]).toBe("/api/v1/activity?limit=20");
@@ -152,7 +153,7 @@ describe("ActivityPage", () => {
     });
     await screen.findByText("1 event shown · everything loaded");
     expect(
-      screen.getByText("Backup done, 2.5 MB, 1 older copy pruned"),
+      screen.getByText("Backup done, 2.5 MiB, 1 older copy pruned"),
     ).toBeTruthy();
   });
 
@@ -179,6 +180,45 @@ describe("ActivityPage", () => {
     startRouter("/activity");
     await screen.findByText("Nothing has happened yet");
     expect(screen.getByRole("link", { name: "Add server" })).toBeTruthy();
+  });
+
+  // Gate 2 N14 and N23: a drift names the pack's file, not its id, and a
+  // schedule's revert has its own words.
+  it("names a drifted file by its pack path and a scheduled revert", () => {
+    const servers = [
+      {
+        id: "home",
+        name: "Home",
+        packId: "rust",
+        displayName: "Rust",
+        os: "linux",
+      },
+    ] as unknown as Server[];
+    const packs = new Map([
+      [
+        "rust",
+        [
+          {
+            id: "servercfg",
+            paths: { linux: ["server/rustserver/cfg/server.cfg"] },
+            adapter: "cfg",
+            encoding: "utf-8",
+            applyPolicy: "anytime",
+          },
+        ] as unknown as PackFile[],
+      ],
+    ]);
+    const names = fileNamesOf(servers, packs);
+    expect(
+      describeEvent(
+        event(1, "drift.detected", { files: ["servercfg", "other"] }),
+        names,
+      ).sentence,
+    ).toBe("Files changed outside Dialwarden: server.cfg, other");
+    expect(
+      describeEvent(event(2, "change.applied", { cause: "schedule_revert" }))
+        .sentence,
+    ).toBe("Scheduled change reverted");
   });
 
   it("maps tabs to types and words to events", () => {

@@ -144,7 +144,82 @@ const ACTION_WORDS: readonly [RegExp, ActionWords][] = [
     { word: "App secret", kind: "neutral" },
   ],
   [/^POST \/api\/v1\/connectors\//, { word: "Connector", kind: "neutral" }],
+  // Gate 2 N21: the routes that read only "Request" or "Removed".
+  [
+    /^DELETE \/api\/v1\/auth\/sessions\/:id$/,
+    { word: "Session signed out", kind: "neutral" },
+  ],
+  [
+    /^POST \/api\/v1\/auth\/sessions\/sign-out-others$/,
+    { word: "Other sessions signed out", kind: "neutral" },
+  ],
+  [
+    /^POST \/api\/v1\/notifications\/channels$/,
+    { word: "Channel added", kind: "info" },
+  ],
+  [
+    /^PUT \/api\/v1\/notifications\/channels\/:id$/,
+    { word: "Channel changed", kind: "info" },
+  ],
+  [
+    /^DELETE \/api\/v1\/notifications\/channels\/:id$/,
+    { word: "Channel removed", kind: "error" },
+  ],
+  [
+    /^POST \/api\/v1\/notifications\/channels\/:id\/test$/,
+    { word: "Channel test", kind: "neutral" },
+  ],
+  [
+    /^POST \/api\/v1\/notifications\/read$/,
+    { word: "Notifications read", kind: "neutral" },
+  ],
+  [
+    /^POST \/api\/v1\/presets\/:id\/bulk-drafts$/,
+    { word: "Bulk drafts made", kind: "info" },
+  ],
+  [
+    /^POST \/api\/v1\/presets\/bulk-apply$/,
+    { word: "Preset applied to many", kind: "success" },
+  ],
+  [/^POST \/api\/v1\/schedules$/, { word: "Schedule made", kind: "info" }],
+  [
+    /^DELETE \/api\/v1\/schedules\/:id$/,
+    { word: "Schedule removed", kind: "error" },
+  ],
+  [
+    /^POST \/api\/v1\/servers\/:slug\/detect$/,
+    { word: "Game detected", kind: "neutral" },
+  ],
+  [
+    /^POST \/api\/v1\/servers\/:slug\/test$/,
+    { word: "Connection tested", kind: "neutral" },
+  ],
+  [
+    /^POST \/api\/v1\/servers\/:slug\/drift\/check$/,
+    { word: "Drift checked", kind: "neutral" },
+  ],
+  [
+    /^POST \/api\/v1\/setup\/import$/,
+    { word: "Backup imported", kind: "warning" },
+  ],
+  [
+    /^POST \/api\/v1\/snapshots\/:id\/restore$/,
+    { word: "Version restored", kind: "success" },
+  ],
+  [
+    /^POST \/api\/v1\/system\/demo-drift\/run$/,
+    { word: "Demo drift run", kind: "neutral" },
+  ],
 ];
+
+/**
+ * Whether an action has words of its own. Every state-changing route of
+ * the server must (Gate 2 N21: many read only "Request · POST …");
+ * audit-actions.test.ts checks the server's route list against this.
+ */
+export function isNamedAction(action: string): boolean {
+  return ACTION_WORDS.some(([pattern]) => pattern.test(action));
+}
 
 /** The word and badge of an action; an unknown pattern falls back to it. */
 export function describeAction(action: string): ActionWords {

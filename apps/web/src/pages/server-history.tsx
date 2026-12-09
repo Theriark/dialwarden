@@ -4,6 +4,8 @@
 // the files back (POST /api/v1/snapshots/:id/restore, contract C5). On Free
 // the five most recent versions are visible; the older ones are kept and
 // visible on Paid.
+import type { Setting } from "@dialwarden/packs-schema";
+import { ValueWordsProvider } from "../lib/value-words";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
@@ -26,6 +28,7 @@ import {
 } from "react";
 import { SHELL_ADAPTERS, type PackFile } from "@dialwarden/packs-schema";
 import { restoreSnapshot, runHook } from "../api/changes";
+import { ApiError } from "../api/client";
 import { errorMessage } from "../api/errors";
 import {
   historyQuery,
@@ -70,26 +73,37 @@ import { ConfirmDialog } from "../components/ui/dialog";
 import { EmptyState, ErrorState, RowsSkeleton } from "../components/ui/states";
 import { useToast } from "../components/ui/toast";
 import { formatDateTime } from "../lib/format";
+import { authorLine } from "../lib/author";
+import { causeWords, statusWords } from "../lib/change-words";
 import { cn } from "../lib/cn";
 import { sourceWord } from "./server-hooks";
 
-const CAUSE_WORDS: Record<Cause, string> = {
-  app: "Changed in Dialwarden",
-  external: "Edited outside Dialwarden",
-  rollback: "Rollback",
-  schedule: "Scheduled change",
-  preset: "Preset applied",
-  import: "First import",
-};
-
-const CAUSE_ICONS: Record<Cause, ComponentType<{ className?: string }>> = {
+const CAUSE_ICONS: Readonly<
+  Record<Cause, ComponentType<{ className?: string }>>
+> = {
   app: History,
   external: FileWarning,
   rollback: Undo2,
   schedule: CalendarClock,
+  schedule_revert: Undo2,
   preset: Layers,
   import: Download,
 };
+
+/**
+ * The icon of a cause. A cause this build does not know (a newer server)
+ * gets the plain history icon instead of crashing the page (Code Reviewer
+ * M1 on PR 53: schedule_revert was undefined here before the web knew it).
+ */
+export function causeIcon(
+  cause: string,
+): ComponentType<{ className?: string }> {
+  return (
+    (Object.hasOwn(CAUSE_ICONS, cause)
+      ? CAUSE_ICONS[cause as Cause]
+      : undefined) ?? History
+  );
+}
 
 const STATUS_KINDS: Partial<
   Record<ChangeSetStatus, "warning" | "error" | "info" | "neutral" | "pending">
@@ -100,23 +114,6 @@ const STATUS_KINDS: Partial<
   scheduled: "info",
   reverted: "neutral",
 };
-
-function statusWord(status: ChangeSetStatus): string {
-  switch (status) {
-    case "pending":
-      return "Waiting for the server to stop";
-    case "conflict":
-      return "Ended in a conflict";
-    case "failed":
-      return "Save failed";
-    case "scheduled":
-      return "Scheduled";
-    case "reverted":
-      return "Undone by a rollback";
-    default:
-      return "Applied";
-  }
-}
 
 /**
  * The snapshots one click restores: at most one per file, and for an applied
@@ -193,7 +190,7 @@ export function TimelineRow({
   restoring: boolean;
   access?: RestoreAccess | undefined;
 }) {
-  const CauseIcon = CAUSE_ICONS[entry.cause];
+  const CauseIcon = causeIcon(entry.cause);
   const kind = STATUS_KINDS[entry.status];
   const reasonId = `${entry.changeSetId}-restore-reason`;
   return (
@@ -217,12 +214,14 @@ export function TimelineRow({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
           <span className="flex items-center gap-1 font-medium text-fg">
             <CauseIcon className="size-3.5 shrink-0" />
-            {CAUSE_WORDS[entry.cause]}
+            {causeWords(entry.cause)}
           </span>
           <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
-          <span>by {entry.author}</span>
+          {authorLine(entry.author) === null ? null : (
+            <span>{authorLine(entry.author)}</span>
+          )}
           {kind === undefined ? null : (
-            <Badge kind={kind}>{statusWord(entry.status)}</Badge>
+            <Badge kind={kind}>{statusWords(entry.status)}</Badge>
           )}
         </div>
         <ul className="flex flex-wrap gap-1.5">
@@ -359,7 +358,9 @@ export function PendingList({
               <time dateTime={item.createdAt}>
                 {formatDateTime(item.createdAt)}
               </time>
-              <span>by {item.author}</span>
+              {authorLine(item.author) === null ? null : (
+                <span>{authorLine(item.author)}</span>
+              )}
             </div>
             <ul className="flex flex-wrap gap-1.5">
               {item.diff.semantic.map((chip, index) => (
@@ -472,10 +473,17 @@ export function ServerHistoryPage() {
       let written = 0;
       let secrets = 0;
       let failure: unknown = null;
+      // A file that already holds this version answers 422 no_change and
+      // records nothing (Gate 2 N8): not a failure, just nothing to write.
+      let unchanged = 0;
       for (const snapshot of snapshotsToRestore(entry)) {
         try {
           last = await restoreSnapshot(snapshot.id);
         } catch (error) {
+          if (error instanceof ApiError && error.code === "no_change") {
+            unchanged += 1;
+            continue;
+          }
           failure = error;
           break;
         }
@@ -488,7 +496,7 @@ export function ServerHistoryPage() {
         secrets += last.secretsRestored ?? 0;
         written += 1;
       }
-      return { last, written, secrets, failure };
+      return { last, written, secrets, failure, unchanged };
     },
     onMutate: (entry) => {
       setRestoringId(entry.changeSetId);
@@ -500,8 +508,19 @@ export function ServerHistoryPage() {
       void client.invalidateQueries({ queryKey: p4keys.settings(slug) });
       void client.invalidateQueries({ queryKey: p4keys.servers });
     },
-    onSuccess: ({ last, written, secrets, failure }) => {
+    onSuccess: ({ last, written, secrets, failure, unchanged }) => {
       setSecretsBack(secrets);
+      if (failure === null && written === 0 && unchanged > 0) {
+        toast.push({
+          kind: "info",
+          title: "This version is already in the file",
+          description:
+            unchanged === 1
+              ? "The file already holds these values; nothing was written."
+              : "The files already hold these values; nothing was written.",
+        });
+        return;
+      }
       const secretNote = secrets > 0 ? ` ${secretsRestoredWords(secrets)}` : "";
       // The toast tells the truth about the files: pending means nothing
       // is written yet (the save dialog says the same), and a failure after
@@ -590,7 +609,7 @@ export function ServerHistoryPage() {
   const hiddenCount = history.data?.hiddenCount ?? 0;
 
   return (
-    <>
+    <ValueWordsProvider settings={meta.data?.settings as Setting[] | undefined}>
       <PageHeader
         title={`${server.data.name} history`}
         description="Every change of this server, newest first. One click puts the settings back to how they were before a change."
@@ -688,6 +707,6 @@ export function ServerHistoryPage() {
           ) : null}
         </div>
       )}
-    </>
+    </ValueWordsProvider>
   );
 }
