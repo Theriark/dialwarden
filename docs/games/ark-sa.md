@@ -22,6 +22,8 @@ Pack `ark-sa`, version 1.0.0.
 - Status: RCON (port from `RCONPort`, password from `ServerAdminPassword`).
 - Save: `SaveWorld`. Stop: `DoExit`. The allowed RCON commands are
   `SaveWorld`, `ServerChat`, `Broadcast` and `DoExit`.
+  The Hooks page says: "The pack's own protocol can save and stop the game;
+  a hook adds the rest."
 - Start and restart: an SSH command or Docker proxy hook.
 
 ## Panel-managed settings
@@ -41,6 +43,9 @@ line.
 ## Presets
 
 `Stock defaults`, `Boosted 2x`, `Boosted 5x breeding`, `Hardcore PvE`.
+
+Per-server settings, which a preset never holds ([panels.md](../panels.md)):
+`cli.Port` (Game port (question-mark form)), `cli.RCONPort` (Remote console port (launch line)), `MULTIHOME` (Bind address (MULTIHOME)).
 
 ## Notes
 

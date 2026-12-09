@@ -33,6 +33,10 @@ secret fields and apply policy of that game. Every game is in the Free plan.
   snippets for bash, PowerShell, Docker Compose and systemd.
 - **Panel-managed**: settings that game panels often set themselves. They are
   read-only in the typed editor ([panels.md](../panels.md)).
+- **Per-server**: settings that belong to one server, such as an instance
+  number, a bind address or a save or log folder (`perServer` in the pack).
+  They stay editable, but a preset never holds them
+  ([panels.md](../panels.md)).
 - **Secret**: masked in the editor and in diffs, and never logged. The
   snapshots of the file still hold the value in plain text
   ([backup.md](../backup.md#what-is-in-a-backup)).

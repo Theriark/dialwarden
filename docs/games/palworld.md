@@ -22,6 +22,8 @@ Pack `palworld`, version 1.1.0.
   `RESTAPIPort`, user `admin`, password from `AdminPassword`). It reads
   `/v1/api/info`.
 - Save and stop through this API.
+  The Hooks page says: "The pack's own protocol can save and stop the game;
+  a hook adds the rest."
 - Start and restart: an SSH command or Docker proxy hook.
 
 ## Panel-managed settings
@@ -40,6 +42,9 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 ## Presets
 
 `Casual`, `Default`, `Hardcore`.
+
+No setting is marked per-server: the settings that identify one server are
+panel-managed, so a preset leaves them out already.
 
 ## Notes
 

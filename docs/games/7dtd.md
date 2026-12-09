@@ -24,6 +24,8 @@ Pack `7dtd`, version 1.0.0, written for game version V3 and later.
   reports players.
 - Save: `saveworld` over telnet. Stop: `shutdown` over telnet. These are the
   only commands Dialwarden sends.
+  The Hooks page says: "The pack's own protocol can save and stop the game;
+  a hook adds the rest."
 - Start and restart: an SSH command or Docker proxy hook.
 
 ## Panel-managed settings
@@ -41,6 +43,9 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 ## Presets
 
 `Stock V3`, `Friends co-op`, `Public PVP`.
+
+Per-server settings, which a preset never holds ([panels.md](../panels.md)):
+`UserDataFolder` (User data folder), `WebDashboardPort` (Web dashboard port), `WebDashboardUrl` (Web dashboard address).
 
 ## Notes
 

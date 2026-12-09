@@ -20,7 +20,9 @@ Pack `valheim`, version 1.0.0.
 - Status: the Steam A2S query on the game port plus 1, which also reports
   players.
 - The pack has no save or stop command, and its own protocol runs no
-  action at all: the Hooks page says so, and every action comes from a hook.
+  action at all. The Hooks page says: "This pack offers no protocol action
+  of its own, so a hook is the only way to stop or start the server from
+  here." Every action comes from a hook.
 - With the Docker proxy hook, Dialwarden can stop, start and restart the
   container.
 - The SSH command hook has a restart action only, which also serves as
@@ -39,6 +41,9 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 ## Presets
 
 `Normal`, `Casual`, `Easy`, `Hard`, `Hardcore`, `Immersive`, `Hammer`, `Friends, relaxed`.
+
+Per-server settings, which a preset never holds ([panels.md](../panels.md)):
+`instanceid` (Instance number), `savedir` (Save folder), `logFile` (Log file).
 
 ## Notes
 

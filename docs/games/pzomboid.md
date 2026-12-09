@@ -25,6 +25,8 @@ Pack `pzomboid`, version 1.0.0, written for Build 42.
   the world. When you apply with restart, the server is running and every
   changed setting is marked Live, Dialwarden sends it instead of
   restarting. Stop: `quit`. These are the only commands Dialwarden sends.
+  The Hooks page says: "The pack's own protocol can save and stop the game;
+  a hook adds the rest."
 - Start and restart: an SSH command or Docker proxy hook.
 
 ## Panel-managed settings
@@ -41,6 +43,9 @@ Read-only in the typed editor ([panels.md](../panels.md)):
 ## Presets
 
 `Apocalypse (42 defaults)`, `Builder`, `Survivor, hard`.
+
+Per-server settings, which a preset never holds ([panels.md](../panels.md)):
+`ResetID` (Reset id).
 
 ## Notes
 

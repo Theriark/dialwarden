@@ -36,9 +36,13 @@ MIT Future License (FCL-1.0-MIT). It is not open source software. See
 | Fleet settings matrix | no | yes |
 | Change reports | no | yes |
 
-The About page shows the same list, read from the feature registry in
-`packages/entitlement/src/registry.ts`. A Paid action on Free answers HTTP
-`402` with the feature's name, and the web app explains it.
+The About page shows the plans from the feature registry in
+`packages/entitlement/src/registry.ts`, in the registry's own words, which
+differ a little from this table: change reports read **Reports**, inviting
+users and roles are two rows (**More than one user** and **User roles and
+per-server grants**), and its Always free list reads **Two-factor sign-in**
+and **App backup** without the sessions and export wording. A Paid action on
+Free answers HTTP `402` with the feature's name, and the web app explains it.
 
 The server number is a cap on how many servers can exist:
 
@@ -54,9 +58,11 @@ There are two ways. Both follow the same rules.
 
 ### In the web app
 
-Settings, Licence (owner only): paste the key and save. The key is stored in
-the database, encrypted with the app secret key. Removing it there takes
-effect at once.
+Settings, Licence: paste the key into **Key** and choose **Use this key**.
+Every role can open the page, but only the owner can add or remove a key;
+other roles see "Only the owner can add or remove a licence key." The key is
+stored in the database, encrypted with the app secret key. **Remove the key**
+takes effect at once.
 
 A key that is not a licence key, or whose signature is not valid, is refused
 with `422 invalid_licence` and is not stored. A key with a valid signature is
@@ -72,7 +78,10 @@ suits Compose and other managed setups.
   written to the database and never logged. Logs show only the licence state
   and the first 8 characters of a hash of its id.
 - It cannot be removed in the web app. The Licence page shows **Managed by
-  the environment**.
+  the environment** and a card for it, whose badge shows its state while it
+  decides. While a key added in the web app decides, or the Free switch
+  below is on, the badge reads **Not in use**, whatever the key's own
+  state.
 - The owner can turn on **Use the Free plan on this instance** to ignore it
   and run Free. Turning the switch off returns to Paid at once.
 - An invalid key never stops the start. The app runs Free and the Licence
@@ -82,7 +91,10 @@ suits Compose and other managed setups.
 
 1. A licence pasted in the web app decides, whatever its state, even when it
    is revoked or ended. Only keys with a valid signature are ever stored
-   there, so a malformed or badly signed key never takes this place.
+   there, so a malformed or badly signed key is never stored in this place.
+   One edge case: a stored key that no longer decrypts (the app secret key
+   changed) counts as **Not a licence key** and still decides, so the
+   instance runs Free until you remove it or paste it again.
 2. Without one, the environment licence decides, unless the owner switched
    to the Free plan.
 3. Otherwise the instance runs Free.
@@ -110,11 +122,10 @@ date. What it covers depends on the version of the image, not on the clock:
   after the 27.1.0 release. With an older licence, a 27.1 image runs Free and
   the Licence page says "Updates ended for this version". You can keep
   running the last image your licence covers, with Paid.
-- 30 days before the updates-until date, the Licence page shows a warning.
-  The clock is used only for that warning and for display. Its text today
-  says that "releases after that date need a renewed key". Read that as new
-  feature lines only: patch releases of a line your licence covers keep Paid
-  (below). The page text is being corrected.
+- 30 days before the updates-until date, the Licence page shows the warning
+  **Updates end soon**: "Updates end on <date> (<n> days). Patch releases of
+  this line keep Paid; a new feature line needs a renewed key." The clock is
+  used only for that warning and for display.
 
 ### The security-fix rule, in plain words
 
@@ -131,9 +142,13 @@ version, revoked or invalid, or the owner switched to Free), nothing is
 deleted and no game server is touched. Paid features stop; their data stays
 and comes back when Paid returns:
 
-- 3 servers stay editable: the owner picks them in Settings, Plan, or else
+- Up to 3 servers stay editable. The owner picks them in Settings, Plan;
+  a choice of 1 or 2 servers leaves only those editable. Without a choice,
   the 3 most recently edited are used. The other servers are read-only.
   Their pending changes wait until they are editable again.
+- Deleting a server that is in the owner's choice tops the choice up to 3
+  again with the most recently edited servers not in it, and stores it.
+  Deleting a server outside the choice changes nothing.
 - Every user but the owner acts as a viewer. Their stored roles and grants
   are kept.
 - Single sign-on turns off. Users who signed in that way have no local

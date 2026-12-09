@@ -23,6 +23,8 @@ Pack `rust`, version 1.0.0.
   and the Steam A2S query on `server.queryport`, which also reports players.
 - Save: `server.save`. Stop: `quit`. These are the only commands Dialwarden
   sends.
+  The Hooks page says: "The pack's own protocol can save and stop the game;
+  a hook adds the rest."
 - Start and restart: an SSH command or Docker proxy hook.
 
 ## Panel-managed settings
@@ -41,6 +43,9 @@ launch line.
 ## Presets
 
 `Vanilla defaults`, `Casual, low decay`, `Hardcore`.
+
+Per-server settings, which a preset never holds ([panels.md](../panels.md)):
+`server.ip` (Listen address), `app.listenip` (Companion app address), `rcon.ip` (Remote console address), `server.salt` (Map salt), `logfile` (Log file).
 
 ## Notes
 

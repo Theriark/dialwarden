@@ -211,15 +211,16 @@ Without `BASE_URL` the link starts with `http://localhost:8080`.
 1. Read the line with `docker logs dialwarden` (or
    `docker compose logs dialwarden`),
    or read the file `setup-token` in the data folder.
-2. Open `/setup` in a browser.
-3. Enter your name, e-mail address and password, and paste the token into
-   the Setup token field. The password needs 12 to 256 characters and must
-   not be on the common-password list ([security.md](security.md#passwords)).
+2. Open the link from the log line (`/setup#token=…`) in a browser. The
+   page fills in the Setup token field from the `#token=` part, says
+   "Filled in from the setup link." under it, and removes the token from the
+   address bar. If you open `/setup` without the link, paste the token into
+   the Setup token field.
+3. Enter your name, e-mail address and password. The password needs 12 to
+   256 characters and must not be on the common-password list
+   ([security.md](security.md#passwords)).
 4. Or import an app backup from another instance instead, with the same
    token ([backup.md](backup.md#move-to-another-host-export-and-import)).
-
-The setup page does not read the token from the `#token=` part of the link
-yet, so paste it by hand.
 
 The setup token is deleted once the owner exists. Keep the log private until
 then: whoever has the token can create the owner.

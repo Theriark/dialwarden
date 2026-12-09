@@ -41,10 +41,10 @@ In development. The first release will be `27.0.0`.
 A fresh instance has no account. The first person to open it creates the owner
 on the setup page, which asks for the one-time setup token: it is printed to the
 container log at every start until the owner exists (with a link to the setup
-page) and stored in `setup-token` in the data folder. The setup page does not
-read the token from that link yet, so paste it into the Setup token field by
-hand. The token is deleted once the owner exists. Importing an app backup on
-the setup page needs the same token.
+page) and stored in `setup-token` in the data folder. Opening that link fills
+in the Setup token field and removes the token from the address bar; without
+the link, paste the token into the field. The token is deleted once the owner
+exists. Importing an app backup on the setup page needs the same token.
 Step by step: [docs/install.md](docs/install.md#first-run-create-the-owner).
 
 For unattended test and automation setups, `DEV_SEED_OWNER_EMAIL` and

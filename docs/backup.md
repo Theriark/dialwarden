@@ -10,7 +10,9 @@ off the host yourself ([Off-host copies](#off-host-copies)).
 
 ## What is in a backup
 
-Each backup is a folder `/data/backups/YYYYMMDD-HHMM/` (the time is UTC) with:
+Each backup is a folder `/data/backups/YYYYMMDD-HHMM/` (the time is UTC). A
+second backup in the same minute gets a suffix: `YYYYMMDD-HHMM-2`, then `-3`
+and so on. Each folder holds:
 
 - `dialwarden.db`: a consistent copy of the database, made with the SQLite
   backup API while the app runs, never a plain file copy.
@@ -118,6 +120,9 @@ database goes to `/data/backups/pre-migration/`. The last 3 are kept.
 ## Verify
 
 Settings, Backup lists each backup with its time, size and integrity state.
+The size is the database copy plus the snapshot files of the backup. Sizes
+are counted in 1024s and shown in binary units (KiB, MiB, GiB), and the
+`backup.done` event in Activity shows the same size the same way.
 
 To check a backup completely:
 
@@ -257,6 +262,22 @@ A password or key now holds an older value than before. Anyone or anything
 that signs in with the newer one needs the older one again, or change it
 once more. The number is also in the restore's audit event
 (`secretsRestored`).
+
+Restoring the version a file already holds writes nothing. The web app
+says **This version is already in the file**: "The file already holds these
+values; nothing was written." The API answers `422 no_change`, and no
+change set, history entry or audit event is recorded. When a restore covers
+several files, a file that already holds its version counts as done and the
+other files are still restored.
+
+### Scheduled changes and their revert (Paid)
+
+A schedule can revert its change after a set time or delay. The run shows
+in History, Activity and the reports as **Scheduled change** (cause
+`schedule`); the revert, once it has run, is a change of its own, shown as
+**Scheduled change reverted** (cause `schedule_revert`). The Schedules
+calendar shows the revert before the run as **Revert planned**, and as
+**Revert due** once the run has set its time.
 
 How long snapshots are kept is a privacy setting (Settings, Privacy): all of
 them within the 1 GB storage meter (the default), the newest N versions of

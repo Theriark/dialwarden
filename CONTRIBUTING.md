@@ -27,7 +27,8 @@ I, Your Name <you@example.com>, hereby add my Signed-off-by to this commit: <ful
 
 - Branch from `development`, open the pull request into `development`.
 - Keep one topic per pull request. Describe the Free and Paid behaviour you checked.
-- A maintainer starts CI with the `ci-go` label. CI must be green and another person
-  must review before merge.
+- The pull request's author starts CI by adding the `ci-go` label; to run CI again
+  after a later push, remove the label and add it again. CI must be green and another
+  person must review before merge.
 - Never commit credentials, private keys or real server passwords. Test fixtures use
   obvious placeholders.

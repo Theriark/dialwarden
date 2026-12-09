@@ -16,7 +16,8 @@ name: CI
 #
 # How CI is started: a push to a feature branch never runs this workflow. For pull
 # requests the ONLY trigger is the label event, and a run does anything only for the
-# label "ci-go", which the CI request broker sets. A push to development (a merge)
+# label "ci-go", which the pull request's author adds (remove it and add it again
+# to rerun). A push to development (a merge)
 # runs the gate and then the deploy-development job. workflow_dispatch with mode=ci
 # runs the gate by hand; mode=lock runs ONLY the lock job. Release candidates are
 # tagged by Promote - Stage.
@@ -197,7 +198,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm -r run build
           pnpm --filter @dialwarden/web exec playwright install --with-deps chromium
-      - name: Run the editor walk on Free, then on Paid
+      - name: Run the Playwright specs (editor walk on Free, then Paid, and the other walks)
         shell: bash
         run: |
           set -euo pipefail
