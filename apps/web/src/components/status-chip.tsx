@@ -3,6 +3,7 @@
 // with the player count when the probe gives it. Unknown is never a red
 // card: the reason sits in the title. A demo server carries the simulated
 // badge, because its status never comes from a real game.
+import { sourceWord } from "../lib/probe-words";
 import { FlaskConical, Play, Square } from "lucide-react";
 import type { ServerStatus } from "../api/schema";
 import { errorMessage } from "../api/errors";
@@ -42,7 +43,7 @@ export function unknownReason(status: ServerStatus): string {
   if (status.source === null) {
     return "No probe is configured for this server. Set one up on the Hooks tab.";
   }
-  return `The ${status.source} probe did not answer.`;
+  return `The ${sourceWord(status.source)} probe did not answer.`;
 }
 
 export function StatusChip({

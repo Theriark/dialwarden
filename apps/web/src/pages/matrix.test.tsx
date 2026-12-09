@@ -270,6 +270,13 @@ describe("MatrixPage", () => {
     ]);
     expect(cellText(MANY.rows[0] as Matrix["rows"][number], "home")).toBe("1");
     expect(cellText(MANY.rows[0] as Matrix["rows"][number], "far")).toBe("—");
+    // An empty value reads "(empty)", not '""' (Code Reviewer, PR 54).
+    expect(
+      cellText(
+        { ...(MANY.rows[0] as Matrix["rows"][number]), values: { home: "" } },
+        "home",
+      ),
+    ).toBe("(empty)");
     expect(cellText(MANY.rows[2] as Matrix["rows"][number], "home")).toBe(
       "hidden",
     );

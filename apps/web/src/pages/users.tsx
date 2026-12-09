@@ -105,6 +105,16 @@ export function assignableFor(actor: string): readonly AssignableRole[] {
 }
 
 /** Whether the actor may change this user at all (team/roles.ts canManage). */
+/**
+ * How a user is named on this page: the name, or the e-mail address when
+ * the name is empty. An OIDC account without a usable name claim has name
+ * "" (Gate 2, after PR 53), which showed an empty cell and "Actions for ".
+ * The page is the owner's and admins', and lists the address already.
+ */
+export function userLabel(user: Pick<UserView, "name" | "email">): string {
+  return user.name.trim() === "" ? user.email : user.name;
+}
+
 export function manageable(actor: User, target: UserView): boolean {
   return target.id !== actor.id && canManageRole(actor.role, target.role);
 }
@@ -191,7 +201,7 @@ function UserMenu({
   return (
     <Menu.Root>
       <Menu.Trigger asChild>
-        <IconButton label={`Actions for ${user.name}`}>
+        <IconButton label={`Actions for ${userLabel(user)}`}>
           <MoreHorizontal className="size-5" aria-hidden="true" />
         </IconButton>
       </Menu.Trigger>
@@ -294,7 +304,7 @@ function UserRow({
       <Td>
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium text-fg">
-            {user.name}
+            {userLabel(user)}
             {user.id === actor.id ? (
               <span className="ml-1.5 text-xs font-normal text-fg-muted">
                 (you)
@@ -338,7 +348,7 @@ function UserCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium text-fg">
-            {user.name}
+            {userLabel(user)}
             {user.id === actor.id ? (
               <span className="ml-1.5 text-xs font-normal text-fg-muted">
                 (you)
@@ -391,7 +401,7 @@ function RoleDialog({
       toast.push({
         kind: "success",
         title: "Role changed",
-        description: `${updated.name} is now ${roleWord(updated.role).toLowerCase()}.`,
+        description: `${userLabel(updated)} is now ${roleWord(updated.role).toLowerCase()}.`,
       });
       close();
     },
@@ -419,7 +429,7 @@ function RoleDialog({
       description={
         user === null
           ? ""
-          : `${user.name} is ${roleWord(user.role).toLowerCase()} today. Open sessions keep working; the new role applies to the next request.`
+          : `${userLabel(user)} is ${roleWord(user.role).toLowerCase()} today. Open sessions keep working; the new role applies to the next request.`
       }
     >
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
@@ -477,7 +487,7 @@ function GrantsDialog({
       toast.push({
         kind: "success",
         title: "Grants saved",
-        description: `${updated.name}: ${describeGrants(updated.grants).toLowerCase()}.`,
+        description: `${userLabel(updated)}: ${describeGrants(updated.grants).toLowerCase()}.`,
       });
       close();
     },
@@ -498,7 +508,7 @@ function GrantsDialog({
       description={
         user === null
           ? ""
-          : `Which servers ${user.name} sees, and whether they may write.`
+          : `Which servers ${userLabel(user)} sees, and whether they may write.`
       }
       className="max-w-2xl"
       footer={
@@ -682,8 +692,10 @@ function InvitationsCard({
   const toast = useToast();
   const invitations = useQuery(invitationsQuery());
   const users = useQuery(usersQuery());
-  const nameOf = (id: string) =>
-    users.data?.items.find((item) => item.id === id)?.name ?? "a former user";
+  const nameOf = (id: string) => {
+    const found = users.data?.items.find((item) => item.id === id);
+    return found === undefined ? "a former user" : userLabel(found);
+  };
   const [inviteOpen, setInviteOpen] = useState(false);
   const [revoking, setRevoking] = useState<InvitationView | null>(null);
   const revoke = useMutation({
@@ -882,7 +894,7 @@ function UsersAdmin({ actor }: { actor: User }) {
       setResetUser(null);
       setRevealed({
         title: "Password reset link",
-        description: `Hand this link to ${target?.name ?? "the user"} yourself. It works once and expires ${formatDateTime(link.expiresAt)}.`,
+        description: `Hand this link to ${target === undefined || target === null ? "the user" : userLabel(target)} yourself. It works once and expires ${formatDateTime(link.expiresAt)}.`,
         label: "Reset link",
         value: link.link,
         note: "Every session of the account ends when the link is used.",
@@ -900,7 +912,7 @@ function UsersAdmin({ actor }: { actor: User }) {
       toast.push({
         kind: "success",
         title: "User anonymised",
-        description: `The account now reads ${updated.name}; its history keeps the id only.`,
+        description: `The account now reads ${userLabel(updated)}; its history keeps the id only.`,
       });
     },
     onError: failed("The user was not anonymised"),
@@ -1093,7 +1105,7 @@ function UsersAdmin({ actor }: { actor: User }) {
         description={
           resetUser === null
             ? ""
-            : `A single-use link for ${resetUser.name}, valid 24 hours. Hand it over yourself; Dialwarden sends no e-mail.`
+            : `A single-use link for ${userLabel(resetUser)}, valid 24 hours. Hand it over yourself; Dialwarden sends no e-mail.`
         }
         confirmLabel="Make the link"
         loading={reset.isPending}
@@ -1110,7 +1122,7 @@ function UsersAdmin({ actor }: { actor: User }) {
         description={
           anonUser === null
             ? ""
-            : `${anonUser.name} loses the name, e-mail address and sign-in; the history and the audit log keep an erased label. This cannot be undone.`
+            : `${userLabel(anonUser)} loses the name, e-mail address and sign-in; the history and the audit log keep an erased label. This cannot be undone.`
         }
         confirmLabel="Anonymise"
         destructive
@@ -1128,7 +1140,7 @@ function UsersAdmin({ actor }: { actor: User }) {
         description={
           deleteUserRow === null
             ? ""
-            : `${deleteUserRow.name} is removed with every session, token and open link. The history and the audit log keep an erased label. This cannot be undone.`
+            : `${userLabel(deleteUserRow)} is removed with every session, token and open link. The history and the audit log keep an erased label. This cannot be undone.`
         }
         confirmLabel="Delete"
         destructive

@@ -348,6 +348,7 @@ export const CAUSES = [
   "external",
   "rollback",
   "schedule",
+  "schedule_revert",
   "preset",
   "import",
 ] as const;

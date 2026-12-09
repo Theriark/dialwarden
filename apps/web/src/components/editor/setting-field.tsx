@@ -62,7 +62,7 @@ function SettingBadges({ setting }: { setting: Setting }) {
       {setting.removedIn !== undefined ? (
         <span
           className={cn(BADGE, BADGES.gone)}
-          title="A newer pack version no longer writes this setting"
+          title={goneWords(setting.removedIn)}
         >
           <TriangleAlert className="size-3" aria-hidden="true" />
           Gone in {setting.removedIn}
@@ -70,6 +70,16 @@ function SettingBadges({ setting }: { setting: Setting }) {
       ) : null}
     </span>
   );
+}
+
+/**
+ * The Gone-in badge's tooltip. removedIn is the game version from which
+ * the game stops using the setting; the line stays in the file and an edit
+ * still changes it, as the pack's note says (Gate 2 N10: the old tooltip
+ * said the pack no longer writes it).
+ */
+export function goneWords(version: string): string {
+  return `Version ${version} of the game no longer uses this setting. It stays in the file, and an edit changes only this line.`;
 }
 
 export interface SettingFieldProps {

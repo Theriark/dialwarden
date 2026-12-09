@@ -3,6 +3,8 @@
 // set with the same save dialog (contract C5). Raw files are the owner's
 // and an admin's (the server allows both, P10-E walk F5), so everyone else
 // sees the designed owner-and-admin state.
+import type { Setting } from "@dialwarden/packs-schema";
+import { ValueWordsProvider } from "../lib/value-words";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { FileText, Save } from "lucide-react";
@@ -35,9 +37,17 @@ import { SelectField } from "../components/ui/field";
 import { EmptyState, ErrorState, RowsSkeleton } from "../components/ui/states";
 import { useToast } from "../components/ui/toast";
 
+/**
+ * Keyed by the server: a draft belongs to one server, so moving to another
+ * server on the same route starts clean instead of carrying the edits over
+ * (Gate 2 N6).
+ */
 export function ServerRawPage() {
   const params = useParams({ strict: false }) as { slug: string };
-  const slug = params.slug;
+  return <ServerRawView key={params.slug} slug={params.slug} />;
+}
+
+function ServerRawView({ slug }: { slug: string }) {
   const canRaw = useCanUseRaw();
   const server = useQuery(serverQuery(slug));
   const settings = useQuery(serverSettingsQuery(slug));
@@ -174,7 +184,7 @@ export function ServerRawPage() {
     .map((item) => item.id);
 
   return (
-    <>
+    <ValueWordsProvider settings={meta.data?.settings as Setting[] | undefined}>
       <PageHeader
         title={`${server.data.name} raw files`}
         description="Edit the text exactly as the file holds it. Saves go through the same review as the typed editor."
@@ -273,6 +283,6 @@ export function ServerRawPage() {
           }}
         />
       )}
-    </>
+    </ValueWordsProvider>
   );
 }

@@ -134,7 +134,7 @@ describe("BackupPage", () => {
     const rows = within(table).getAllByRole("row");
     expect(rows.length).toBe(3);
     expect(within(table).getByText("21 Nov 2026, 03:30")).toBeDefined();
-    expect(within(table).getByText("2.5 MB")).toBeDefined();
+    expect(within(table).getByText("2.5 MiB")).toBeDefined();
     expect(within(table).getByText("Verified")).toBeDefined();
     expect(within(table).getByText("Incomplete")).toBeDefined();
     const checks = within(table).getAllByRole<HTMLButtonElement>("button", {
@@ -159,7 +159,7 @@ describe("BackupPage", () => {
     // the markup, with the nowrap class the walk asked for.
     const taken = within(first).getByText("21 Nov 2026, 03:30");
     expect(taken.className).toContain("whitespace-nowrap");
-    expect(within(first).getByText("2.5 MB")).toBeDefined();
+    expect(within(first).getByText("2.5 MiB")).toBeDefined();
     expect(within(first).getByText("12")).toBeDefined();
     expect(within(first).getByText("27.0.0")).toBeDefined();
     expect(within(first).getByText("Verified")).toBeDefined();

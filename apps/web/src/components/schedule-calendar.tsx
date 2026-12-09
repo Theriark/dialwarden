@@ -126,6 +126,26 @@ function resultKind(result: Schedule["lastResult"]): CalendarKind {
   }
 }
 
+/**
+ * The revert a schedule will make after its next run, before the server
+ * knows a revertDueAt: revertAt, or nextRunAt plus revertAfterMinutes.
+ * Null without a next run, a revert, or a paused schedule.
+ */
+export function plannedRevertOf(schedule: Schedule): string | null {
+  if (schedule.nextRunAt === null || schedule.state !== "active") {
+    return null;
+  }
+  if (schedule.revertAt !== null) {
+    return schedule.revertAt;
+  }
+  if (schedule.revertAfterMinutes !== null) {
+    const run = Date.parse(schedule.nextRunAt);
+    if (Number.isNaN(run)) return null;
+    return new Date(run + schedule.revertAfterMinutes * 60_000).toISOString();
+  }
+  return null;
+}
+
 /** The items of every schedule that fall in the month. */
 export function calendarItemsOf(
   schedules: readonly Schedule[],
@@ -159,6 +179,14 @@ export function calendarItemsOf(
           "revert",
         ),
       );
+    } else {
+      // Before the run the server has no revertDueAt yet; the planned revert
+      // still belongs on the calendar (Gate 2 N15): the set revert time of a
+      // once-schedule, or the delay after the next run.
+      const planned = plannedRevertOf(schedule);
+      if (planned !== null) {
+        push(itemAt(schedule, planned, "revert", "Revert planned", "revert"));
+      }
     }
     if (schedule.lastRunAt !== null) {
       const kind = resultKind(schedule.lastResult);

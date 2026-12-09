@@ -1,7 +1,7 @@
 // TanStack Query definitions for the P1-B screens. Keys are grouped so a
 // sign-in or a licence change can invalidate what depends on it.
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import { api, ApiError, setCsrf } from "./client";
+import { api, ApiError, currentCsrf, setCsrf } from "./client";
 import type {
   ActivityPage,
   ActivityType,
@@ -102,6 +102,10 @@ export const entitlementQuery = () =>
     queryKey: keys.entitlement,
     queryFn: () => api<Entitlement>("/api/v1/entitlement"),
     staleTime: 30_000,
+    // Only with a session: sign-out drops the cached entitlement while the
+    // shell is still mounted, and a refetch then would answer 401 (Gate 2
+    // N2b). The session probe and every sign-in set the CSRF token first.
+    enabled: () => currentCsrf() !== null,
   });
 
 export const registryQuery = () =>

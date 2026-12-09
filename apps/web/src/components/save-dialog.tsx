@@ -12,7 +12,7 @@ import { applyChangeSet, type RunHooks } from "../api/changes";
 import { ApiError } from "../api/client";
 import { errorMessage } from "../api/errors";
 import { hooksQuery, p4keys, p6keys, serverStatusQuery } from "../api/queries";
-import type { ChangeSet, HooksView } from "../api/schema";
+import type { ChangeSet, HooksView, LintEntry } from "../api/schema";
 import { Alert } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -23,6 +23,21 @@ import { LazyDiffEditor } from "./code-editor";
 import { splitUnifiedDiff } from "../lib/unified-diff";
 import { formatDateTime } from "../lib/format";
 import { cn } from "../lib/cn";
+
+/**
+ * The lint entries worth one line each: a rule between two settings is
+ * reported once per setting with the same words, which showed the same
+ * warning twice (Gate 2 N12). Same severity, words and line: one entry.
+ */
+export function distinctLint(lint: readonly LintEntry[]): LintEntry[] {
+  const seen = new Set<string>();
+  return lint.filter((entry) => {
+    const key = `${entry.severity}|${entry.message}|${entry.line ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 function lintWord(severity: string): string {
   if (severity === "error") return "Blocks the save";
@@ -426,7 +441,7 @@ export function SaveDialog({
       )}
       {current.lint.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          {current.lint.map((entry, index) => {
+          {distinctLint(current.lint).map((entry, index) => {
             const kind = lintKind(entry.severity);
             return (
               <p

@@ -48,9 +48,11 @@ export function daysUntil(isoDate: string, now = new Date()): number {
   return Math.ceil((end - now.getTime()) / 86_400_000);
 }
 
-const UNITS = ["B", "KB", "MB", "GB", "TB"];
+// Binary units, named as such: the sizes are counted in 1024s, and the
+// Backup page and Activity show the same bytes the same way (Gate 2 N24).
+const UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
 
-/** "1.2 MB" style sizes with one decimal above kilobytes. */
+/** "1.2 MiB" style sizes with one decimal above bytes. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) {
     return "—";

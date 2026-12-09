@@ -19,7 +19,7 @@ import {
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { errorMessage } from "../api/errors";
-import { matrixQuery, serversQuery } from "../api/queries";
+import { matrixQuery, serversQuery, settingsMetaQuery } from "../api/queries";
 import type { Matrix, MatrixRow, Server } from "../api/schema";
 import { useIsOwner } from "../api/session";
 import { formatChipValue } from "../components/change-chip";
@@ -31,7 +31,13 @@ import { Button } from "../components/ui/button";
 import { SelectField } from "../components/ui/field";
 import { EmptyState, ErrorState, RowsSkeleton } from "../components/ui/states";
 import { SwitchField } from "../components/ui/switch";
+import type { Setting } from "@dialwarden/packs-schema";
 import { cn } from "../lib/cn";
+import {
+  useValueWords,
+  ValueWordsProvider,
+  type ValueWords,
+} from "../lib/value-words";
 
 export interface GameChoice {
   readonly packId: string;
@@ -73,14 +79,26 @@ export function defaultGame(games: readonly GameChoice[]): string {
 }
 
 /** A cell's text: the chip value words, or hidden for a secret. */
-export function cellText(row: MatrixRow, serverId: string): string {
+/** The words of an empty value in a cell. */
+export const EMPTY = "(empty)";
+
+export function cellText(
+  row: MatrixRow,
+  serverId: string,
+  words?: ValueWords,
+): string {
   if (row.secret) {
     return "hidden";
   }
   if (!(serverId in row.values)) {
     return "—";
   }
-  return formatChipValue(row.values[serverId]);
+  const value = row.values[serverId];
+  // An empty value reads "(empty)", muted, not '""' (Code Reviewer, PR 54).
+  if (value === "") {
+    return EMPTY;
+  }
+  return words?.(row.key, value) ?? formatChipValue(value);
 }
 
 const HEAD =
@@ -95,6 +113,7 @@ function MatrixTable({
   matrix: Matrix;
   differencesOnly: boolean;
 }) {
+  const words = useValueWords();
   const rows = differencesOnly
     ? matrix.rows.filter((row) => row.differs)
     : matrix.rows;
@@ -195,7 +214,7 @@ function MatrixTable({
                 </span>
               </th>
               {matrix.servers.map((server) => {
-                const text = cellText(row, server.id);
+                const text = cellText(row, server.id, words);
                 return (
                   <td
                     key={server.id}
@@ -203,7 +222,9 @@ function MatrixTable({
                       "border-b border-border px-3 py-2 align-top font-mono text-xs break-all",
                       text === "hidden" || text === "—"
                         ? "text-fg-muted"
-                        : "text-fg",
+                        : text === EMPTY
+                          ? "font-sans text-fg-muted italic"
+                          : "text-fg",
                     )}
                   >
                     {text}
@@ -244,6 +265,11 @@ export function MatrixPage() {
     chosen === null
       ? gameServers.map((server) => server.id)
       : chosen.filter((id) => gameServers.some((server) => server.id === id));
+  // The game's own option labels for the cells (Gate 2 N17).
+  const gameMeta = useQuery({
+    ...settingsMetaQuery(game),
+    enabled: game !== "",
+  });
   const matrix = useQuery({
     ...matrixQuery(
       game,
@@ -468,10 +494,14 @@ export function MatrixPage() {
                   .
                 </p>
               )}
-              <MatrixTable
-                matrix={matrix.data}
-                differencesOnly={differencesOnly}
-              />
+              <ValueWordsProvider
+                settings={gameMeta.data?.settings as Setting[] | undefined}
+              >
+                <MatrixTable
+                  matrix={matrix.data}
+                  differencesOnly={differencesOnly}
+                />
+              </ValueWordsProvider>
             </>
           )}
         </div>

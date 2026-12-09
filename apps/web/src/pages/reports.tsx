@@ -4,6 +4,7 @@
 // copy, and the Discord message as it lands. The chips of every entry wear
 // the house chip. The print view itself is the server's own page, opened in
 // a new tab. Any signed-in user; the report holds only readable servers.
+import { causeWords, statusWords } from "../lib/change-words";
 import { useQuery } from "@tanstack/react-query";
 import {
   ExternalLink,
@@ -122,10 +123,10 @@ export function PrintPreview({ report }: { report: Report }) {
                       {utcWords(entry.at)}
                     </td>
                     <td className="border border-[#ccc] px-2 py-1.5 align-top">
-                      {entry.cause}
+                      {causeWords(entry.cause)}
                     </td>
                     <td className="border border-[#ccc] px-2 py-1.5 align-top">
-                      {entry.status}
+                      {statusWords(entry.status)}
                     </td>
                     <td className="border border-[#ccc] px-2 py-1.5 align-top">
                       {entry.author}

@@ -14,7 +14,7 @@ import {
   serversQuery,
 } from "../../api/queries";
 import type { Server } from "../../api/schema";
-import { useIsOwner } from "../../api/session";
+import { canWriteServer, useIsOwner, useSessionUser } from "../../api/session";
 import { UpgradeHint } from "../../components/upgrade-hint";
 import { Alert } from "../../components/ui/alert";
 import { Badge } from "../../components/ui/badge";
@@ -25,17 +25,37 @@ import { useToast } from "../../components/ui/toast";
 const CHECKBOX =
   "size-5 shrink-0 accent-[var(--dw-primary)] disabled:opacity-60";
 
+/**
+ * The badge of a server the plan makes editable: "Editable" for whoever
+ * may write it, "Read only for you" for a viewer or a read grant (Gate 2
+ * N22: a viewer saw "Editable" on every server they may only read).
+ */
+function EditableBadge({ yours }: { yours: boolean }) {
+  return yours ? (
+    <Badge kind="success" icon={<CircleCheck className="size-3.5" />}>
+      Editable
+    </Badge>
+  ) : (
+    <Badge kind="neutral" icon={<Lock className="size-3.5" />}>
+      Read only for you
+    </Badge>
+  );
+}
+
 function ServerRow({
   server,
   checked,
   disabled,
   reason,
+  yours,
   onToggle,
 }: {
   server: Server;
   checked: boolean;
   disabled: boolean;
   reason: string;
+  /** Whether the signed-in user may write this server (role and grant). */
+  yours: boolean;
   onToggle: (id: string) => void;
 }) {
   const id = `plan-server-${server.id}`;
@@ -63,9 +83,7 @@ function ServerRow({
         </label>
       </div>
       {checked ? (
-        <Badge kind="success" icon={<CircleCheck className="size-3.5" />}>
-          Editable
-        </Badge>
+        <EditableBadge yours={yours} />
       ) : (
         <Badge kind="neutral" icon={<Lock className="size-3.5" />}>
           {reason}
@@ -80,6 +98,7 @@ export function PlanPage() {
   const servers = useQuery(serversQuery());
   const entitlement = useQuery(entitlementQuery());
   const isOwner = useIsOwner();
+  const user = useSessionUser();
   const client = useQueryClient();
   const toast = useToast();
   const [selected, setSelected] = useState<string[]>([]);
@@ -119,9 +138,7 @@ export function PlanPage() {
   if (editable.isPending || servers.isPending) {
     return (
       <>
-        <h1 className="mb-6 font-heading text-2xl font-semibold text-fg">
-          Plan
-        </h1>
+        <h1 className="font-heading text-2xl font-semibold text-fg">Plan</h1>
         <CardSkeleton />
       </>
     );
@@ -145,14 +162,21 @@ export function PlanPage() {
   const automatic = editable.data.chosen.length === 0;
   const paid = entitlement.data?.plan === "paid";
   const atLimit = selected.length >= max;
+  const yours = (server: Server) => canWriteServer(user, server.access);
+  const readsSome = items.some((server) => !yours(server));
 
   return (
     <>
-      <h1 className="mb-6 font-heading text-2xl font-semibold text-fg">Plan</h1>
+      {/* No margin of its own: the settings column spaces its children
+          (gap-6), and a margin on top doubled the gap at 390 (Code
+          Reviewer, PR 54). */}
+      <h1 className="font-heading text-2xl font-semibold text-fg">Plan</h1>
       <div className="flex flex-col gap-6">
         <Card
           title={
-            paid ? "Every server is editable" : "Choose your three servers"
+            paid
+              ? "Every server is editable on this plan"
+              : "Choose your three servers"
           }
           description={
             paid
@@ -160,6 +184,13 @@ export function PlanPage() {
               : "The Free plan edits three servers of your choice. Every other server is read-only: its settings can be read and its history checked, but nothing can be saved."
           }
         >
+          {readsSome && items.length > 0 ? (
+            <Alert kind="info">
+              The plan decides which servers can be edited; your role and grants
+              decide which of them you edit. The ones marked Read only for you
+              are read-only for you on any plan.
+            </Alert>
+          ) : null}
           {items.length === 0 ? (
             <p className="flex items-center gap-2 text-sm text-fg-muted">
               <Gamepad2 className="size-5 shrink-0" aria-hidden="true" />
@@ -178,12 +209,7 @@ export function PlanPage() {
                       {server.displayName} · {server.os}
                     </span>
                   </span>
-                  <Badge
-                    kind="success"
-                    icon={<CircleCheck className="size-3.5" />}
-                  >
-                    Editable
-                  </Badge>
+                  <EditableBadge yours={yours(server)} />
                 </li>
               ))}
             </ul>
@@ -207,6 +233,7 @@ export function PlanPage() {
                       (atLimit && !selected.includes(server.id))
                     }
                     reason="Read-only on Free"
+                    yours={yours(server)}
                     onToggle={toggle}
                   />
                 ))}

@@ -276,6 +276,30 @@ describe("ServerHooksPage", () => {
 
   // P10-B: every control error answers 4xx with its code in the body, so
   // the toast can say what the game server did.
+  // Gate 2 N13: "did not answer" sat next to "Answered by"; the row is the
+  // probe, and an unknown state says it gave no answer.
+  it("names the probe and says when it gave no answer (N13)", async () => {
+    stubViewport(1280);
+    stubWorld(OWNER, ([method, path]) =>
+      method === "GET" && path === "/api/v1/servers/home/status"
+        ? {
+            status: 200,
+            body: {
+              state: "unknown",
+              players: null,
+              source: "palworldRest",
+              at: "2026-11-24T18:00:00Z",
+              pending: 0,
+            },
+          }
+        : undefined,
+    );
+    startRouter("/servers/home/hooks");
+    await screen.findByText("Palworld REST API (no answer)");
+    expect(screen.getByText("Probe")).toBeTruthy();
+    expect(screen.queryByText(/Answered by/i)).toBeNull();
+  });
+
   it("words a control error by its code", () => {
     expect(
       hooksErrorMessage(

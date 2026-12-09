@@ -5,14 +5,19 @@
 // list is never asked for (the route would answer 402 every minute; the
 // Free fallback of this screen is its absence, and the Notifications
 // settings page carries the upgrade hint).
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Bell, FlaskConical, MailOpen } from "lucide-react";
 import { useState } from "react";
 import { errorMessage } from "../api/errors";
 import { markInboxRead } from "../api/fleet";
-import { entitlementQuery, inboxQuery, p9keys } from "../api/queries";
-import type { InboxItem, InboxPage } from "../api/schema";
+import { entitlementQuery, inboxQuery, keys, p9keys } from "../api/queries";
+import type { Entitlement, InboxItem, InboxPage } from "../api/schema";
 import { formatDateTime } from "../lib/format";
 import { Alert } from "./ui/alert";
 import { Badge } from "./ui/badge";
@@ -51,14 +56,29 @@ function Row({ item }: { item: InboxItem }) {
   );
 }
 
+/** Whether the cached entitlement allows the in-app notifications now. */
+function notificationsAllowed(client: QueryClient): boolean {
+  return (
+    client.getQueryData<Entitlement>(keys.entitlement)?.features
+      .notifications === true
+  );
+}
+
 export function InboxBell() {
   const client = useQueryClient();
   const entitlement = useQuery(entitlementQuery());
   const allowed = entitlement.data?.features.notifications === true;
+  // On Paid, enabled is read at every fetch, not at the last render: a
+  // plan switch writes the Free entitlement and invalidates the
+  // notifications in the same tick, before this bell renders again, and a
+  // flag from the render would let that refetch through to a 402 (Gate 2
+  // N2). Off, it is a plain false, so the switch back to Paid is a change
+  // TanStack sees and the bell fetches again (a function on both sides
+  // compares the same new cache and never starts).
   const inbox = useQuery({
     ...inboxQuery(),
-    enabled: allowed,
-    refetchInterval: allowed ? 60_000 : false,
+    enabled: allowed ? () => notificationsAllowed(client) : false,
+    refetchInterval: () => (notificationsAllowed(client) ? 60_000 : false),
   });
   const [open, setOpen] = useState(false);
   const read = useMutation({
@@ -70,7 +90,8 @@ export function InboxBell() {
     },
   });
 
-  if (inbox.data === undefined) {
+  // On Free the bell goes at once, even with an answer still cached.
+  if (!allowed || inbox.data === undefined) {
     return null;
   }
   const unread = inbox.data.unread;

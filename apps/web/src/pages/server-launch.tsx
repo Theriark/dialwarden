@@ -189,9 +189,17 @@ function VariableTable({ source }: { source: LaunchSource }) {
   );
 }
 
+/**
+ * Keyed by the server: a draft belongs to one server, so moving to another
+ * server on the same route starts clean instead of carrying the edits over
+ * (Gate 2 N6).
+ */
 export function ServerLaunchPage() {
   const params = useParams({ strict: false }) as { slug: string };
-  const slug = params.slug;
+  return <ServerLaunchView key={params.slug} slug={params.slug} />;
+}
+
+function ServerLaunchView({ slug }: { slug: string }) {
   const server = useQuery(serverQuery(slug));
   const settings = useQuery(serverSettingsQuery(slug));
   const packId = settings.data?.packId;

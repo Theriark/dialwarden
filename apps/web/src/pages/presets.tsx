@@ -29,6 +29,7 @@ import { BulkApplyWizard } from "../components/bulk-apply-wizard";
 import { PageHeader } from "../components/layout/page-header";
 import { SaveDialog } from "../components/save-dialog";
 import { skippedSentence } from "../lib/panel-managed";
+import { ValueWordsProvider } from "../lib/value-words";
 import { UpgradeHint } from "../components/upgrade-hint";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -504,21 +505,25 @@ export function PresetsPage() {
         />
       )}
       {changeSet === null ? null : (
-        <SaveDialog
-          slug={changeSet.serverId}
-          changeSet={changeSet}
-          stoppedOnlyFiles={stoppedOnlyFiles}
-          notice={skippedSentence(
-            applySkipped,
-            labelOf((appliedMeta.data?.settings ?? []) as Setting[]),
-          )}
-          onClose={() => {
-            setChangeSet(null);
-          }}
-          onApplied={() => {
-            setChangeSet(null);
-          }}
-        />
+        <ValueWordsProvider
+          settings={appliedMeta.data?.settings as Setting[] | undefined}
+        >
+          <SaveDialog
+            slug={changeSet.serverId}
+            changeSet={changeSet}
+            stoppedOnlyFiles={stoppedOnlyFiles}
+            notice={skippedSentence(
+              applySkipped,
+              labelOf((appliedMeta.data?.settings ?? []) as Setting[]),
+            )}
+            onClose={() => {
+              setChangeSet(null);
+            }}
+            onApplied={() => {
+              setChangeSet(null);
+            }}
+          />
+        </ValueWordsProvider>
       )}
     </>
   );

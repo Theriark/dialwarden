@@ -12,15 +12,17 @@ describe("format helpers", () => {
   it("formats sizes with a unit", () => {
     expect(formatBytes(0)).toBe("0 B");
     expect(formatBytes(512)).toBe("512 B");
-    expect(formatBytes(1536)).toBe("1.5 KB");
-    expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
+    expect(formatBytes(1536)).toBe("1.5 KiB");
+    expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MiB");
+    // Gate 2 N24: the same bytes read the same everywhere, in KiB.
+    expect(formatBytes(917504)).toBe("896.0 KiB");
     expect(formatBytes(-1)).toBe("—");
     expect(formatBytes(Number.NaN)).toBe("—");
   });
 
   it("stops at terabytes and keeps the number past that", () => {
-    expect(formatBytes(3 * 1024 ** 4)).toBe("3.0 TB");
-    expect(formatBytes(2048 * 1024 ** 4)).toBe("2048.0 TB");
+    expect(formatBytes(3 * 1024 ** 4)).toBe("3.0 TiB");
+    expect(formatBytes(2048 * 1024 ** 4)).toBe("2048.0 TiB");
   });
 
   it("formats dates in Europe/Lisbon and tolerates bad input", () => {

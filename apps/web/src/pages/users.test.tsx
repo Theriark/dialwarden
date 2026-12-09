@@ -16,7 +16,13 @@ import {
   type Handler,
 } from "../test/render";
 import { startRouter } from "../test/start";
-import { actingGrants, assignableFor, inFallback, manageable } from "./users";
+import {
+  actingGrants,
+  assignableFor,
+  inFallback,
+  manageable,
+  userLabel,
+} from "./users";
 
 afterEach(resetAfterEach);
 
@@ -407,6 +413,47 @@ describe("UsersPage", () => {
         .map((mutation) => mutation.state.data);
       expect(JSON.stringify(held)).not.toContain("reset-value");
     });
+  });
+
+  // After PR 53 an OIDC account without a usable name claim has name "":
+  // the row, its actions and its dialogs name it by its e-mail address.
+  it("names a user without a name by the e-mail address", async () => {
+    stubViewport(1280);
+    stubWorld(paidFromUi(), [
+      ...PAID_USERS,
+      user("u4", "viewer", "viewer", {
+        name: "",
+        email: "sso.person@example.test",
+        sso: true,
+        localPassword: false,
+      }),
+    ]);
+    startRouter("/users");
+    const table = await screen.findByRole("table", { name: "Users" });
+    const row = within(table)
+      .getAllByText("sso.person@example.test")[0]
+      ?.closest("tr");
+    expect(row).toBeTruthy();
+    if (row === null || row === undefined) return;
+    // The name cell carries the address; no empty name is left.
+    expect(
+      within(row).getAllByText("sso.person@example.test").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("button", { name: /^Actions for\s*$/ }),
+    ).toBeNull();
+    const userEv = userEvent.setup();
+    await chooseAction(userEv, "sso.person@example.test", "Change role");
+    const dialog = await screen.findByRole("dialog", {
+      name: "Change the role",
+    });
+    expect(
+      within(dialog).getByText(/^sso\.person@example\.test is viewer today\./),
+    ).toBeTruthy();
+    expect(userLabel({ name: "  ", email: "a@example.test" })).toBe(
+      "a@example.test",
+    );
+    expect(userLabel({ name: "Ann", email: "a@example.test" })).toBe("Ann");
   });
 
   it("changes a role on Paid, with the button off until the role differs", async () => {

@@ -5,6 +5,7 @@
 // secret fields, and unknown keys shown as unknown and kept. Saving goes
 // through a change set (contract C5) and the save dialog.
 /* eslint-disable security/detect-object-injection -- the keys are the pack's setting keys and the server's own JSON answer, never free-form input */
+import { ValueWordsProvider } from "../lib/value-words";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import * as Collapsible from "@radix-ui/react-collapsible";
@@ -160,9 +161,17 @@ export function GroupSection({
   );
 }
 
+/**
+ * Keyed by the server: a draft belongs to one server, so moving to another
+ * server on the same route starts clean instead of carrying the edits over
+ * (Gate 2 N6).
+ */
 export function ServerSettingsPage() {
   const params = useParams({ strict: false }) as { slug: string };
-  const slug = params.slug;
+  return <ServerSettingsView key={params.slug} slug={params.slug} />;
+}
+
+function ServerSettingsView({ slug }: { slug: string }) {
   const settings = useQuery(serverSettingsQuery(slug));
   const server = useQuery(serverQuery(slug));
   const packId = settings.data?.packId;
@@ -375,7 +384,7 @@ export function ServerSettingsPage() {
     .map((file) => file.id);
 
   return (
-    <>
+    <ValueWordsProvider settings={meta.data?.settings as Setting[] | undefined}>
       <PageHeader
         title={`${server.data.name} settings`}
         description={`${meta.data.displayName} ${meta.data.version} · ${packLine}`}
@@ -523,6 +532,6 @@ export function ServerSettingsPage() {
           }}
         />
       )}
-    </>
+    </ValueWordsProvider>
   );
 }

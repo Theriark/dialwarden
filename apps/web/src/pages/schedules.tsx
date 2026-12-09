@@ -46,6 +46,7 @@ import {
   useSessionUser,
 } from "../api/session";
 import { ChangeChip } from "../components/change-chip";
+import { ValueWordsProvider } from "../lib/value-words";
 import { PageHeader } from "../components/layout/page-header";
 import { ReadOnlyNotice } from "../components/read-only-notice";
 import {
@@ -226,14 +227,18 @@ function ScheduleRow({
           <dd>{schedule.author}</dd>
         </div>
       </dl>
-      <ul className="flex flex-wrap gap-1.5">
-        {chipsOf(schedule, settings).map((chip) => (
-          <ChangeChip
-            key={`${schedule.id}-${chip.settingKey ?? ""}`}
-            chip={chip}
-          />
-        ))}
-      </ul>
+      <ValueWordsProvider
+        settings={settings === undefined ? undefined : [...settings.values()]}
+      >
+        <ul className="flex flex-wrap gap-1.5">
+          {chipsOf(schedule, settings).map((chip) => (
+            <ChangeChip
+              key={`${schedule.id}-${chip.settingKey ?? ""}`}
+              chip={chip}
+            />
+          ))}
+        </ul>
+      </ValueWordsProvider>
       {canWrite ? (
         <div className="flex flex-wrap gap-2">
           <Button
