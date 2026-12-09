@@ -337,6 +337,30 @@ describe("ServerSettingsPage", () => {
     expect(screen.getByText("1 setting changed")).toBeTruthy();
   }, 120_000);
 
+  // Test Engineer T1 on PR 51: a 422 panel_managed on save names the
+  // settings by the pack's labels, not their keys.
+  it("names a panel-managed setting by its label when the save is refused", async () => {
+    stubViewport(1280);
+    stubWorld(([method, path]) =>
+      method === "POST" && path === "/api/v1/servers/home/change-sets"
+        ? { status: 422, body: { error: "panel_managed", keys: ["expRate"] } }
+        : undefined,
+    );
+    startRouter("/servers/home/settings");
+    const field = (await screen.findByLabelText(
+      "Exp rate",
+    )) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review and save" }));
+    await screen.findByText("The change set was not created");
+    expect(
+      screen.getByText(
+        "The hosting panel manages Exp rate: change it in the panel, or in the raw editor as the owner or an admin.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/manages expRate/)).toBeNull();
+  });
+
   it("Reset discards the edit and the field falls back to the server answer", async () => {
     stubViewport(1280);
     stubWorld();

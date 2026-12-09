@@ -2,7 +2,8 @@ import { Loader2 } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
+export type ButtonVariant =
+  "primary" | "secondary" | "ghost" | "destructive" | "destructive-outline";
 export type ButtonSize = "md" | "lg";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -24,6 +25,10 @@ function variantClass(variant: ButtonVariant): string {
       return "border-transparent bg-transparent text-fg hover:bg-accent-soft";
     case "destructive":
       return "border-transparent bg-error text-on-error hover:opacity-90";
+    // A destructive action that should not draw the eye first (the Danger
+    // zone of a page): the error colour on an outline, filled on hover.
+    case "destructive-outline":
+      return "border-error/60 bg-surface text-error hover:bg-error-soft";
     default:
       return "border-border-strong bg-surface text-fg hover:bg-accent-soft";
   }

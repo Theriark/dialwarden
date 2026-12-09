@@ -31,7 +31,7 @@ const MESSAGES = new Map<string, string>([
   ["no_change", "This server already holds these values."],
   [
     "panel_managed",
-    "The hosting panel manages these settings: change them in the panel or the raw editor.",
+    "The hosting panel manages these settings: change them in the panel, or in the raw editor as the owner or an admin.",
   ],
   ["internal", "The server hit an error. Check its log."],
   ["validation", "Some fields are not valid."],
@@ -212,8 +212,61 @@ function retryText(seconds: number): string {
   return seconds === 1 ? "1 second" : `${seconds} seconds`;
 }
 
-/** One sentence for any thrown value. */
-export function errorMessage(error: unknown): string {
+/**
+ * Why a licence key was refused, in words (P10-E walk F7): the server's
+ * reason is a code, from the token parser (length, format, prefix, ...) or
+ * the entitlement rule (a licence state). Unknown codes add nothing rather
+ * than show the code.
+ */
+const LICENCE_REASONS = new Map<string, string>([
+  [
+    "invalid_signature",
+    "Its signature does not match: it was not issued for Dialwarden, or it was changed.",
+  ],
+  ["revoked", "This key has been revoked."],
+  [
+    "term_ended_for_this_version",
+    "Its updates ended before this version was released.",
+  ],
+  ["dev_window_passed", "It is a development key outside its 120-day window."],
+  ["undecryptable", "The stored key could not be read on this instance."],
+]);
+
+/** The token parser's reasons: the text is not a licence key at all. */
+const TOKEN_SHAPE = new Set([
+  "malformed",
+  "length",
+  "format",
+  "prefix",
+  "encoding",
+  "signature_length",
+  "json",
+]);
+
+const NOT_A_KEY =
+  "This is not a Dialwarden licence key. Check that it was copied whole, from the first character to the last.";
+
+export function licenceReasonWords(reason: string): string | null {
+  const known = LICENCE_REASONS.get(reason);
+  if (known !== undefined) return known;
+  if (
+    TOKEN_SHAPE.has(reason) ||
+    reason === "payload" ||
+    reason.startsWith("payload.")
+  ) {
+    return NOT_A_KEY;
+  }
+  return null;
+}
+
+/**
+ * One sentence for any thrown value. A page that knows the pack passes its
+ * labels, so the panel-managed answers name settings as the editor does.
+ */
+export function errorMessage(
+  error: unknown,
+  labelOf?: (key: string) => string | undefined,
+): string {
   if (error instanceof ApiError) {
     if (error.code === "rate_limited") {
       const wait = error.body?.retryAfter;
@@ -222,7 +275,14 @@ export function errorMessage(error: unknown): string {
       }
       return "Too many attempts. Wait a moment and try again.";
     }
-    if (error.code === "invalid_licence" || error.code === "url_refused") {
+    if (error.code === "invalid_licence") {
+      const reason = error.body?.reason;
+      const base = MESSAGES.get(error.code) ?? "";
+      const words =
+        typeof reason === "string" ? licenceReasonWords(reason) : null;
+      return words === null ? base : `${base} ${words}`;
+    }
+    if (error.code === "url_refused") {
       // Both carry the server's short reason (not a URL, https only,
       // credentials in the URL, address not allowed, ...).
       const reason = error.body?.reason;
@@ -232,12 +292,14 @@ export function errorMessage(error: unknown): string {
     // PR 46: a preset leaves panel-managed settings out; when nothing else
     // is left the answer names them.
     if (error.code === "no_change" && skippedOf(error.body).length > 0) {
-      return `Nothing left to apply: the other values already match, and the panel manages ${skippedLabels(skippedOf(error.body))}.`;
+      return `Nothing left to apply: the other values already match, and the panel manages ${skippedLabels(skippedOf(error.body), labelOf)}.`;
     }
     if (error.code === "panel_managed") {
+      // The same answer comes from a change set, a preset and a schedule,
+      // so the sentence names no one of them (Code Reviewer, PR 49).
       const keys = error.body?.keys;
       if (Array.isArray(keys) && keys.length > 0) {
-        return `The hosting panel manages ${keys.join(", ")}: a preset cannot hold only these. Change them in the panel or the raw editor.`;
+        return `The hosting panel manages ${skippedLabels(keys, labelOf)}: change ${keys.length === 1 ? "it" : "them"} in the panel, or in the raw editor as the owner or an admin.`;
       }
     }
     if (error.code === "validation") {

@@ -132,7 +132,7 @@ describe("AppShell", () => {
       "Development licence, not for production",
     );
     expect(banner.closest("[role=status]")).not.toBeNull();
-    expect(screen.getByText("(Theriark Development)")).toBeDefined();
+    expect(screen.getByText("· Theriark Development")).toBeDefined();
   });
 
   it("signs out from the account menu", async () => {

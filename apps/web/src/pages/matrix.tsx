@@ -59,6 +59,19 @@ export function gamesOf(servers: readonly Server[]): GameChoice[] {
   );
 }
 
+/**
+ * The game the page opens on: the one with the most servers, since a
+ * one-server game has nothing to compare (P10-E walk F9); a tie goes to
+ * the first by name, as the list shows them.
+ */
+export function defaultGame(games: readonly GameChoice[]): string {
+  let best: GameChoice | undefined;
+  for (const item of games) {
+    if (best === undefined || item.count > best.count) best = item;
+  }
+  return best?.packId ?? "";
+}
+
 /** A cell's text: the chip value words, or hidden for a secret. */
 export function cellText(row: MatrixRow, serverId: string): string {
   if (row.secret) {
@@ -215,10 +228,10 @@ export function MatrixPage() {
   const [differencesOnly, setDifferencesOnly] = useState(false);
 
   useEffect(() => {
-    // The first game of the fleet is chosen for the person; a game that
-    // left the fleet gives way to the first again.
+    // The game with the most servers is chosen for the person; a game that
+    // left the fleet gives way to it again.
     if (games.length > 0 && !games.some((item) => item.packId === game)) {
-      setGame(games[0]?.packId ?? "");
+      setGame(defaultGame(games));
       setGroup("");
       setChosen(null);
     }

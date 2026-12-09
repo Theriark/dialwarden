@@ -1,7 +1,8 @@
 // The raw editor (screen 4 of dev-work-plan P5): Monaco over the whole text
 // of one file, with the lint findings in the gutter, saved through a change
-// set with the same save dialog (contract C5). Reading a raw file is owner
-// only, so everyone else sees the designed owner-only state.
+// set with the same save dialog (contract C5). Raw files are the owner's
+// and an admin's (the server allows both, P10-E walk F5), so everyone else
+// sees the designed owner-and-admin state.
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { FileText, Save } from "lucide-react";
@@ -16,7 +17,7 @@ import {
   settingsMetaQuery,
 } from "../api/queries";
 import type { ChangeSet } from "../api/schema";
-import { useIsOwner } from "../api/session";
+import { useCanUseRaw } from "../api/session";
 import { languageOf } from "../lib/file-language";
 import { packOf } from "../lib/pack";
 import { draftLint, lintMarkers } from "../lib/raw-lint";
@@ -37,7 +38,7 @@ import { useToast } from "../components/ui/toast";
 export function ServerRawPage() {
   const params = useParams({ strict: false }) as { slug: string };
   const slug = params.slug;
-  const isOwner = useIsOwner();
+  const canRaw = useCanUseRaw();
   const server = useQuery(serverQuery(slug));
   const settings = useQuery(serverSettingsQuery(slug));
   const files = settings.data?.files ?? [];
@@ -45,7 +46,7 @@ export function ServerRawPage() {
   const chosen = fileId ?? files[0]?.fileId ?? null;
   const file = useQuery({
     ...rawFileQuery(slug, chosen ?? ""),
-    enabled: isOwner && chosen !== null,
+    enabled: canRaw && chosen !== null,
   });
   const packId = settings.data?.packId;
   const meta = useQuery({
@@ -127,7 +128,7 @@ export function ServerRawPage() {
     );
   }
 
-  if (!isOwner) {
+  if (!canRaw) {
     return (
       <>
         <PageHeader
@@ -136,8 +137,8 @@ export function ServerRawPage() {
         />
         <EmptyState
           icon={<FileText className="size-6" aria-hidden="true" />}
-          title="Owner only"
-          description="Reading raw files is limited to the owner. The typed settings editor carries every value you need."
+          title="Owner and admins only"
+          description="Raw files are read and edited by the owner and admins. The typed settings editor carries every other value."
         />
       </>
     );

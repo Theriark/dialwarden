@@ -109,6 +109,58 @@ describe("api client", () => {
     ).toBeNull();
   });
 
+  // Code Reviewer note on PR 49: the panel-managed answers use the pack's
+  // labels when the page passes them, and name no one flow.
+  it("words the panel-managed answers with the pack's labels", () => {
+    const labels = new Map([
+      ["ServerName", "Server name"],
+      ["PublicPort", "Public port"],
+    ]);
+    const labelOf = (key: string) => labels.get(key);
+    const managed = new ApiError(422, {
+      error: "panel_managed",
+      keys: ["ServerName", "PublicPort"],
+    });
+    expect(errorMessage(managed, labelOf)).toBe(
+      "The hosting panel manages Server name, Public port: change them in the panel, or in the raw editor as the owner or an admin.",
+    );
+    expect(errorMessage(managed)).toContain("ServerName, PublicPort");
+    expect(errorMessage(managed)).not.toMatch(/preset|schedule/i);
+    const one = new ApiError(422, {
+      error: "panel_managed",
+      keys: ["ServerName"],
+    });
+    expect(errorMessage(one, labelOf)).toContain("Server name: change it in");
+    const nothing = new ApiError(422, {
+      error: "no_change",
+      skipped: ["PublicPort"],
+    });
+    expect(errorMessage(nothing, labelOf)).toBe(
+      "Nothing left to apply: the other values already match, and the panel manages Public port.",
+    );
+  });
+
+  // P10-E walk F7: a licence refusal says why in words, never the code.
+  it("says why a licence key was refused without its code", () => {
+    const refused = (reason: string) =>
+      errorMessage(new ApiError(422, { error: "invalid_licence", reason }));
+    for (const reason of [
+      "format",
+      "length",
+      "prefix",
+      "payload.lid",
+      "malformed",
+    ]) {
+      expect(refused(reason)).toBe(
+        "The licence key was not accepted. This is not a Dialwarden licence key. Check that it was copied whole, from the first character to the last.",
+      );
+    }
+    expect(refused("revoked")).toBe(
+      "The licence key was not accepted. This key has been revoked.",
+    );
+    expect(refused("brand_new")).toBe("The licence key was not accepted.");
+  });
+
   it("throws an ApiError with the server code and details", async () => {
     const body = { error: "rate_limited", retryAfter: 90 };
     vi.stubGlobal(
