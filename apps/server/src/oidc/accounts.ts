@@ -107,7 +107,8 @@ export class OidcAccounts {
       const user: UserRow = {
         id: randomUUID(),
         email,
-        name: name === "" ? email : name,
+        // Never the e-mail (#53 N19-A): "" when the provider sent no name.
+        name,
         role: identity.role,
         passwordHash: UNUSABLE_PASSWORD,
         totpSecretEnc: null,

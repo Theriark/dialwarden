@@ -3,9 +3,10 @@
 // e-mail address, so erasing a person never has to rewrite history rows; the
 // APIs keep their author and actor fields and carry the label instead.
 //
-// The label is how a person appears (Gate 2 N19): the erased label of an
-// erased person, else the user's display name (their e-mail only when no
-// name is set), else a stored label that is not an e-mail address. The
+// The label is how a person appears (Gate 2 N19, #53 N19-A): the erased
+// label of an erased person, else the user's display name ("User" and the
+// start of the id when no name is set or the name is an address), else a
+// stored label that is not an e-mail address. The
 // audit-actors rows of living users hold their e-mail for the audit log;
 // these labels are for History, Activity, the fleet and the reports (the
 // Discord text too), so an e-mail address never reaches them from there.
@@ -26,9 +27,17 @@ export const FORMER_USER = "Former user";
 
 const looksLikeEmail = (text: string): boolean => text.includes("@");
 
-/** A living user's label: the display name, else the e-mail. */
-const userLabel = (row: { name: string; email: string }): string =>
-  row.name.trim() === "" ? row.email : row.name.trim();
+/**
+ * A living user's label: the display name. With no name, or a name that is
+ * an e-mail address, a neutral label from the user id (#53 N19-A): an
+ * address, or its local part, never leaves through a label.
+ */
+export const neutralLabel = (id: string): string => `User ${id.slice(0, 6)}`;
+
+const userLabel = (row: { id: string; name: string }): string => {
+  const name = row.name.trim();
+  return name === "" || looksLikeEmail(name) ? neutralLabel(row.id) : name;
+};
 
 /**
  * The labels of the given actor ids, in one query per table. Ids without a
@@ -63,7 +72,7 @@ export function actorLabels(
   const living = wanted.filter((id) => !out.has(id));
   if (living.length > 0) {
     const rows = db
-      .select({ id: users.id, name: users.name, email: users.email })
+      .select({ id: users.id, name: users.name })
       .from(users)
       .where(inArray(users.id, living))
       .all();

@@ -12,8 +12,9 @@ import {
   teamFixture,
   type TeamFixture,
 } from "../../test/team.js";
-import { auditActors } from "../db/schema.js";
-import { actorLabels, FORMER_USER } from "./labels.js";
+import { eq } from "drizzle-orm";
+import { auditActors, users } from "../db/schema.js";
+import { actorLabels, FORMER_USER, neutralLabel } from "./labels.js";
 
 let t: TeamFixture;
 
@@ -83,4 +84,72 @@ describe("display labels (Gate 2 N19)", () => {
     expect(labels.get(t.owner.userId)).toBe("Owner");
     expect(labels.get("system")).toBe("system");
   });
+
+  // #53 N19-A: no name, or a name that is an address, never shows an
+  // address: a neutral label from the user id. The Audit log keeps it.
+  for (const name of ["", "a@b.example"]) {
+    it(`shows a neutral label for the name ${JSON.stringify(name)}`, async () => {
+      t.app.ctx.store.db
+        .update(users)
+        .set({ name })
+        .where(eq(users.id, t.editor.userId))
+        .run();
+      const neutral = neutralLabel(t.editor.userId);
+      expect(neutral).toMatch(/^User [0-9a-f-]{6}$/);
+      const channel = await call(
+        t.app,
+        t.owner,
+        "POST",
+        "/api/v1/notifications/channels",
+        {
+          name: "Bell",
+          enabled: true,
+          types: ["change.applied"],
+          settings: { kind: "in_app" },
+        },
+      );
+      expect(channel.statusCode, channel.body).toBe(201);
+      await change(apiOf(t.app, t.editor), t.servers.a, { [INT_SETTING]: 23 });
+      await t.app.ctx.notifications.idle();
+
+      const entries = (await history(apiOf(t.app, t.owner), t.servers.a))
+        .entries;
+      expect(entries[0]?.author).toBe(neutral);
+      const report = await call(
+        t.app,
+        t.owner,
+        "GET",
+        "/api/v1/reports/changes",
+      );
+      const body = report.json<{
+        markdown: string;
+        discord: { content: string };
+      }>();
+      const inbox = await call(t.app, t.owner, "GET", "/api/v1/notifications");
+      const activity = await call(
+        t.app,
+        t.owner,
+        "GET",
+        `/api/v1/activity?server=${t.servers.a}`,
+      );
+      expect(body.markdown).toContain(neutral);
+      expect(inbox.body).toContain(`By ${neutral}, `);
+      expect(activity.body).toContain(neutral);
+      for (const text of [
+        report.body,
+        body.markdown,
+        body.discord.content,
+        inbox.body,
+        activity.body,
+        JSON.stringify(entries),
+      ]) {
+        expect(text).not.toContain(t.editor.email);
+        expect(text).not.toContain("a@b.example");
+        expect(text).not.toContain(t.editor.email.split("@")[0] ?? "-");
+      }
+      // The Audit log still names the person by their address.
+      const audit = await call(t.app, t.owner, "GET", "/api/v1/audit");
+      expect(audit.body).toContain(t.editor.email);
+    });
+  }
 });

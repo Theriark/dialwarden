@@ -3,6 +3,7 @@
 // any token, so every refusal is proven with a real exchange. The test-only
 // seam BuildOptions.oidcNetwork lets the client reach 127.0.0.1 over http;
 // the real network policy is tested in discovery-ssrf.test.ts.
+import { neutralLabel } from "../team/labels.js";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { users } from "../db/schema.js";
@@ -184,6 +185,61 @@ describe("OIDC sign-in, the happy path", () => {
     expect(location.searchParams.get("redirect_uri")).toBe(
       `${BASE_URL}/api/v1/auth/oidc/callback`,
     );
+  });
+});
+
+// #53 N19-A: the display name of a new OIDC account comes from name, then
+// preferred_username, then given and family name, skipping any that is an
+// e-mail address; with none it stays "" and the user shows by a neutral
+// label, never by their address.
+describe("the display name of an OIDC account (N19-A)", () => {
+  /** The stored name of the account the sign-in made. */
+  const nameOf = () =>
+    app.ctx.store.db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .all()
+      .find((row) => row.id !== owner.userId)?.name;
+
+  it("stores no name, never the e-mail, and shows a neutral label", async () => {
+    const response = await signIn({
+      claims: { name: undefined, preferred_username: "sso.user@corp.example" },
+    });
+    expect(response.statusCode, response.body).toBe(302);
+    const row = app.ctx.store.db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .all()
+      .find((item) => item.id !== owner.userId);
+    expect(row?.name).toBe("");
+    const label = neutralLabel(row?.id ?? "");
+    const activity = await app.inject({
+      method: "GET",
+      url: "/api/v1/activity",
+      headers: headersOf(owner),
+    });
+    expect(activity.body).toContain(label);
+    expect(activity.body).not.toContain("sso-user@dialwarden.test");
+    expect(activity.body).not.toContain("sso.user@corp.example");
+  });
+
+  it("takes preferred_username, then given and family name", async () => {
+    await signIn({
+      claims: { name: undefined, preferred_username: "ssouser" },
+    });
+    expect(nameOf()).toBe("ssouser");
+  });
+
+  it("joins given and family name when nothing else fits", async () => {
+    await signIn({
+      claims: {
+        name: "sso-user@dialwarden.test",
+        preferred_username: undefined,
+        given_name: "Ada",
+        family_name: "Lovelace",
+      },
+    });
+    expect(nameOf()).toBe("Ada Lovelace");
   });
 });
 
