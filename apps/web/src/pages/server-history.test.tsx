@@ -499,6 +499,40 @@ describe("ServerHistoryPage", () => {
     );
   });
 
+  // Gate 2 H1-b: a pending raw edit names the file, not the pack's file id.
+  it("names the file of a pending text edit (H1-b)", async () => {
+    stubViewport(1280);
+    const pendingText = {
+      id: "cs-pending-text",
+      serverId: "home",
+      status: "pending",
+      cause: "app",
+      author: "Editor",
+      createdAt: "2026-11-24T12:00:00Z",
+      updatedAt: "2026-11-24T12:00:00Z",
+      appliedAt: null,
+      restoreOf: null,
+      diff: {
+        semantic: [],
+        text: [{ fileId: "settings", unifiedDiff: "@@ -1 +1 @@" }],
+      },
+      lint: [],
+      conflict: null,
+      error: null,
+    };
+    const textOnly: Handler = (route, init) => {
+      const [method, path] = route;
+      if (method === "GET" && path === "/api/v1/servers/home/pending") {
+        return { status: 200, body: { items: [pendingText] } };
+      }
+      return pendingWorld("write")(route, init);
+    };
+    stubWorld(session("editor"), textOnly);
+    startRouter("/servers/home/history");
+    expect(await screen.findByText("Settings.ini: text edited")).toBeTruthy();
+    expect(screen.queryByText("settings: text edited")).toBeNull();
+  });
+
   it("offers the pending-list stop to an editor with a write grant", async () => {
     stubViewport(1280);
     stubWorld(session("editor"), pendingWorld("write"));

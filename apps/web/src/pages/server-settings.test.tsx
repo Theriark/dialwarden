@@ -5,7 +5,7 @@
 // server's lint of the stored values, including the server-evaluated rules,
 // shows inline until the user edits that value (the code review findings
 // H2 and M3 of THE-2518, M6 and L4 of THE-2526).
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { entitlement, OWNER } from "../test/fixtures";
@@ -15,6 +15,7 @@ import {
   stubViewport,
   type Handler,
 } from "../test/render";
+import { dialogWorld, textDraft } from "../test/change-set";
 import { startRouter } from "../test/start";
 
 afterEach(resetAfterEach);
@@ -359,6 +360,29 @@ describe("ServerSettingsPage", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/manages expRate/)).toBeNull();
+  });
+
+  // #59 T2 (H1-b): the save dialog heads the text diff with the file's
+  // name from the settings answer, never the pack id.
+  it("names the file in the save dialog's diff heading", async () => {
+    stubViewport(1280);
+    stubWorld(([method, path]) => {
+      if (method === "POST" && path === "/api/v1/servers/home/change-sets") {
+        return { status: 201, body: textDraft("home", "settings") };
+      }
+      return dialogWorld("home", method, path);
+    });
+    startRouter("/servers/home/settings");
+    const field = (await screen.findByLabelText(
+      "Exp rate",
+    )) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review and save" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Save these changes?",
+    });
+    expect(within(dialog).getByText("PalWorldSettings.ini")).toBeTruthy();
+    expect(within(dialog).queryByText("settings")).toBeNull();
   });
 
   it("Reset discards the edit and the field falls back to the server answer", async () => {

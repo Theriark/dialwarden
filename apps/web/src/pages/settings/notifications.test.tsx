@@ -105,6 +105,19 @@ describe("NotificationsPage", () => {
     expect(screen.getByText("Bell")).toBeTruthy();
   });
 
+  // N25: the server tries a delivery at most 3 times in all (2 retries,
+  // transports.ts MAX_ATTEMPTS), as the docs say; the card says the same.
+  it("says a transient failure is tried up to three times in all", async () => {
+    stubViewport(1440);
+    stubWorld();
+    startRouter("/settings/notifications");
+    await screen.findByText("Ops hook");
+    expect(
+      screen.getByText(/a transient failure is tried up to three times in all/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/retried three times/)).toBeNull();
+  });
+
   it("keeps the stored secret and address when the fields stay as shown", async () => {
     stubViewport(1440);
     const puts = stubWorld();

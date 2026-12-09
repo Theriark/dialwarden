@@ -9,6 +9,7 @@
 // here decides what this page shows and is kept in this browser
 // (dw.launch.SLUG) until the server records it per server.
 /* eslint-disable security/detect-object-injection -- the keys are the pack's setting keys and the server's own JSON answer, never free-form input */
+import { settingsFileName } from "../lib/file-name";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
@@ -599,6 +600,7 @@ function ServerLaunchView({ slug }: { slug: string }) {
           slug={slug}
           changeSet={changeSet}
           fileLanguage={fileLanguage}
+          fileName={(fileId) => settingsFileName(settings.data.files, fileId)}
           stoppedOnlyFiles={stoppedOnlyFiles}
           onClose={() => {
             setChangeSet(null);

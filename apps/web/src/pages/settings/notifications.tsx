@@ -360,7 +360,7 @@ export function NotificationsPage() {
               aria-hidden="true"
             />
             Events are sent in order, one at a time per channel; a transient
-            failure is retried three times.
+            failure is tried up to three times in all.
           </li>
           <li className="flex items-start gap-2">
             <CircleX

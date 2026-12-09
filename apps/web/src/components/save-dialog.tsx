@@ -104,6 +104,11 @@ export interface SaveDialogProps {
    */
   fileLanguage?: ((fileId: string) => string) | undefined;
   /**
+   * The name a reader knows a file by ("PalWorldSettings.ini"), for the
+   * diff and conflict headings (Gate 2 H1-b); the file id when not given.
+   */
+  fileName?: ((fileId: string) => string) | undefined;
+  /**
    * The ids of the pack files with applyPolicy stopped-only: a change to
    * one of them is read by the game at start only.
    */
@@ -119,11 +124,14 @@ export function SaveDialog({
   slug,
   changeSet,
   fileLanguage,
+  fileName,
   stoppedOnlyFiles = [],
   notice,
   onClose,
   onApplied,
 }: SaveDialogProps) {
+  // File names, never pack ids, in the headings (H1-b); case kept as is.
+  const nameOf = (fileId: string) => fileName?.(fileId) ?? fileId;
   const client = useQueryClient();
   const toast = useToast();
   // The change set the dialog shows: the draft it opened with until the
@@ -320,8 +328,8 @@ export function SaveDialog({
                 key={file.fileId}
                 className="rounded-control border border-border p-3"
               >
-                <p className="mb-2 text-xs font-medium text-fg-muted uppercase">
-                  {file.fileId}
+                <p className="mb-2 text-xs font-medium text-fg-muted">
+                  {nameOf(file.fileId)}
                 </p>
                 <ul className="flex flex-col gap-1.5 text-sm">
                   {file.settings.map((item) => (
@@ -341,8 +349,8 @@ export function SaveDialog({
                 key={file.fileId}
                 className="rounded-control border border-border p-3"
               >
-                <p className="mb-2 text-xs font-medium text-fg-muted uppercase">
-                  {file.fileId}
+                <p className="mb-2 text-xs font-medium text-fg-muted">
+                  {nameOf(file.fileId)}
                 </p>
                 <p className="text-sm text-fg">
                   {file.conflicts} conflicting{" "}
@@ -464,8 +472,8 @@ export function SaveDialog({
         const sides = splitUnifiedDiff(part.unifiedDiff);
         return (
           <div key={part.fileId} className="flex flex-col gap-1">
-            <p className="text-xs font-medium text-fg-muted uppercase">
-              {part.fileId}
+            <p className="text-xs font-medium text-fg-muted">
+              {nameOf(part.fileId)}
             </p>
             <LazyDiffEditor
               before={sides.before}

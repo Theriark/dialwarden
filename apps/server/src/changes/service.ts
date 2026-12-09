@@ -71,9 +71,11 @@ import {
   blockingIssues,
   decodeText,
   editConflicts,
+  fileNameOf,
   lineChip,
   lintEntries,
   maskedDiff,
+  namedChips,
   secretsChanged,
   semanticChips,
   shown,
@@ -440,7 +442,10 @@ function describe(
     const chips = semanticChips(pack, state.fileId, state.bytes, bytes);
     if (chips.length === 0) {
       const before = decodeText(state.bytes);
-      chips.push(lineChip("lines", state.fileId, before, decodeText(bytes)));
+      const name = fileNameOf(state.path);
+      chips.push(
+        lineChip("lines", state.fileId, before, decodeText(bytes), name),
+      );
     }
     semantic.push(...chips);
     const unifiedDiff = maskedDiff(pack, state.fileId, state.bytes, bytes);
@@ -575,7 +580,23 @@ export class ChangeSetService {
 
   /** The view of one change set; the author id shows as its label (D7). */
   #view(row: ChangeSetRow): ChangeSetView {
-    return viewOf(row, (id) => actorLabel(this.#store, id));
+    const view = viewOf(row, (id) => actorLabel(this.#store, id));
+    // A change set's server always exists: deleting a server deletes its
+    // change sets (ON DELETE CASCADE, foreign keys on), #59 T1 F3.
+    const server = this.#servers.require(row.serverId);
+    const semantic = this.#named(server, view.diff.semantic);
+    return { ...view, diff: { ...view.diff, semantic } };
+  }
+
+  /** Whole-file chips named by their file (H1), for stored change sets. */
+  #named(server: ServerRecord, chips: readonly Chip[]): Chip[] {
+    let pack: Pack | undefined;
+    try {
+      pack = this.#servers.pack(server);
+    } catch {
+      pack = undefined;
+    }
+    return namedChips(chips, pack, server.os);
   }
 
   /** Runs task alone for its server: one read or write at a time. */
@@ -748,7 +769,8 @@ export class ChangeSetService {
       if (chips.length === 0) {
         const old = decodeText(before);
         const now = decodeText(state.bytes);
-        chips.push(lineChip("external", state.fileId, old, now));
+        const name = fileNameOf(state.path);
+        chips.push(lineChip("external", state.fileId, old, now, name));
       }
       semantic.push(...chips);
       const unifiedDiff = maskedDiff(pack, state.fileId, before, state.bytes);
@@ -932,7 +954,8 @@ export class ChangeSetService {
       for (const file of found) {
         base.set(file.fileId, { path: file.path, sha256: file.sha256 });
         const text = decodeText(file.bytes);
-        semantic.push(lineChip("import", file.fileId, "", text));
+        const name = fileNameOf(file.path);
+        semantic.push(lineChip("import", file.fileId, "", text, name));
       }
       const row = this.#insert({
         serverId: server.id,
@@ -1799,7 +1822,7 @@ export class ChangeSetService {
       author: labels.get(row.author) ?? row.author,
       cause: row.cause as Cause,
       status: row.status as ChangeSetStatus,
-      chips: (JSON.parse(row.diff) as Diff).semantic,
+      chips: this.#named(server, (JSON.parse(row.diff) as Diff).semantic),
       snapshots: kept
         .filter((snapshot) => snapshot.changeSetId === row.id)
         .map((snapshot) => ({
