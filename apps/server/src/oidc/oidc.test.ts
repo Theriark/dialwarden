@@ -363,7 +363,7 @@ describe("OIDC roles and accounts (O-16 to O-21)", () => {
     for (const old of [cookie, sessionOf(second)]) {
       const session = await app.inject({
         method: "GET",
-        url: "/api/v1/auth/session",
+        url: "/api/v1/auth/sessions",
         headers: { cookie: old },
       });
       expect(session.statusCode).toBe(401);
@@ -541,7 +541,7 @@ describe("OIDC redirects, settings and plans", () => {
     expect(sessionOf(response)).not.toBe(owner.cookie);
     const old = await app.inject({
       method: "GET",
-      url: "/api/v1/auth/session",
+      url: "/api/v1/auth/sessions",
       headers: { cookie: owner.cookie },
     });
     expect(old.statusCode).toBe(401);

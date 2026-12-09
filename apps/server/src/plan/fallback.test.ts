@@ -212,7 +212,7 @@ describe("the Free fallback (F-01 to F-06)", () => {
     expect(again.statusCode).toBe(410);
     expect(again.json()).toEqual({ error: "reset_invalid" });
     // Every earlier session of the user ended with the reset.
-    const session = await call(app, editor, "GET", "/api/v1/auth/session");
+    const session = await call(app, editor, "GET", "/api/v1/auth/sessions");
     expect(session.statusCode).toBe(401);
   });
 });

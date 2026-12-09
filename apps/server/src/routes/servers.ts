@@ -341,6 +341,8 @@ export function serverRoutes(app: FastifyInstance): void {
     },
     async (request, reply) => {
       servers().remove(request.params.slug);
+      // Its place in the Free choice goes to the next server (P10-E F6).
+      app.ctx.editable.forget(request.params.slug);
       request.log.info({ server: request.params.slug }, "server removed");
       return reply.code(204).send();
     },

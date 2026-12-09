@@ -260,6 +260,77 @@ describe("UI licence", () => {
     }
   });
 
+  // P10-E: removing a UI-pasted key falls back to the environment licence.
+  // Two signing keys, as on a real instance: the environment licence is
+  // signed with one key (the production slot) and the UI licence with the
+  // other (the development slot). The check the walk could not run live.
+  it("falls back to the environment licence of another key when the UI one is removed, ended or not", async () => {
+    const envToken = customerLicence({
+      customer: { id: "cus-env", name: "Env Customer" },
+      issuedAt: "2026-10-01T10:00:00Z",
+      updatesUntil: "2027-09-30",
+    });
+    current = await testApp({ extraEnv: { DIALWARDEN_LICENCE: envToken } });
+    const { app } = current;
+    const owner = await setupOwner(app);
+    const remove = () =>
+      app.inject({
+        method: "DELETE",
+        url: "/api/v1/licence",
+        headers: headersOf(owner),
+      });
+    const environment = {
+      plan: "paid",
+      source: "environment",
+      state: "active",
+      licence: {
+        customerName: "Env Customer",
+        kind: "customer",
+        issuedAt: "2026-10-01T10:00:00Z",
+        updatesUntil: "2027-09-30",
+      },
+    };
+    expect(await entitlementOf(app, owner)).toMatchObject(environment);
+
+    // A valid UI licence of the other key decides.
+    const ui = await putLicence(
+      app,
+      owner,
+      devLicence({
+        issuedAt: "2026-11-20T10:00:00Z",
+        updatesUntil: "2027-11-20",
+      }),
+    );
+    expect(ui.statusCode).toBe(200);
+    expect(ui.json()).toMatchObject({
+      plan: "paid",
+      source: "ui",
+      licence: { kind: "internal-dev", updatesUntil: "2027-11-20" },
+    });
+    expect((await remove()).json()).toMatchObject(environment);
+    expect(await entitlementOf(app, owner)).toMatchObject(environment);
+
+    // A UI licence whose term has ended decides too (Free), and removing it
+    // falls back the same way.
+    // Only a customer licence has a term that ends, and customer licences
+    // are signed with the production key (the development key only signs
+    // internal-dev ones), so this one shares the environment's key.
+    const ended = customerLicence({
+      customer: { id: "cus-ui", name: "UI Customer" },
+      updatesUntil: "2026-01-31",
+    });
+    const setEnded = await putLicence(app, owner, ended);
+    expect(setEnded.statusCode, setEnded.body).toBe(200);
+    expect(setEnded.json()).toMatchObject({
+      plan: "free",
+      source: "ui",
+      state: "term_ended_for_this_version",
+      licence: { customerName: "UI Customer", updatesUntil: "2026-01-31" },
+    });
+    expect((await remove()).json()).toMatchObject(environment);
+    expect(await entitlementOf(app, owner)).toMatchObject(environment);
+  });
+
   it("refuses a token that does not verify and stores nothing", async () => {
     current = await testApp();
     const { app } = current;

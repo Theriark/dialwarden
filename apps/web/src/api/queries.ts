@@ -38,6 +38,7 @@ import type {
   SettingsMeta,
   SetupStatus,
   SignedIn,
+  SignedOut,
   SnapshotSettings,
   SystemStatus,
   OwnSessionList,
@@ -58,10 +59,17 @@ export const keys = {
   backups: ["system", "backups"] as const,
 };
 
-/** The session, or null when signed out (a 401 is not an error here). */
+/**
+ * The session, or null when signed out: the server answers 200
+ * {"status":"signed_out"} (P10-E F12); a 401 from an older server too.
+ */
 export async function fetchSession(): Promise<SignedIn | null> {
   try {
-    const session = await api<SignedIn>("/api/v1/auth/session");
+    const session = await api<SignedIn | SignedOut>("/api/v1/auth/session");
+    if (session.status !== "ok") {
+      setCsrf(null);
+      return null;
+    }
     setCsrf(session.csrfToken);
     return session;
   } catch (error) {

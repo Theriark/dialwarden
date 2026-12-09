@@ -113,7 +113,7 @@ describe("erasing a person (P-04 to P-06)", () => {
     // The audit rows keep no address of the person (F6).
     expect(addressesOf(t, member.userId)).toBe(0);
     // Every session and token of the person ends.
-    const old = await call(app, signed, "GET", "/api/v1/auth/session");
+    const old = await call(app, signed, "GET", "/api/v1/auth/sessions");
     expect(old.statusCode).toBe(401);
     const bearer = await app.inject({
       method: "GET",
