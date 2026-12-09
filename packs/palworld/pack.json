@@ -284,7 +284,7 @@
       "type": "bool",
       "default": true,
       "group": "Network",
-      "description": "Checks player accounts when they connect. Turning it off is meant for testing only.",
+      "description": "Checks player accounts when they connect. Keep it on for any server other players can reach.",
       "restartRequired": true
     },
     {
@@ -1766,7 +1766,7 @@
       "type": "bool",
       "default": false,
       "group": "World",
-      "description": "Switches on a dormant mechanic in which Pals leave droppings. Leave it off unless you are testing.",
+      "description": "Switches on a dormant mechanic in which Pals leave droppings. Most servers leave it off.",
       "restartRequired": true
     },
     {
@@ -2138,7 +2138,7 @@
       "max": 65535,
       "unit": "port",
       "group": "Launch flags",
-      "description": "Port the server answers Steam queries on. Some guides say the game ignores a change, so test the query after moving it.",
+      "description": "Port the server answers Steam queries on. Some guides say the game ignores a change, so check that the server still answers queries after moving it.",
       "restartRequired": true,
       "panelManaged": true
     },

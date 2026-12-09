@@ -57,6 +57,15 @@ export class BackupService {
     return this.#running !== null;
   }
 
+  /**
+   * When the daily job runs next, or null when it never will: not started,
+   * or a one-off date in the past (BACKUP_SCHEDULE=2000-01-01T00:00:00 turns
+   * the automatic backups off).
+   */
+  get nextRun(): string | null {
+    return this.#job?.nextRun()?.toISOString() ?? null;
+  }
+
   /** Runs one backup; refuses with 409 while another one runs. */
   async run(actor: string): Promise<BackupResult> {
     if (this.#running !== null) {

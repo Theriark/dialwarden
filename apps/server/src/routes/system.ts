@@ -49,6 +49,7 @@ export function systemRoutes(app: FastifyInstance): void {
             }),
             backups: z.object({
               running: z.boolean(),
+              nextRun: z.string().nullable(),
               schedule: z.string(),
               timezone: z.string(),
             }),
@@ -72,6 +73,7 @@ export function systemRoutes(app: FastifyInstance): void {
         },
         backups: {
           running: ctx.backups.running,
+          nextRun: ctx.backups.nextRun,
           schedule: ctx.config.backupSchedule,
           timezone: ctx.config.backupTimezone,
         },

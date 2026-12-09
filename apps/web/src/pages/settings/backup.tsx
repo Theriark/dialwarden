@@ -37,6 +37,8 @@ import { useMediaQuery } from "../../lib/use-media-query";
 
 const APP_SECRET_TEXT =
   "This instance generated DATA_DIR/app-secret.key at first start. A backup restores only with the same key, so keep a copy outside this server.";
+const NO_SCHEDULE_TEXT =
+  "No automatic backups are scheduled. Run now takes a backup when you need one.";
 const RETENTION_TEXT =
   "The last three days are kept, and never fewer than the last three good backups. Copies are local to this instance.";
 
@@ -101,7 +103,9 @@ function ScheduleCard() {
       }
     >
       <p className="text-sm text-fg">
-        {describeSchedule(backups.schedule, backups.timezone)}
+        {backups.nextRun === null
+          ? NO_SCHEDULE_TEXT
+          : describeSchedule(backups.schedule, backups.timezone)}
       </p>
       <p className="text-sm text-fg-muted">{RETENTION_TEXT}</p>
     </Card>

@@ -165,7 +165,7 @@
       "group": "Network",
       "liveReloadable": true,
       "panelManaged": true,
-      "description": "Upper limit of connected non-admin players. Large counts strain map streaming; test before going past 32."
+      "description": "Upper limit of connected non-admin players. Large counts strain map streaming; watch server performance before going past 32."
     },
     {
       "key": "Password",

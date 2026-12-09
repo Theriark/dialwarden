@@ -84,6 +84,24 @@ configured `BACKUP_SCHEDULE` and `BACKUP_TZ` as they are set, even when they
 were invalid and the default runs instead. Check the log after you change
 them.
 
+To turn the automatic backups off, set `BACKUP_SCHEDULE` to a date in the
+past, for example `2000-01-01T00:00:00`. The scheduler reads it as a one-off
+time that has already passed, so the daily job never runs and the default
+schedule is not used. Settings, Backup then says that no automatic backups
+are scheduled, and `GET /api/v1/system/status` answers `backups.nextRun`
+`null`. **Run now**, the export and the `dialwarden backup` command still
+take a backup when someone asks for one.
+
+This stops only the scheduled backups. Two things go on as before:
+
+- Before each pending database migration (an upgrade that changes the
+  schema), the app still writes a pre-migration copy to
+  `DATA_DIR/backups/pre-migration/` and keeps the newest 3
+  ([Retention](#retention) below).
+- Backups that already exist stay. Retention runs only after a backup, so
+  with no new backups nothing older is pruned. Delete them yourself if you no
+  longer want them.
+
 Inside the app, only one backup runs at a time: **Run now** while a backup
 runs answers `409 backup_running`, and the daily run is skipped when
 another backup is still running. The command-line backup does not take part

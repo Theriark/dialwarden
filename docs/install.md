@@ -36,7 +36,7 @@ No variable is required. The defaults give a working instance.
 | `TRUSTED_PROXIES` | none | IP addresses or CIDR ranges of your reverse proxy, comma separated, as the container sees them ([Behind a reverse proxy](#behind-a-reverse-proxy)). Only these may set `X-Forwarded-For`. Host names, wildcards and very wide ranges are refused at start: an IPv4 range needs at least `/8`, an IPv6 range at least `/32`, and an IPv6 range inside `::/80` (which holds IPv4-mapped addresses) at least `/104`. |
 | `DIALWARDEN_LICENCE` | none | A licence key. Read once at start and kept in memory only. See [licence-and-plans.md](licence-and-plans.md). |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. |
-| `BACKUP_SCHEDULE` | `30 3 * * *` | When the daily backup runs (cron syntax). |
+| `BACKUP_SCHEDULE` | `30 3 * * *` | When the daily backup runs (cron syntax). A date in the past, such as `2000-01-01T00:00:00`, turns the scheduled backups off; **Run now** and the `dialwarden backup` command still work, pre-migration copies are still made, and existing backups are not removed ([backup.md](backup.md#schedule)). |
 | `BACKUP_TZ` | `Europe/Lisbon` | Time zone of `BACKUP_SCHEDULE`. |
 | `RETENTION_SCHEDULE` | `50 3 * * *` | When the snapshot and audit retention job runs (cron syntax). |
 | `RETENTION_TZ` | `Europe/Lisbon` | Time zone of `RETENTION_SCHEDULE`. |
@@ -58,6 +58,12 @@ setups only:
   first start without the setup page. Remove them after the first start.
 - `WEB_DIST` and `PACKS_DIR`: other locations for the web app and the game
   packs.
+
+The account seed tool of the source repository (`tools/seed`, not in the
+image) takes every address from its operator and refuses reserved domains, in
+any case: the `.test`, `.example`, `.invalid` and `.localhost` top-level
+domains and `example.com`, `example.net` and `example.org` with their
+subdomains.
 
 ### The app secret key
 
