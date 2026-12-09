@@ -139,10 +139,10 @@ it again after fixing the cause and it resumes.
 | Code | Meaning |
 |---|---|
 | 0 | Done: every server matches `fleet.json`. |
-| 1 | Runtime failure: unreachable host, login refused by the host, unexpected answer, wrong owner password, files unreadable. Safe to run again after fixing. |
+| 1 | Runtime failure: unreachable host, login refused by the host, unexpected answer, wrong owner password. Also when Dialwarden cannot save, stop, start or restart a server: its files are unreadable, or the game's RCON/REST control is off or has no password in its files. Safe to run again after fixing. |
 | 2 | Usage or input error: bad flags, invalid `fleet.json`, missing host-key entry, a forbidden word, the wrong base URL, a probe the pack lacks. |
-| 3 | Precondition: not the owner, not Paid or too few servers allowed, demo servers present, two-step sign-in without `--totp-stdin`, sign-in rate-limited (do not retry at once: 5 failures lock the account for 15 minutes). |
-| 4 | Conflict with the existing state: a name or slug clash, a different game or connector, a differing hook without `--update-hooks`, the game not detected. Nothing was written for that server. |
+| 3 | Precondition: not the owner, not on the customer licence (Free, no licence or an internal licence: "Development must run on the customer licence: install it in Settings → Licence first"), too few servers allowed, demo servers present, two-step sign-in without `--totp-stdin`, sign-in rate-limited (do not retry at once: 5 failures lock the account for 15 minutes). |
+| 4 | Conflict with the existing state: a name or slug clash, a different game or connector, a differing hook without `--update-hooks`, the game not detected. Nothing was written for that server, with one harmless exception: when the game is not detected, the expected host key may already have been pinned for that host (it is the fingerprint of the host-key file). |
 | 5 | Host-key security failure: the host presents another key than the host-key file, a changed pinned key without `--replace-host-key`, or a pin the server refused. Nothing was pinned for that host. |
 
 ## What a run leaves behind

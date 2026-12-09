@@ -978,7 +978,7 @@ async function hookStep(server, context, connected) {
   }
   if (missing.length > 0) {
     throw new FleetError(
-      `${server.slug} (${server.name}): Dialwarden cannot ${missing.join(", ")} it; check that its files are readable`,
+      `${server.slug} (${server.name}): Dialwarden cannot ${missing.join(", ")} it: its files are unreadable, or the game's RCON/REST control is off or has no password in its files`,
     );
   }
   return action;
@@ -1007,16 +1007,19 @@ async function reconcile(server, context) {
   };
 }
 
-/** P3: the Paid plan and room for the new servers. */
+/** P3: the customer licence (Paid) and room for the new servers. */
 async function checkPlan(context, toAdd) {
   const path = "/api/v1/entitlement";
   const result = await context.api.call("GET", path);
   if (result.status !== 200)
     throw new FleetError(answered("GET", path, result));
   const entitlement = result.body;
-  if (entitlement.plan !== "paid") {
+  // Ruben's rule: Development shows what a customer sees, so it runs on the
+  // customer licence (an internal licence still shows its banner). Checked
+  // before any write, like the demo servers.
+  if (entitlement.plan !== "paid" || entitlement.licence?.kind !== "customer") {
     throw new FleetError(
-      `the instance is on the ${String(entitlement.plan)} plan; the fleet needs Paid`,
+      "Development must run on the customer licence: install it in Settings → Licence first",
       EXIT.precondition,
     );
   }
@@ -1025,11 +1028,6 @@ async function checkPlan(context, toAdd) {
     throw new FleetError(
       `the licence allows ${String(limit)} servers; the fleet needs ${String(context.items.length + toAdd)}`,
       EXIT.precondition,
-    );
-  }
-  if (entitlement.licence?.kind === "internal-dev") {
-    context.say(
-      "warning: the instance runs on an internal licence, so its licence banner still shows; install the customer licence",
     );
   }
 }

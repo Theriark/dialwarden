@@ -77,6 +77,8 @@ const COMMITTED_FLEET = fileURLToPath(
   new URL("../fleet.json", import.meta.url),
 );
 const COMMAND = "/usr/local/bin/gamectl restart";
+const LICENCE_STOP =
+  "Development must run on the customer licence: install it in Settings → Licence first";
 
 /** The fleet the tests register: realistic names, one per pack, and a second Valheim. */
 const FLEET = [
@@ -738,7 +740,7 @@ describe("dev-fleet: pre-flight (7.2.3)", () => {
     const { owner, dir } = await fleetApp(FLEET.slice(0, 4), { free: true });
     const result = await run(await fleetArgs(dir), { owner });
     expect(result.code, result.text).toBe(EXIT.precondition);
-    expect(result.text).toContain("needs Paid");
+    expect(result.text).toContain(LICENCE_STOP);
     expect(writes(result.requests)).toEqual([]);
     expect(result.requests.at(-1).pathname).toBe("/api/v1/auth/logout");
   });
@@ -784,15 +786,29 @@ describe("dev-fleet: pre-flight (7.2.3)", () => {
     expect(writes(result.requests)).toEqual([]);
   });
 
-  it("warns on an internal licence and goes on", async () => {
-    const { owner, dir } = await fleetApp(FLEET.slice(0, 1), {
+  it("stops on an internal licence, before any write", async () => {
+    const { app, owner, dir } = await fleetApp(FLEET.slice(0, 1), {
       extraEnv: { DIALWARDEN_LICENCE: devLicence() },
     });
     const result = await run(await fleetArgs(dir), { owner });
-    expect(result.code, result.text).toBe(EXIT.ok);
-    expect(result.text).toContain(
-      "warning: the instance runs on an internal licence",
-    );
+    expect(result.code, result.text).toBe(EXIT.precondition);
+    expect(result.text).toContain(LICENCE_STOP);
+    expect(writes(result.requests)).toEqual([]);
+    expect(
+      result.requests.some((r) => r.pathname === "/api/v1/connectors/test"),
+    ).toBe(false);
+    expect(serversOf(app)).toEqual([]);
+  });
+
+  it("stops without any licence (Free), before any write", async () => {
+    const { app, owner, dir } = await fleetApp(FLEET.slice(0, 1), {
+      free: true,
+    });
+    const result = await run(await fleetArgs(dir), { owner });
+    expect(result.code, result.text).toBe(EXIT.precondition);
+    expect(result.text).toContain(LICENCE_STOP);
+    expect(writes(result.requests)).toEqual([]);
+    expect(serversOf(app)).toEqual([]);
   });
 
   it("refuses a wrong password with exit 1 and never prints it", async () => {
@@ -1228,6 +1244,26 @@ describe("dev-fleet: conflicts (7.2.7, R4)", () => {
       kind: "sshCommand",
       command: COMMAND,
     });
+  });
+
+  it("stops (exit 1) when the game's control is off, naming both causes", async () => {
+    const { app, owner, dir } = await fleetApp([FLEET[2]]);
+    const settings = join(
+      dir,
+      FLEET[2].slug,
+      "home/steam/palworld/Pal/Saved/Config/LinuxServer/PalWorldSettings.ini",
+    );
+    const text = await readFile(settings, "utf8");
+    await writeFile(
+      settings,
+      text.replace("RESTAPIEnabled=True", "RESTAPIEnabled=False"),
+    );
+    const result = await run(await fleetArgs(dir), { owner });
+    expect(result.code, result.text).toBe(EXIT.runtime);
+    expect(result.text).toContain(
+      "weekend-palworld (Weekend Palworld): Dialwarden cannot save, stop it: its files are unreadable, or the game's RCON/REST control is off or has no password in its files",
+    );
+    expect(serversOf(app)).toHaveLength(1);
   });
 
   it("sets probe overrides from the file, and refuses a probe the pack lacks", async () => {
