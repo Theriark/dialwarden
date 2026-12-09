@@ -37,6 +37,20 @@ describe("relativeParts", () => {
     expect(codeOf(() => relativeParts(rel))).toBe("PathEscape");
   });
 
+  // PR 52 R2-1: the refusal is a sentence that names the path's problem.
+  it.each([
+    ["x".repeat(LIMITS.maxPathLength + 1), "The path is too long."],
+    ["a\x00b", "The path holds a control character."],
+    ["/etc/passwd", "The path is absolute."],
+    ["a\\b", "The path holds a backslash."],
+    ["C:/x", "The path is absolute."],
+    ["a/../b", "The path leaves the server root."],
+  ])("refuses case %# with a sentence", (rel, message) => {
+    expect(() => relativeParts(rel)).toThrow(
+      new ConnectorError("PathEscape", message),
+    );
+  });
+
   it("refuses a .. part even when it would stay inside the root", () => {
     expect(codeOf(() => relativeParts("a/../b"))).toBe("PathEscape");
   });
