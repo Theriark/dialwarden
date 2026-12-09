@@ -76,7 +76,10 @@ Every outbound connection it can make is one you set up yourself:
 Single sign-on and the notification channels reach only public addresses,
 unless the owner (SSO) or an admin (a channel) allows a private network for
 that connection. Link-local and cloud metadata addresses are never reached.
-The About page lists the configured notification hosts. Details:
+The About page lists the configured notification hosts. A generic webhook
+channel can sign every delivery with HMAC-SHA256; see
+[Webhook signing](docs/security.md#webhook-signing) for the headers and how
+a receiver checks them. Details:
 [docs/security.md](docs/security.md#outbound-connections) and
 [docs/connectors.md](docs/connectors.md#which-hosts-a-probe-or-hook-may-reach).
 

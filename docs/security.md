@@ -229,6 +229,137 @@ Dialwarden does not follow. Use the receiver's final address, one that
 takes the message without a sign-in." An answer that is too large reads:
 "The receiver's answer was larger than Dialwarden accepts."
 
+### Webhook signing
+
+A generic webhook channel can sign its deliveries with HMAC-SHA256, so your
+receiver can check that a request came from this Dialwarden instance and was
+not changed or replayed. Discord and e-mail channels are not signed.
+
+Signing is optional. The owner or an admin sets it in Settings,
+Notifications, in the channel's **Signing secret** field (16 to 256
+characters). A channel without a secret sends its deliveries unsigned, and
+its card shows the host followed by "unsigned"; with a secret the card shows
+"signed". The field's hint reads: "With a secret every delivery carries
+x-dialwarden-signature: t=<seconds>,v1=<HMAC-SHA256 of t.body>."
+
+#### What a delivery carries
+
+Every webhook delivery is a JSON `POST` with these headers:
+
+| Header | Value |
+| --- | --- |
+| `content-type` | `application/json` |
+| `user-agent` | `Dialwarden/<version>` |
+| `x-dialwarden-event` | The activity type of the event (for example `change.applied`), or `test` for **Send test** |
+| `x-dialwarden-delivery` | A random UUID for the delivery. It stays the same on every retry of that delivery, so use it to drop duplicates |
+| `x-dialwarden-signature` | Only when the channel has a secret: `t=<unix seconds>,v1=<signature>` |
+
+The body has a `version` field, currently `1`, and a `kind` field, `event`
+or `test`. A failed delivery is tried at most 3 times in all, and each try
+is signed again with its own time `t`.
+
+#### The signature
+
+```text
+x-dialwarden-signature: t=<unix seconds>,v1=<64 lowercase hex characters>
+```
+
+`v1` is the HMAC-SHA256, in lowercase hex, of the text `<t>.<raw body>`: the
+value of `t` as sent, a dot, then the request body exactly as received. The
+key is the signing secret as UTF-8 text. `t` is the time of the try in whole
+seconds since the Unix epoch.
+
+To verify a delivery, your receiver should:
+
+1. Read the raw body before any JSON parsing. A body that is parsed and
+   serialized again may not match byte for byte.
+2. Refuse a missing or malformed header. The reference check accepts only
+   `t=<1 to 12 digits>,v1=<64 lowercase hex characters>`.
+3. Refuse the request when `t` is more than 300 seconds (5 minutes) from the
+   receiver's clock, in either direction. Dialwarden's own reference check
+   uses this window. The receiver enforces it, so it can choose another, but
+   a window much wider than 5 minutes makes a captured request easier to
+   replay.
+4. Recompute the HMAC over `<t>.<raw body>` with the shared secret and
+   compare it with `v1` in constant time.
+
+Node.js:
+
+```js
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const TOLERANCE_S = 300;
+
+// rawBody: the request body as received (a Buffer), before JSON parsing.
+// header: the value of the x-dialwarden-signature header.
+export function verifyDialwarden(secret, rawBody, header) {
+  const match = /^t=(\d{1,12}),v1=([0-9a-f]{64})$/.exec(header ?? "");
+  if (match === null) return false;
+  const now = Math.floor(Date.now() / 1000);
+  if (Math.abs(now - Number(match[1])) > TOLERANCE_S) return false;
+  const expected = createHmac("sha256", secret)
+    .update(`${match[1]}.`)
+    .update(rawBody)
+    .digest();
+  const given = Buffer.from(match[2], "hex");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+// verifyDialwarden("<your signing secret>", rawBody, req.headers["x-dialwarden-signature"])
+```
+
+Python:
+
+```python
+import hashlib
+import hmac
+import re
+import time
+
+TOLERANCE_S = 300
+
+def verify_dialwarden(secret: str, raw_body: bytes, header: str | None) -> bool:
+    match = re.fullmatch(r"t=(\d{1,12}),v1=([0-9a-f]{64})", header or "")
+    if match is None:
+        return False
+    if abs(time.time() - int(match.group(1))) > TOLERANCE_S:
+        return False
+    signed = match.group(1).encode() + b"." + raw_body
+    expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, match.group(2))
+
+# verify_dialwarden("<your signing secret>", raw_body, headers.get("x-dialwarden-signature"))
+```
+
+A valid signature proves who sent the request and that it is recent. To also
+refuse a request replayed within the window, remember the
+`x-dialwarden-delivery` values you have handled. A receiver that expects
+signed deliveries should refuse unsigned ones, too.
+
+#### Where the secret is kept
+
+The signing secret is stored with the channel's other secrets (the webhook
+address) as one value encrypted with AES-256-GCM under `APP_SECRET_KEY`
+(see [Secrets at rest](#secrets-at-rest)). It is never shown again after
+saving. No API answer carries it, only whether one is set. When you edit the
+channel, the field is empty with the placeholder "Stored; leave empty to keep
+it".
+
+#### Changing or removing the secret
+
+- **Change it**: type a new secret and save. Leaving the field empty keeps
+  the stored one.
+- **Remove it**: tick "Remove the stored signing secret" and save. Deliveries
+  are then sent unsigned, and the card shows "unsigned".
+
+There is no overlap period. Each delivery reads the channel again when its
+turn comes, so a new or removed secret applies at once, also to events
+still waiting in the channel's queue. A delivery that is already being
+retried keeps the secret it started with. To rotate without losing
+deliveries, let the receiver accept both the old and the new secret for a
+few minutes, then change the secret in Dialwarden, then remove the old one
+from the receiver.
+
 ## The web app
 
 - Content-Security-Policy on the page: scripts load only from the app's own
