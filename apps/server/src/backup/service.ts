@@ -13,6 +13,7 @@ import { ApiError } from "../http/errors.js";
 import { exportArchive } from "./archive.js";
 import {
   BACKUP_ID,
+  backupSize,
   backupsDir,
   drillBackup,
   listBackups,
@@ -86,7 +87,8 @@ export class BackupService {
       } catch (error) {
         log.warn({ err: error }, "backup retention failed");
       }
-      const sizeBytes = result.manifest.database.size;
+      // The same size the Backup page lists (N24).
+      const sizeBytes = backupSize(result.manifest);
       activity.record("backup.done", {
         actor,
         data: { id: result.id, sizeBytes, pruned: deleted },

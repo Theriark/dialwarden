@@ -1664,6 +1664,11 @@ export class ChangeSetService {
           fileId: snapshot.fileId,
         });
       }
+      // Gate 2 N8: the file already holds this version. Nothing to write,
+      // so no change set, no history entry and no audit event.
+      if (state.bytes !== null && Buffer.from(state.bytes).equals(bytes)) {
+        throw new ApiError(422, "no_change");
+      }
       const plans = [{ state, after: bytes }];
       const described = describe(pack, states, plans);
       // L9: the secret settings this restore sets to another value, also

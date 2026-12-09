@@ -731,7 +731,8 @@ describe("the hook run API and its roles (contract C7)", () => {
       start: "dockerProxy",
       restart: "dockerProxy",
     });
-    expect(view.updatedBy).toBe("owner@dialwarden.test");
+    // The display name, never the e-mail (Gate 2 N19).
+    expect(view.updatedBy).toBe("Owner");
   });
 
   it("sends the pack's own commands with the probe's credentials", async () => {

@@ -978,13 +978,11 @@ describe("history limits (contract C1)", () => {
     const first = await restoreSnapshot(api, ids.settings);
     expect(first.json()).toMatchObject({ status: "applied" });
     const count = (await history(api, slug)).entries.length;
-    // The file already holds that version: answered applied, no new entry.
+    // The file already holds that version: 422 no_change, no new entry
+    // (Gate 2 N8; it answered an empty applied change set before).
     const again = await restoreSnapshot(api, ids.settings);
-    expect(again.statusCode).toBe(200);
-    expect(again.json()).toMatchObject({
-      cause: "rollback",
-      status: "applied",
-    });
+    expect(again.statusCode).toBe(422);
+    expect(again.json()).toEqual({ error: "no_change" });
     expect((await history(api, slug)).entries).toHaveLength(count);
   });
 
