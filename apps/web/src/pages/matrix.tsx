@@ -79,6 +79,9 @@ export function defaultGame(games: readonly GameChoice[]): string {
 }
 
 /** A cell's text: the chip value words, or hidden for a secret. */
+/** The words of an empty value in a cell. */
+export const EMPTY = "(empty)";
+
 export function cellText(
   row: MatrixRow,
   serverId: string,
@@ -91,6 +94,10 @@ export function cellText(
     return "—";
   }
   const value = row.values[serverId];
+  // An empty value reads "(empty)", muted, not '""' (Code Reviewer, PR 54).
+  if (value === "") {
+    return EMPTY;
+  }
   return words?.(row.key, value) ?? formatChipValue(value);
 }
 
@@ -215,7 +222,9 @@ function MatrixTable({
                       "border-b border-border px-3 py-2 align-top font-mono text-xs break-all",
                       text === "hidden" || text === "—"
                         ? "text-fg-muted"
-                        : "text-fg",
+                        : text === EMPTY
+                          ? "font-sans text-fg-muted italic"
+                          : "text-fg",
                     )}
                   >
                     {text}

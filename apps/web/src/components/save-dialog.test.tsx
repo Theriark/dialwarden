@@ -404,6 +404,26 @@ describe("SaveDialog", () => {
     expect(onApplied).not.toHaveBeenCalled();
   });
 
+  // Gate 2 N12 (Test Engineer G2 on PR 54): a two-setting rule reported
+  // once per setting with the same words is one line in the dialog.
+  it("shows a warning reported for two settings once", () => {
+    stubFetch(() => ({ status: 404, body: { error: "not_found" } }));
+    const words =
+      "The -players launch value and ServerPlayerMaxNum differ: the game uses the launch value.";
+    const entry = (settingKey: string) => ({
+      fileId: "settings",
+      settingKey,
+      code: "rule",
+      severity: "warning" as const,
+      message: words,
+      line: null,
+      column: null,
+      serverEvaluated: false,
+    });
+    dialog({ lint: [entry("Launch.Players"), entry("ServerPlayerMaxNum")] });
+    expect(screen.getAllByText(words)).toHaveLength(1);
+  });
+
   it("keeps the apply disabled while a blocking lint error is shown", () => {
     stubFetch(() => ({ status: 404, body: { error: "not_found" } }));
     dialog({

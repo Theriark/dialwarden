@@ -343,6 +343,30 @@ describe("SettingField", () => {
     expect(screen.getByText("Panel-managed")).toBeTruthy();
   });
 
+  // Gate 2 N10 (Test Engineer G1 on PR 54): the Gone-in badge's tooltip
+  // is the words of goneWords, which match the pack's note.
+  it("titles the Gone-in badge as the game no longer using the setting", () => {
+    render(
+      <SettingField
+        setting={setting({ removedIn: "3.0" })}
+        value={2}
+        edited={false}
+        issue={undefined}
+        disabled={false}
+        onChange={() => {
+          /* not used here */
+        }}
+        onReset={() => {
+          /* not used here */
+        }}
+      />,
+    );
+    const badge = screen.getByText("Gone in 3.0");
+    expect(badge.closest("[title]")?.getAttribute("title")).toBe(
+      "Version 3.0 of the game no longer uses this setting. It stays in the file, and an edit changes only this line.",
+    );
+  });
+
   it("carries the restart badge and the gone-in warning", () => {
     render(
       <SettingField

@@ -15,12 +15,13 @@ import {
 } from "@testing-library/react";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Setting } from "@dialwarden/packs-schema";
 import {
   entitlementQuery,
   invalidatePlanDependent,
   keys,
+  p4keys,
 } from "../api/queries";
 import type { Chip, LintEntry, Schedule } from "../api/schema";
 import { signOut } from "../api/session";
@@ -394,6 +395,70 @@ describe("Gate 2 web findings", () => {
     },
   );
 
+  // N4 pinned in unit tests (Test Engineer on PR 54): the delete cancels
+  // the server's queries, takes it out of the cached list before leaving,
+  // and invalidates the list without anything of the gone server.
+  it("cancels, prunes and invalidates exactly the deleted server (N4)", async () => {
+    stubViewport(1280);
+    let deleted = false;
+    stubWorld("owner", ([method, path]) => {
+      if (method === "DELETE" && path === "/api/v1/servers/alpha") {
+        deleted = true;
+        return { status: 204 };
+      }
+      if (deleted && path.startsWith("/api/v1/servers/alpha")) {
+        return { status: 404, body: { error: "server_not_found" } };
+      }
+      return undefined;
+    });
+    const { router, client } = startRouter("/");
+    await screen.findByRole("heading", { name: "Alpha" });
+    await router.navigate({
+      to: "/servers/$slug/settings",
+      params: { slug: "alpha" },
+    });
+    const cancel = vi.spyOn(client, "cancelQueries");
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const listAtLeave: string[][] = [];
+    const unsubscribe = router.subscribe("onBeforeNavigate", () => {
+      const list = client.getQueryData<{ items: { id: string }[] }>(
+        p4keys.servers,
+      );
+      listAtLeave.push((list?.items ?? []).map((item) => item.id));
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete server" }),
+    );
+    fireEvent.click(
+      within(
+        await screen.findByRole("alertdialog", { name: "Delete Alpha?" }),
+      ).getByRole("button", { name: "Delete server" }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/");
+    });
+    unsubscribe();
+    expect(cancel).toHaveBeenCalledWith({ queryKey: ["servers", "alpha"] });
+    // When the page left, the cached fleet list no longer held the server.
+    expect(listAtLeave[0]).toEqual(["bravo"]);
+    // The list is invalidated, never the gone server's own answers.
+    const listCall = invalidate.mock.calls.find(
+      ([filters]) =>
+        JSON.stringify(filters?.queryKey) === JSON.stringify(p4keys.servers) &&
+        typeof filters?.predicate === "function",
+    );
+    expect(listCall).toBeDefined();
+    const predicate = listCall?.[0]?.predicate as (query: {
+      queryKey: readonly unknown[];
+    }) => boolean;
+    expect(predicate({ queryKey: ["servers"] })).toBe(true);
+    expect(predicate({ queryKey: ["servers", "bravo", "status"] })).toBe(true);
+    expect(predicate({ queryKey: ["servers", "alpha", "history"] })).toBe(
+      false,
+    );
+    expect(client.getQueryData(["servers", "alpha"])).toBeUndefined();
+  });
+
   it("keeps a settings draft with its own server (N6)", async () => {
     stubViewport(1280);
     stubWorld();
@@ -674,6 +739,14 @@ describe("Gate 2 web wording", () => {
       revertAfterMinutes: 90,
     } as Schedule;
     expect(plannedRevertOf(delayed)).toBe("2026-12-12T19:30:00.000Z");
+    // A paused schedule plans nothing (Test Engineer G3 on PR 54).
+    const paused = { ...base, state: "paused" } as Schedule;
+    expect(plannedRevertOf(paused)).toBeNull();
+    expect(
+      calendarItemsOf([paused], { year: 2026, month: 12 }).filter(
+        (item) => item.kind === "revert",
+      ),
+    ).toEqual([]);
     // Once due, the server's revertDueAt decides, not the plan.
     const due = {
       ...base,

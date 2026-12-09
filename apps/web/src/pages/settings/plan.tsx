@@ -138,9 +138,7 @@ export function PlanPage() {
   if (editable.isPending || servers.isPending) {
     return (
       <>
-        <h1 className="mb-6 font-heading text-2xl font-semibold text-fg">
-          Plan
-        </h1>
+        <h1 className="font-heading text-2xl font-semibold text-fg">Plan</h1>
         <CardSkeleton />
       </>
     );
@@ -169,7 +167,10 @@ export function PlanPage() {
 
   return (
     <>
-      <h1 className="mb-6 font-heading text-2xl font-semibold text-fg">Plan</h1>
+      {/* No margin of its own: the settings column spaces its children
+          (gap-6), and a margin on top doubled the gap at 390 (Code
+          Reviewer, PR 54). */}
+      <h1 className="font-heading text-2xl font-semibold text-fg">Plan</h1>
       <div className="flex flex-col gap-6">
         <Card
           title={
