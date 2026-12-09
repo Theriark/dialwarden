@@ -17,10 +17,12 @@ Pack `enshrouded`, version 1.1.0.
 
 ## Status and hooks
 
-- Status: the Steam A2S query on `queryPort` (15637 by default) itself, not
-  on a port next to it, which also reports players. The port is read from
-  `enshrouded_server.json`, so a changed query port is followed; an owner or
-  admin can set another host or port on the server's Hooks page.
+- Status: the Steam A2S query on the `queryPort` that
+  `enshrouded_server.json` sets (15637 in a new file), not on a port next to
+  it. It also reports players. A changed query port in the file is followed.
+  If the file sets no `queryPort`, there is no status probe until an owner or
+  admin sets the port on the server's Hooks page, which can also set another
+  host.
 - A query port that answers means running, one the host refuses means
   stopped, and silence means unknown.
 - The pack has no save or stop command, and its own protocol runs no

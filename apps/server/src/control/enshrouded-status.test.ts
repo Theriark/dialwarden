@@ -42,15 +42,19 @@ const context = (
   timeouts: { connectMs: 1_000, readMs: 1_000 },
 });
 
-/** An A2S_INFO reply: 3 of 16 players, no bots, a dedicated Windows server. */
+/**
+ * An A2S_INFO reply: 5 of 16 players, no bots, a dedicated Windows server.
+ * The count differs from the player list on purpose: the probe reports the
+ * list (A2S_PLAYER), never the INFO count.
+ */
 function infoReply(): Buffer {
   const head = Buffer.from([0xff, 0xff, 0xff, 0xff, 0x49, 0x11]);
   const strings = ["Embervale", "Embervale", "enshrouded", "Enshrouded"].map(
     (text) => Buffer.from(`${text}${NUL}`, "latin1"),
   );
-  // App id (2 bytes, too short for 2278520, so the game sends 0), players 3,
+  // App id (2 bytes, too short for 2278520, so the game sends 0), players 5,
   // max 16, bots 0, then the server type, environment, visibility and VAC.
-  const tail = Buffer.from([0x00, 0x00, 0x03, 0x10, 0x00, 0x64, 0x77, 0, 0]);
+  const tail = Buffer.from([0x00, 0x00, 0x05, 0x10, 0x00, 0x64, 0x77, 0, 0]);
   return Buffer.concat([head, ...strings, tail]);
 }
 
@@ -163,6 +167,7 @@ describe("Enshrouded status through A2S", () => {
   });
 
   it("reads an answering query port as running, with its players", async () => {
+    // INFO says 5, the player list has 3: the list is the count reported.
     expect(await status(portOf(answering))).toEqual({
       state: "running",
       players: 3,
