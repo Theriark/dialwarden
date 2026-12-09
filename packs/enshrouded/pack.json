@@ -1,6 +1,6 @@
 {
   "id": "enshrouded",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "Enshrouded",
   "steamAppId": 2278520,
   "builds": {
@@ -1470,7 +1470,13 @@
       }
     }
   ],
-  "probes": [],
+  "probes": [
+    {
+      "kind": "a2s",
+      "portSetting": "queryPort",
+      "players": true
+    }
+  ],
   "hooksSupported": [],
   "sources": [
     "https://github.com/mornedhels/enshrouded-server/blob/main/README.md",

@@ -1,6 +1,6 @@
 # Enshrouded
 
-Pack `enshrouded`, version 1.0.0.
+Pack `enshrouded`, version 1.1.0.
 
 | | |
 | --- | --- |
@@ -17,14 +17,27 @@ Pack `enshrouded`, version 1.0.0.
 
 ## Status and hooks
 
-- The pack has no status probe and no save or stop command. The Hooks page
-  says: "This pack offers no protocol action of its own, so a hook is the
-  only way to stop or start the server from here."
-- With the Docker proxy hook, the status comes from the container's state,
-  and Dialwarden can stop, start and restart it.
-- With an SSH command hook, or no hook, Dialwarden cannot tell whether the
-  game runs, so it writes the file at once. Stop the server yourself before
-  you save.
+- Status: the Steam A2S query on the `queryPort` that
+  `enshrouded_server.json` sets (15637 in a new file), not on a port next to
+  it. It also reports players. A changed query port in the file is followed.
+  If the file sets no `queryPort`, there is no status probe until an owner or
+  admin sets the port on the server's Hooks page, which can also set another
+  host.
+- A query port that answers means running, one the host refuses means
+  stopped, and silence means unknown.
+- The pack has no save or stop command, and its own protocol runs no
+  action at all. The Hooks page says: "This pack offers no protocol action
+  of its own, so a hook is the only way to stop or start the server from
+  here."
+- With the Docker proxy hook, Dialwarden can stop, start and restart the
+  container.
+- The SSH command hook has a restart action only, which also serves as
+  start. It cannot stop the game.
+- `enshrouded_server.json` is stopped-only. While the query port answers, a
+  change waits as pending until Dialwarden sees the server stopped
+  ([connectors.md](../connectors.md#files-that-need-a-stopped-server)).
+  When the status is unknown, Dialwarden writes the file at once, so stop
+  the server yourself before you save.
 
 ## Panel-managed settings
 
