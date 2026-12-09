@@ -47,21 +47,29 @@ ARG FEATURE_BASELINE_EPOCH
 ENV NODE_ENV=production
 RUN test -n "${SOURCE_DATE_EPOCH}" && test -n "${FEATURE_BASELINE_EPOCH}" \
  || { echo "SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH are required" >&2; exit 1; }
-# The base image still ships zlib1g and libpam without the bookworm-security
-# fixes for CVE-2026-85091 and CVE-2025-6020 (grype gate, ci.yml SBOM job):
-# upgrade only those packages, unpinned, so a newer security release is taken
-# as it lands, then refuse a build below the fixed versions.
-# Remove this step once the node:24-slim digest above carries both fixes.
+# The base image still ships zlib1g, libpam and glibc (libc6, libc-bin)
+# without the bookworm-security fixes for CVE-2026-85091, CVE-2025-6020 and
+# CVE-2026-136270 (grype gate, ci.yml SBOM job): upgrade only those packages,
+# unpinned, so a newer security release is taken as it lands, then refuse a
+# build below the fixed versions.
+# Remove this step once the node:24-slim digest above carries all three fixes.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade \
       zlib1g libpam0g libpam-modules libpam-modules-bin libpam-runtime \
+      libc6 libc-bin \
  && zlib="$(dpkg-query -W -f='${Version}' zlib1g)" \
  && pam="$(dpkg-query -W -f='${Version}' libpam0g)" \
- && echo "zlib1g ${zlib}, libpam0g ${pam}" \
+ && libc="$(dpkg-query -W -f='${Version}' libc6)" \
+ && libcbin="$(dpkg-query -W -f='${Version}' libc-bin)" \
+ && echo "zlib1g ${zlib}, libpam0g ${pam}, libc6 ${libc}, libc-bin ${libcbin}" \
  && { dpkg --compare-versions "${zlib}" ge '1:1.2.13.dfsg-1+deb12u1' \
       || { echo "zlib1g ${zlib} is below 1:1.2.13.dfsg-1+deb12u1" >&2; exit 1; }; } \
  && { dpkg --compare-versions "${pam}" ge '1.5.2-6+deb12u3' \
       || { echo "libpam0g ${pam} is below 1.5.2-6+deb12u3" >&2; exit 1; }; } \
+ && { dpkg --compare-versions "${libc}" ge '2.36-9+deb12u15' \
+      || { echo "libc6 ${libc} is below 2.36-9+deb12u15" >&2; exit 1; }; } \
+ && { dpkg --compare-versions "${libcbin}" ge '2.36-9+deb12u15' \
+      || { echo "libc-bin ${libcbin} is below 2.36-9+deb12u15" >&2; exit 1; }; } \
  && rm -rf /var/lib/apt/lists/*
 # The app needs neither npm, corepack nor yarn at run time: remove them, and
 # create the two volume folders of deploy/dokploy.json for UID 10001 (a new
