@@ -44,7 +44,7 @@ function SettingBadges({ setting }: { setting: Setting }) {
       {setting.secret === true ? (
         <span
           className={cn(BADGE, BADGES.secret)}
-          title="The value is masked in the browser and in every export"
+          title="Masked in the typed editor, diffs, presets, schedules, History, reports and notifications. The Raw editor (owner and admins) and app backups hold the file as stored."
         >
           <EyeOff className="size-3" aria-hidden="true" />
           Secret

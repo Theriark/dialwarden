@@ -39,7 +39,8 @@ secret fields and apply policy of that game. Every game is in the Free plan.
   ([panels.md](../panels.md)).
 - **Secret**: masked in the editor and in diffs, and never logged. The
   snapshots of the file still hold the value in plain text
-  ([backup.md](../backup.md#what-is-in-a-backup)).
+  ([backup.md](../backup.md#what-is-in-a-backup)). The Raw editor, which only
+  owners and admins open, shows the file as stored.
 - **Raw only**: Dialwarden shows and keeps the file, but has no typed settings
   for it. Only an owner or admin can change it, in the raw editor.
 

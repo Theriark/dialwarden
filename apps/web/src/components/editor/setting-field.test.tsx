@@ -285,6 +285,10 @@ describe("SettingField", () => {
     expect(input.type).toBe("password");
     expect(input.value).toBe("");
     expect(screen.getByText("Secret")).toBeTruthy();
+    // X1: the badge names where the value is masked, and where it is not.
+    expect(screen.getByText("Secret").getAttribute("title")).toBe(
+      "Masked in the typed editor, diffs, presets, schedules, History, reports and notifications. The Raw editor (owner and admins) and app backups hold the file as stored.",
+    );
     expect(
       screen.getByText(/Leave empty to keep the stored value/),
     ).toBeTruthy();

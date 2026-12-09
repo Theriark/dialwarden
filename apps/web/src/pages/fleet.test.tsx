@@ -4,6 +4,9 @@
 // counts reverts (L5), a long name wraps to two lines instead of an
 // ellipsis (phase-report-07 F-P7-3) and a server this caller's grant only
 // reads offers View settings (P10-A L22).
+/* eslint-disable security/detect-non-literal-fs-filename -- the repository's own pack files */
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Schedule } from "../api/schema";
@@ -19,11 +22,18 @@ import { dueThisWeek, serversCaption } from "./fleet";
 
 afterEach(resetAfterEach);
 
-function serverItem(id: string, name: string, access: "read" | "write") {
+const PACKS = join(__dirname, "../../../../packs");
+
+function serverItem(
+  id: string,
+  name: string,
+  access: "read" | "write",
+  packId = "pzomboid",
+) {
   return {
     id,
     name,
-    packId: "pzomboid",
+    packId,
     displayName: "Project Zomboid",
     os: "linux",
     connector: { kind: "local", root: `/srv/${id}` },
@@ -117,6 +127,61 @@ describe("FleetPage", () => {
     });
     expect(heading.className).toContain("line-clamp-2");
     expect(heading.className).not.toContain("truncate");
+  });
+
+  it("marks each card with its game's glyph, and the gamepad for any other", async () => {
+    // Every real pack (packs/*/pack.json), so a pack that falls back to the
+    // gamepad, a misspelt id or two packs sharing a drawing fails here.
+    const packIds = readdirSync(PACKS)
+      .filter((name) => existsSync(join(PACKS, name, "pack.json")))
+      .map(
+        (name) =>
+          (
+            JSON.parse(
+              readFileSync(join(PACKS, name, "pack.json"), "utf8"),
+            ) as { id: string }
+          ).id,
+      )
+      .sort();
+    expect(packIds).toEqual([
+      "7dtd",
+      "ark-sa",
+      "enshrouded",
+      "palworld",
+      "pzomboid",
+      "rust",
+      "valheim",
+    ]);
+    stubViewport(1440);
+    stubWorld(true, ([method, path]) =>
+      method === "GET" && path === "/api/v1/servers"
+        ? {
+            status: 200,
+            body: {
+              items: [
+                ...packIds.map((id) =>
+                  serverItem(`s-${id}`, `Server ${id}`, "write", id),
+                ),
+                serverItem("new", "Next game", "write", "unknown-pack"),
+              ],
+            },
+          }
+        : undefined,
+    );
+    startRouter("/");
+    await screen.findByText("Next game");
+    const glyphs = [...document.querySelectorAll("article svg[data-glyph]")];
+    expect(glyphs.map((glyph) => glyph.getAttribute("data-glyph"))).toEqual([
+      ...packIds,
+      "other",
+    ]);
+    // Seven games and the fallback: eight different drawings, the gamepad
+    // only for the unknown pack, none of them read aloud.
+    const drawings = glyphs.map((glyph) => glyph.innerHTML);
+    expect(new Set(drawings).size).toBe(packIds.length + 1);
+    for (const glyph of glyphs) {
+      expect(glyph.getAttribute("aria-hidden")).toBe("true");
+    }
   });
 
   it("names the Free plan's editable servers", async () => {
