@@ -196,6 +196,16 @@ export function fixtureProblems(pack: Pack, dir: string): string[] {
   return problems;
 }
 
+/**
+ * The settings without a label: the editors would show the raw key (Gate 2
+ * N9). The loader accepts them; pnpm packs:check does not.
+ */
+export function labelProblems(pack: Pack): string[] {
+  return pack.settings
+    .filter((setting) => (setting.label ?? "").trim() === "")
+    .map((setting) => `setting ${setting.key} has no label`);
+}
+
 export interface PackReport {
   readonly folder: string;
   readonly problems: readonly string[];
@@ -203,7 +213,8 @@ export interface PackReport {
 
 /**
  * pnpm packs:check over a packs folder: every folder holds a pack.json that
- * passes the loader's checks and the fixture checks.
+ * passes the loader's checks, labels every setting and passes the fixture
+ * checks.
  */
 export function checkPacksFolder(root: string): PackReport[] {
   const reports: PackReport[] = [];
@@ -215,7 +226,10 @@ export function checkPacksFolder(root: string): PackReport[] {
     }
     const check = readPack(dir, folder);
     const problems = [...check.problems];
-    if (check.pack !== null) problems.push(...fixtureProblems(check.pack, dir));
+    if (check.pack !== null) {
+      problems.push(...labelProblems(check.pack));
+      problems.push(...fixtureProblems(check.pack, dir));
+    }
     reports.push({ folder, problems });
   }
   return reports;

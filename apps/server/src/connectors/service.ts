@@ -14,7 +14,7 @@ import { hostKeyId, type HostKeyId } from "./host-key.js";
 import { InstanceKey, KnownHosts, type PinnedHostKey } from "./keys.js";
 import { LocalConnector } from "./local.js";
 import { SftpConnector, type SftpAuth } from "./sftp.js";
-import { ConnectorError, type Connector } from "./types.js";
+import { ConnectorError, SSH_UNREACHABLE, type Connector } from "./types.js";
 
 export type ConnectionSpec =
   | { readonly kind: "local"; readonly root: string }
@@ -111,14 +111,7 @@ export class ConnectorService {
         settled = true;
         client.end();
         if (seen !== null) resolve(seen);
-        else
-          reject(
-            new ConnectorError(
-              "Connection",
-              "could not reach the SSH server",
-              error,
-            ),
-          );
+        else reject(new ConnectorError("Connection", SSH_UNREACHABLE, error));
       };
       client.on("error", finish);
       client.on("close", () => finish(undefined));

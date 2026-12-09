@@ -11,6 +11,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ControlError } from "../control/types.js";
 import type { HookService, ProbeInput } from "../control/hooks.js";
+import { packActions } from "../control/control.js";
 import { controlFailure } from "../control/hooks.js";
 import { ConnectorError } from "../connectors/types.js";
 import type { ApiError } from "../http/errors.js";
@@ -166,7 +167,9 @@ async function hooksView(
   }
   return {
     packId: pack.id,
-    hooksSupported: [...pack.hooksSupported],
+    // What the pack's client really runs, not only what the pack declares
+    // (Gate 2 N11: Valheim declared restart, which no pack client serves).
+    hooksSupported: [...packActions(pack)],
     hook: shown,
     probes,
     available,

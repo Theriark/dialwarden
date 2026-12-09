@@ -491,6 +491,7 @@
         "since": { "type": "string", "minLength": 1, "maxLength": 40 },
         "removedIn": { "type": "string", "minLength": 1, "maxLength": 40 },
         "panelManaged": { "type": "boolean" },
+        "perServer": { "type": "boolean" },
         "liveReloadable": { "type": "boolean" },
         "overrideNote": { "$ref": "#/$defs/ownWords" }
       },

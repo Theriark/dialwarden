@@ -184,6 +184,7 @@
       "unit": "count",
       "group": "Network",
       "restartRequired": true,
+      "perServer": true,
       "description": "Instance number for running several servers on one host. What the game does with it is unverified, so leave it empty unless a second server needs it."
     },
     {
@@ -226,6 +227,7 @@
       "type": "string",
       "group": "Saves",
       "restartRequired": true,
+      "perServer": true,
       "description": "Root folder for the world saves and for the admin, ban and permit lists the game keeps next to them. Leave it unset to use the default folder in the profile of the user that runs the game."
     },
     {
@@ -575,6 +577,7 @@
       "type": "string",
       "group": "Logging",
       "restartRequired": true,
+      "perServer": true,
       "description": "Sends the server log to a file, after which the console goes almost silent. Leave it unset to read the log from the console."
     }
   ],
@@ -863,7 +866,7 @@
       "players": true
     }
   ],
-  "hooksSupported": ["restart"],
+  "hooksSupported": [],
   "sources": [
     "https://github.com/community-valheim-tools/valheim-server-docker",
     "https://github.com/GameServerManagers/LinuxGSM/blob/master/lgsm/config-default/config-lgsm/vhserver/_default.cfg",

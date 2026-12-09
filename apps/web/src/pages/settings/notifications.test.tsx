@@ -193,11 +193,18 @@ describe("NotificationsPage", () => {
     if (card === null) return;
     fireEvent.click(within(card).getByRole("button", { name: "Send test" }));
     await within(card).findByText("Test message not delivered");
+    // Gate 2 N16: the sentence only, never the raw code after it.
     expect(
       within(card).getByText(
-        /The host is not allowed: private and local addresses need the private host switch\. \(host_refused\)/,
+        "The host is not allowed: private and local addresses need the private host switch.",
       ),
     ).toBeTruthy();
+    expect(within(card).queryByText(/host_refused/)).toBeNull();
+    // DIAL-18: a receiver that redirects says so, not "address not allowed".
+    answer = { ok: false, error: "redirect" };
+    fireEvent.click(within(card).getByRole("button", { name: "Send test" }));
+    await within(card).findByText(/answered with a redirect/);
+    expect(within(card).queryByText(/\(redirect\)/)).toBeNull();
     answer = { ok: true, error: null };
     fireEvent.click(within(card).getByRole("button", { name: "Send test" }));
     await within(card).findByText("Test message delivered");

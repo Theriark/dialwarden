@@ -41,6 +41,9 @@ paths.
   present, plain-text names) or a reference check (duplicate keys, a rule or
   preset that names a setting the pack does not have, a JSONLogic operator
   outside the allow-list, a locator kind that does not fit the file's adapter);
+- a setting has no label (the editors would show the raw key);
+- a preset names a setting marked `perServer` (an instance number, a bind
+  address, a save or log folder: presets and "From server" leave those out);
 - a file has no fixture: the fixture of a file is `fixtures/` plus the last part
   of the file's first path (for example `fixtures/PalWorldSettings.ini`);
 - a setting's locator does not resolve on its fixture, or its default differs
@@ -62,5 +65,9 @@ breaks), because LinuxGSM passes start parameters to a shell.
   Enshrouded tags).
 - `GAME/GAME.test.ts`: the pack's own rules fire and clear, its presets apply,
   and its launch flags (if any) refuse shell characters.
+- `apps/server/src/control/control.test.ts` checks that `hooksSupported`
+  lists exactly the actions the pack's own protocol client runs (save and
+  stop at most; no pack client starts or restarts a game), and the Hooks
+  page reports only those.
 - `kit.ts` holds the shared helpers. It is a file, not a folder, because every
   folder here is a pack; the image gets only `pack.json` files and fixtures.

@@ -59,6 +59,7 @@
   "settings": [
     {
       "key": "SessionName",
+      "label": "Server name",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -73,6 +74,7 @@
     },
     {
       "key": "Message",
+      "label": "Message of the day",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -88,6 +90,7 @@
     },
     {
       "key": "Duration",
+      "label": "Message of the day duration",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -105,6 +108,7 @@
     },
     {
       "key": "ServerPassword",
+      "label": "Join password",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -122,6 +126,7 @@
     },
     {
       "key": "SpectatorPassword",
+      "label": "Spectator password",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -138,6 +143,7 @@
     },
     {
       "key": "RCONPort",
+      "label": "Remote console port",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -156,6 +162,7 @@
     },
     {
       "key": "RCONEnabled",
+      "label": "Remote console",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -170,6 +177,7 @@
     },
     {
       "key": "RCONServerGameLogBuffer",
+      "label": "Remote console log buffer",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -187,6 +195,7 @@
     },
     {
       "key": "ServerAdminPassword",
+      "label": "Admin password",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -204,6 +213,7 @@
     },
     {
       "key": "AdminLogging",
+      "label": "Admin logging",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -218,6 +228,7 @@
     },
     {
       "key": "KickIdlePlayersPeriod",
+      "label": "Idle kick time",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -235,6 +246,7 @@
     },
     {
       "key": "AutoSavePeriodMinutes",
+      "label": "Auto-save interval",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -252,6 +264,7 @@
     },
     {
       "key": "XPMultiplier",
+      "label": "Experience multiplier",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -269,6 +282,7 @@
     },
     {
       "key": "TamingSpeedMultiplier",
+      "label": "Taming speed",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -286,6 +300,7 @@
     },
     {
       "key": "DayCycleSpeedScale",
+      "label": "Day cycle speed",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -303,6 +318,7 @@
     },
     {
       "key": "KillXPMultiplier",
+      "label": "Kill experience multiplier",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -320,6 +336,7 @@
     },
     {
       "key": "HarvestXPMultiplier",
+      "label": "Harvest experience multiplier",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -337,6 +354,7 @@
     },
     {
       "key": "CraftXPMultiplier",
+      "label": "Craft experience multiplier",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -354,6 +372,7 @@
     },
     {
       "key": "OverrideMaxExperiencePointsPlayer",
+      "label": "Survivor experience cap",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -371,6 +390,7 @@
     },
     {
       "key": "PassiveTameIntervalMultiplier",
+      "label": "Passive tame interval",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -388,6 +408,7 @@
     },
     {
       "key": "HarvestAmountMultiplier",
+      "label": "Harvest amount",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -405,6 +426,7 @@
     },
     {
       "key": "HarvestHealthMultiplier",
+      "label": "Resource node health",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -422,6 +444,7 @@
     },
     {
       "key": "ResourcesRespawnPeriodMultiplier",
+      "label": "Resource respawn period",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -439,6 +462,7 @@
     },
     {
       "key": "PlayerHarvestingDamageMultiplier",
+      "label": "Survivor harvesting damage",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -456,6 +480,7 @@
     },
     {
       "key": "DinoHarvestingDamageMultiplier",
+      "label": "Creature harvesting damage",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -473,6 +498,7 @@
     },
     {
       "key": "ClampResourceHarvestDamage",
+      "label": "Clamp harvest damage",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -487,6 +513,7 @@
     },
     {
       "key": "CropGrowthSpeedMultiplier",
+      "label": "Crop growth speed",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -504,6 +531,7 @@
     },
     {
       "key": "PlayerDamageMultiplier",
+      "label": "Survivor damage",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -521,6 +549,7 @@
     },
     {
       "key": "PlayerResistanceMultiplier",
+      "label": "Survivor resistance",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -538,6 +567,7 @@
     },
     {
       "key": "PlayerCharacterFoodDrainMultiplier",
+      "label": "Survivor food drain",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -555,6 +585,7 @@
     },
     {
       "key": "PlayerCharacterWaterDrainMultiplier",
+      "label": "Survivor water drain",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -572,6 +603,7 @@
     },
     {
       "key": "PlayerCharacterStaminaDrainMultiplier",
+      "label": "Survivor stamina drain",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -589,6 +621,7 @@
     },
     {
       "key": "PlayerCharacterHealthRecoveryMultiplier",
+      "label": "Survivor health recovery",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -606,6 +639,7 @@
     },
     {
       "key": "bAllowUnlimitedRespecs",
+      "label": "Unlimited respecs",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -620,6 +654,7 @@
     },
     {
       "key": "PlayerBaseStatMultipliers.0",
+      "label": "Survivor base health",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -637,6 +672,7 @@
     },
     {
       "key": "DinoDamageMultiplier",
+      "label": "Wild creature damage",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -654,6 +690,7 @@
     },
     {
       "key": "DinoResistanceMultiplier",
+      "label": "Wild creature resistance",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -671,6 +708,7 @@
     },
     {
       "key": "DinoCharacterFoodDrainMultiplier",
+      "label": "Creature food drain",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -688,6 +726,7 @@
     },
     {
       "key": "TamedDinoCharacterFoodDrainMultiplier",
+      "label": "Tamed creature food drain",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -705,6 +744,7 @@
     },
     {
       "key": "MaxTamedDinos",
+      "label": "Server tame limit",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -722,6 +762,7 @@
     },
     {
       "key": "MaxPersonalTamedDinos",
+      "label": "Tribe tame limit",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -739,6 +780,7 @@
     },
     {
       "key": "DinoCountMultiplier",
+      "label": "Wild creature density",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -756,6 +798,7 @@
     },
     {
       "key": "bAllowSpeedLeveling",
+      "label": "Ground creature speed leveling",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -770,6 +813,7 @@
     },
     {
       "key": "bAllowFlyerSpeedLeveling",
+      "label": "Flyer speed leveling",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -784,6 +828,7 @@
     },
     {
       "key": "AllowFlyerCarryPvE",
+      "label": "Flyer carry on PvE",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -798,6 +843,7 @@
     },
     {
       "key": "MatingIntervalMultiplier",
+      "label": "Mating interval",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -815,6 +861,7 @@
     },
     {
       "key": "EggHatchSpeedMultiplier",
+      "label": "Egg hatch speed",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -832,6 +879,7 @@
     },
     {
       "key": "LayEggIntervalMultiplier",
+      "label": "Egg laying interval",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -849,6 +897,7 @@
     },
     {
       "key": "BabyMatureSpeedMultiplier",
+      "label": "Baby mature speed",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -866,6 +915,7 @@
     },
     {
       "key": "BabyFoodConsumptionSpeedMultiplier",
+      "label": "Baby food consumption",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -883,6 +933,7 @@
     },
     {
       "key": "BabyCuddleIntervalMultiplier",
+      "label": "Imprint care interval",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -900,6 +951,7 @@
     },
     {
       "key": "BabyImprintingStatScaleMultiplier",
+      "label": "Imprint stat bonus",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -917,6 +969,7 @@
     },
     {
       "key": "BabyImprintAmountMultiplier",
+      "label": "Imprint amount",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -934,6 +987,7 @@
     },
     {
       "key": "AllowAnyoneBabyImprintCuddle",
+      "label": "Anyone can imprint",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -948,6 +1002,7 @@
     },
     {
       "key": "DisableImprintDinoBuff",
+      "label": "Disable imprint rider bonus",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -962,6 +1017,7 @@
     },
     {
       "key": "StructureResistanceMultiplier",
+      "label": "Structure resistance",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -979,6 +1035,7 @@
     },
     {
       "key": "StructureDamageMultiplier",
+      "label": "Structure damage",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -996,6 +1053,7 @@
     },
     {
       "key": "TheMaxStructuresInRange",
+      "label": "Structures in range limit",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1013,6 +1071,7 @@
     },
     {
       "key": "PerPlatformMaxStructuresMultiplier",
+      "label": "Platform structure multiplier",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1030,6 +1089,7 @@
     },
     {
       "key": "MaxPlatformSaddleStructureLimit",
+      "label": "Platform saddle limit",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1047,6 +1107,7 @@
     },
     {
       "key": "OverrideStructurePlatformPrevention",
+      "label": "Allow turrets on platforms",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1061,6 +1122,7 @@
     },
     {
       "key": "AlwaysAllowStructurePickup",
+      "label": "Always allow structure pickup",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1075,6 +1137,7 @@
     },
     {
       "key": "StructurePickupTimeAfterPlacement",
+      "label": "Structure pickup window",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1092,6 +1155,7 @@
     },
     {
       "key": "bDisableStructurePlacementCollision",
+      "label": "Ignore placement collision",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1106,6 +1170,7 @@
     },
     {
       "key": "serverPVE",
+      "label": "PvE mode",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1121,6 +1186,7 @@
     },
     {
       "key": "ServerHardcore",
+      "label": "Hardcore mode",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1135,6 +1201,7 @@
     },
     {
       "key": "PreventOfflinePvP",
+      "label": "Offline raid protection",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1149,6 +1216,7 @@
     },
     {
       "key": "PreventOfflinePvPInterval",
+      "label": "Offline raid protection delay",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1166,6 +1234,7 @@
     },
     {
       "key": "bDisableFriendlyFire",
+      "label": "No friendly fire (PvP)",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1180,6 +1249,7 @@
     },
     {
       "key": "bPvEDisableFriendlyFire",
+      "label": "No friendly fire (PvE)",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1194,6 +1264,7 @@
     },
     {
       "key": "bPvEAllowTribeWar",
+      "label": "Tribe wars on PvE",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1208,6 +1279,7 @@
     },
     {
       "key": "bIncreasePvPRespawnInterval",
+      "label": "Growing PvP respawn delay",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1222,6 +1294,7 @@
     },
     {
       "key": "AllowThirdPersonPlayer",
+      "label": "Third-person camera",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1236,6 +1309,7 @@
     },
     {
       "key": "ServerCrosshair",
+      "label": "Crosshair",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1250,6 +1324,7 @@
     },
     {
       "key": "ShowMapPlayerLocation",
+      "label": "Show player on map",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1264,6 +1339,7 @@
     },
     {
       "key": "MaxNumberOfPlayersInTribe",
+      "label": "Tribe size limit",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1281,6 +1357,7 @@
     },
     {
       "key": "DisableStructureDecayPvE",
+      "label": "No structure decay on PvE",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1295,6 +1372,7 @@
     },
     {
       "key": "DisableDinoDecayPvE",
+      "label": "No creature decay on PvE",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1309,6 +1387,7 @@
     },
     {
       "key": "PvEStructureDecayPeriodMultiplier",
+      "label": "PvE structure decay period",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1326,6 +1405,7 @@
     },
     {
       "key": "PvEDinoDecayPeriodMultiplier",
+      "label": "PvE creature decay period",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1343,6 +1423,7 @@
     },
     {
       "key": "PvPStructureDecay",
+      "label": "Structure decay on PvP",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1357,6 +1438,7 @@
     },
     {
       "key": "PvPDinoDecay",
+      "label": "Creature decay on PvP",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1371,6 +1453,7 @@
     },
     {
       "key": "AutoDestroyOldStructuresMultiplier",
+      "label": "Auto-destroy old structures",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1388,6 +1471,7 @@
     },
     {
       "key": "GlobalSpoilingTimeMultiplier",
+      "label": "Spoiling time",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1405,6 +1489,7 @@
     },
     {
       "key": "GlobalCorpseDecompositionTimeMultiplier",
+      "label": "Corpse decomposition time",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1422,6 +1507,7 @@
     },
     {
       "key": "PreventDownloadSurvivors",
+      "label": "Block survivor downloads",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1436,6 +1522,7 @@
     },
     {
       "key": "PreventDownloadItems",
+      "label": "Block item downloads",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1450,6 +1537,7 @@
     },
     {
       "key": "PreventDownloadDinos",
+      "label": "Block creature downloads",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1464,6 +1552,7 @@
     },
     {
       "key": "PreventUploadSurvivors",
+      "label": "Block survivor uploads",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1478,6 +1567,7 @@
     },
     {
       "key": "PreventUploadItems",
+      "label": "Block item uploads",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1492,6 +1582,7 @@
     },
     {
       "key": "PreventUploadDinos",
+      "label": "Block creature uploads",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1506,6 +1597,7 @@
     },
     {
       "key": "MaxTributeDinos",
+      "label": "Transfer creature limit",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1523,6 +1615,7 @@
     },
     {
       "key": "MaxTributeItems",
+      "label": "Transfer item limit",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1540,6 +1633,7 @@
     },
     {
       "key": "ItemStackSizeMultiplier",
+      "label": "Item stack size",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1557,6 +1651,7 @@
     },
     {
       "key": "SupplyCrateLootQualityMultiplier",
+      "label": "Supply crate loot quality",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1574,6 +1669,7 @@
     },
     {
       "key": "FishingLootQualityMultiplier",
+      "label": "Fishing loot quality",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1591,6 +1687,7 @@
     },
     {
       "key": "CraftingSkillBonusMultiplier",
+      "label": "Crafting skill bonus",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1608,6 +1705,7 @@
     },
     {
       "key": "bAllowCustomRecipes",
+      "label": "Custom recipes",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1622,6 +1720,7 @@
     },
     {
       "key": "bAutoUnlockAllEngrams",
+      "label": "Unlock all engrams",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1636,6 +1735,7 @@
     },
     {
       "key": "bDisableLootCrates",
+      "label": "No loot crates",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1650,6 +1750,7 @@
     },
     {
       "key": "PerLevelStatsMultiplier_Player.0",
+      "label": "Survivor health per level",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1667,6 +1768,7 @@
     },
     {
       "key": "PerLevelStatsMultiplier_Player.7",
+      "label": "Survivor weight per level",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1684,6 +1786,7 @@
     },
     {
       "key": "PerLevelStatsMultiplier_Player.8",
+      "label": "Survivor melee per level",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1701,6 +1804,7 @@
     },
     {
       "key": "PerLevelStatsMultiplier_DinoWild.0",
+      "label": "Wild creature health per level",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1718,6 +1822,7 @@
     },
     {
       "key": "PerLevelStatsMultiplier_DinoTamed.0",
+      "label": "Tamed creature health per level",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1735,6 +1840,7 @@
     },
     {
       "key": "PerLevelStatsMultiplier_DinoTamed.8",
+      "label": "Tamed creature melee per level",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1752,6 +1858,7 @@
     },
     {
       "key": "PerLevelStatsMultiplier_DinoTamed_Add.0",
+      "label": "Tame health bonus",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1769,6 +1876,7 @@
     },
     {
       "key": "PerLevelStatsMultiplier_DinoTamed_Affinity.0",
+      "label": "Taming effectiveness health bonus",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1786,6 +1894,7 @@
     },
     {
       "key": "OverrideOfficialDifficulty",
+      "label": "Difficulty override",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1803,6 +1912,7 @@
     },
     {
       "key": "DifficultyOffset",
+      "label": "Difficulty offset",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1819,6 +1929,7 @@
     },
     {
       "key": "bUseSingleplayerSettings",
+      "label": "Singleplayer settings",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1833,6 +1944,7 @@
     },
     {
       "key": "bUseCorpseLocator",
+      "label": "Corpse locator",
       "file": "game",
       "locator": {
         "kind": "ini",
@@ -1847,6 +1959,7 @@
     },
     {
       "key": "PreventDiseases",
+      "label": "No diseases",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1861,6 +1974,7 @@
     },
     {
       "key": "ServerAutoForceRespawnWildDinosInterval",
+      "label": "Wild creature respawn interval",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1878,6 +1992,7 @@
     },
     {
       "key": "DisableCryopodFridgeRequirement",
+      "label": "No cryofridge requirement",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1892,6 +2007,7 @@
     },
     {
       "key": "ini.MaxPlayers",
+      "label": "Player slots (INI, ignored)",
       "file": "gus",
       "locator": {
         "kind": "ini",
@@ -1909,6 +2025,7 @@
     },
     {
       "key": "cli.SessionName",
+      "label": "Server name (launch line)",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -1923,6 +2040,7 @@
     },
     {
       "key": "Port",
+      "label": "Game port",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -1940,6 +2058,7 @@
     },
     {
       "key": "cli.Port",
+      "label": "Game port (question-mark form)",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -1951,11 +2070,13 @@
       "max": 65535,
       "unit": "port",
       "group": "Network",
+      "perServer": true,
       "description": "The game port written as a question-mark option. The server best follows the dash form, so remove this one.",
       "restartRequired": true
     },
     {
       "key": "MaxPlayers",
+      "label": "Player slots",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -1972,6 +2093,7 @@
     },
     {
       "key": "cli.RCONPort",
+      "label": "Remote console port (launch line)",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -1983,11 +2105,13 @@
       "max": 65535,
       "unit": "port",
       "group": "Remote console",
+      "perServer": true,
       "description": "Remote console port given on the travel chain. One tool measured that an INI-only value was ignored, so keep this in line with the INI.",
       "restartRequired": true
     },
     {
       "key": "cli.RCONEnabled",
+      "label": "Remote console (launch line)",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2001,6 +2125,7 @@
     },
     {
       "key": "cli.ServerAdminPassword",
+      "label": "Admin password (launch line)",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2016,6 +2141,7 @@
     },
     {
       "key": "MULTIHOME",
+      "label": "Bind address (MULTIHOME)",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2024,11 +2150,13 @@
       "type": "string",
       "max": 64,
       "group": "Network",
+      "perServer": true,
       "description": "Binds the server to one local IP address on hosts with several network interfaces.",
       "restartRequired": true
     },
     {
       "key": "NoBattlEye",
+      "label": "No BattlEye",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2041,6 +2169,7 @@
     },
     {
       "key": "servergamelog",
+      "label": "Server game log",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2053,6 +2182,7 @@
     },
     {
       "key": "usestore",
+      "label": "Use store save layout",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2065,6 +2195,7 @@
     },
     {
       "key": "clusterid",
+      "label": "Cluster id",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2079,6 +2210,7 @@
     },
     {
       "key": "ClusterDirOverride",
+      "label": "Cluster folder",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2092,6 +2224,7 @@
     },
     {
       "key": "NoTransferFromFiltering",
+      "label": "Block transfers from other clusters",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2104,6 +2237,7 @@
     },
     {
       "key": "ForceAllowCaveFlyers",
+      "label": "Flyers in caves",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2116,6 +2250,7 @@
     },
     {
       "key": "ActiveEvent",
+      "label": "Active event",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2129,6 +2264,7 @@
     },
     {
       "key": "ServerPlatform",
+      "label": "Allowed platforms",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2143,6 +2279,7 @@
     },
     {
       "key": "mods",
+      "label": "Mods",
       "file": "launch",
       "locator": {
         "kind": "launch",
@@ -2157,6 +2294,7 @@
     },
     {
       "key": "passivemods",
+      "label": "Passive mods",
       "file": "launch",
       "locator": {
         "kind": "launch",

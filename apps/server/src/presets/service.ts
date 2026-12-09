@@ -22,6 +22,11 @@
 // carry one server's values, and a typed change may not change them. Create
 // does not store them, and apply and the bulk drafts skip them in a preset
 // stored before; each answer names the keys it skipped (skipped).
+//
+// Per-server settings (perServer in the pack: Valheim's instance number, bind
+// addresses, save and log folders; Gate 2 N20) are left out the same way, so
+// a bulk apply never gives every server the same identity. A typed edit may
+// still change them, so skipped does not name them.
 import { randomUUID } from "node:crypto";
 import type { EntitlementGate } from "@dialwarden/entitlement";
 import {
@@ -76,20 +81,40 @@ export interface PresetServiceOptions {
 
 type PresetRow = typeof presets.$inferSelect;
 
-/** The values without panel-managed settings, and the keys left out. */
-function withoutPanelManaged<T>(
+/** The keys of the settings of a pack that carry a flag. */
+function flagged(
   pack: Pack | undefined,
-  values: Readonly<Record<string, T>>,
-): { kept: Record<string, T>; skipped: string[] } {
-  const managed = new Set(
+  flag: "panelManaged" | "perServer",
+): Set<string> {
+  return new Set(
     (pack?.settings ?? [])
-      .filter((setting) => setting.panelManaged === true)
+      .filter((setting) =>
+        flag === "panelManaged"
+          ? setting.panelManaged === true
+          : setting.perServer === true,
+      )
       .map((setting) => setting.key),
   );
-  const entries = Object.entries(values);
+}
+
+/**
+ * The values a preset may carry, and the panel-managed keys left out
+ * (skipped). Per-server settings (an instance number, a bind address, a save
+ * folder: Gate 2 N20) are left out too, but not named in skipped, which says
+ * what the panel manages; the presets page never offers them.
+ */
+function presetValues<T>(
+  pack: Pack | undefined,
+  values: Readonly<Record<string, T>>,
+): { kept: Record<string, T>; skipped: string[]; perServer: string[] } {
+  const managed = flagged(pack, "panelManaged");
+  const own = flagged(pack, "perServer");
+  const keys = Object.keys(values);
+  const shared = ([key]: [string, T]) => !managed.has(key) && !own.has(key);
   return {
-    kept: Object.fromEntries(entries.filter(([key]) => !managed.has(key))),
-    skipped: entries.map(([key]) => key).filter((key) => managed.has(key)),
+    kept: Object.fromEntries(Object.entries(values).filter(shared)),
+    skipped: keys.filter((key) => managed.has(key)),
+    perServer: keys.filter((key) => own.has(key) && !managed.has(key)),
   };
 }
 
@@ -169,7 +194,8 @@ export class PresetService {
    * pack must be loaded and every key a setting of it; on Free the fourth
    * preset answers 402 (limit presets of contract C1). Panel-managed
    * settings are not stored; the answer names them (skipped), and a preset
-   * of nothing else answers 422 panel_managed.
+   * of nothing else answers 422 panel_managed. Per-server settings are not
+   * stored either, and a preset of nothing else answers 422 per_server.
    */
   create(input: NewPreset): PresetView & { skipped: string[] } {
     const pack = this.#packs.get(input.packId);
@@ -181,9 +207,12 @@ export class PresetService {
     if (unknown.length > 0) {
       throw new ApiError(422, "unknown_setting", { keys: unknown });
     }
-    const { kept, skipped } = withoutPanelManaged(pack, input.values);
+    const { kept, skipped, perServer } = presetValues(pack, input.values);
     if (skipped.length > 0 && Object.keys(kept).length === 0) {
       throw new ApiError(422, "panel_managed", { keys: skipped });
+    }
+    if (perServer.length > 0 && Object.keys(kept).length === 0) {
+      throw new ApiError(422, "per_server", { keys: perServer });
     }
     const max = this.#entitlement.limit("presets");
     const current = this.list().length;
@@ -230,7 +259,7 @@ export class PresetService {
     }
     const values = JSON.parse(preset.values) as Record<string, JsonValue>;
     const pack = this.#packs.get(preset.packId);
-    const { kept, skipped } = withoutPanelManaged(pack, values);
+    const { kept, skipped } = presetValues(pack, values);
     const edits: SettingEdit[] = Object.entries(kept).map(([key, value]) => ({
       key,
       value,

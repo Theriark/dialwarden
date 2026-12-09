@@ -247,6 +247,10 @@ export function referenceProblems(pack: Pack): string[] {
         problems.push(`preset ${preset.id}: ${key} is not a setting`);
         continue;
       }
+      if (setting.perServer === true) {
+        problems.push(`preset ${preset.id}: ${key} is a per-server setting`);
+        continue;
+      }
       const problem = checkValue(setting, value);
       if (problem !== undefined) {
         problems.push(`preset ${preset.id}: ${key}: ${problem}`);

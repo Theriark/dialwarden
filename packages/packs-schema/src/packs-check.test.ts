@@ -202,6 +202,33 @@ describe("pnpm packs:check", () => {
     expect(problemsOf(twice)).toEqual(["setting MaxPlayers is listed twice"]);
   });
 
+  it("fails a setting without a label (Gate 2 N9)", () => {
+    const pack = testPack();
+    const settings = pack.settings.map((setting) =>
+      setting.key === "MaxPlayers"
+        ? Object.fromEntries(
+            Object.entries(setting).filter(([field]) => field !== "label"),
+          )
+        : setting,
+    );
+    expect(problemsOf({ ...pack, settings })).toEqual([
+      "setting MaxPlayers has no label",
+    ]);
+    const blank = withSetting(testPack(), "PvP", { label: " " });
+    expect(problemsOf(blank)).toEqual(["setting PvP has no label"]);
+  });
+
+  it("fails a pack preset that names a per-server setting (Gate 2 N20)", () => {
+    const marked = withSetting(testPack(), "MaxPlayers", { perServer: true });
+    const presets = [
+      { id: "crowded", label: "Crowded", values: { MaxPlayers: 40 } },
+    ];
+    expect(problemsOf({ ...marked, presets })).toEqual([
+      "preset crowded: MaxPlayers is a per-server setting",
+    ]);
+    expect(problemsOf(marked)).toEqual([]);
+  });
+
   it("fails a folder without pack.json or without fixtures", () => {
     const root = mkdtempSync(join(tmpdir(), "dialwarden-packs-check-"));
     folders.push(root);

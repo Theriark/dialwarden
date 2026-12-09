@@ -37,6 +37,11 @@ What to do:
   A preset leaves them out: saving one "From server" stores only the other
   settings, and applying a preset (also in bulk) skips any it holds. The
   answer names the settings it left out (`skipped`).
+- Settings that belong to one server, such as the Valheim instance number,
+  a bind address or a save or log folder, are marked `perServer` in the
+  pack. A preset leaves them out the same way, so a bulk apply never gives
+  every server the same value; unlike panel-managed settings they stay
+  editable, and `skipped` does not name them.
   An owner or admin can still change them in the raw editor, but on a panel
   server the panel will write its value back.
 - A key that is not marked can still be one your panel's egg rewrites. Check

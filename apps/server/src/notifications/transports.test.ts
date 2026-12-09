@@ -235,12 +235,34 @@ describe("generic webhook", () => {
           context(),
         ),
       );
-      expect(error.code).toBe("url_refused");
+      // Gate 2 DIAL-18: a redirect has its own code, not url_refused.
+      expect(error.code).toBe("redirect");
+      expect(error.retryable).toBe(false);
       expect(other.received).toEqual([]);
       expect(sink.received).toHaveLength(1);
     } finally {
       await other.close();
     }
+  });
+
+  // Gate 2 DIAL-18: the Mock Server's receiver sends an anonymous caller to
+  // its sign-in page with a 307 on the same host.
+  it("refuses a 307 to a sign-in page as redirect, once", async () => {
+    sink.script({
+      status: 307,
+      headers: { location: "/auth/sign-in?next=%2Fh" },
+    });
+    const error = await failure(
+      sendWebhook(
+        { url: `${sink.base}/h`, signingSecret: null },
+        body(),
+        "change.applied",
+        context(),
+      ),
+    );
+    expect(error.code).toBe("redirect");
+    expect(sink.received).toHaveLength(1);
+    expect(slept).toEqual([]);
   });
 });
 
@@ -342,7 +364,7 @@ describe("network policy at send time (SSRF)", () => {
         context(),
       ),
     );
-    expect(error.code).toBe("url_refused");
+    expect(error.code).toBe("answer_too_large");
     expect(sink.received).toHaveLength(1);
   });
 

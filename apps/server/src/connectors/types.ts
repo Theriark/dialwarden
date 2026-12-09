@@ -25,6 +25,14 @@ export class ConnectorError extends Error {
   }
 }
 
+/**
+ * The message of an SSH server that never answered the handshake (Gate 2
+ * N5): the add-server wizard shows it as it is, so it is a sentence that
+ * says what to check.
+ */
+export const SSH_UNREACHABLE =
+  "Could not reach the SSH server. Check the host name and the port, and that no firewall blocks the connection from Dialwarden.";
+
 export function isConnectorError(
   error: unknown,
   code?: ConnectorErrorCode,

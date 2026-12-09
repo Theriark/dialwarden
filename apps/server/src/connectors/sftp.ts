@@ -56,6 +56,7 @@ import { asideName, insideRoot, relativeParts, tempName } from "./paths.js";
 import {
   ConnectorError,
   LIMITS,
+  SSH_UNREACHABLE,
   type Connector,
   type ConnectorTestResult,
   type FileStat,
@@ -283,9 +284,7 @@ export class SftpConnector implements Connector {
         );
       }
       const reason =
-        seen === null
-          ? "could not reach the SSH server"
-          : "the SSH server refused the login";
+        seen === null ? SSH_UNREACHABLE : "the SSH server refused the login";
       throw new ConnectorError("Connection", reason, error);
     }
   }

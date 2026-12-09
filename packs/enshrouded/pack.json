@@ -56,6 +56,7 @@
       "type": "string",
       "default": "./savegame",
       "group": "Server",
+      "perServer": true,
       "description": "Folder for the world saves, relative to the server folder or absolute. Since version 1.0 it also holds backup subfolders.",
       "restartRequired": true
     },
@@ -70,6 +71,7 @@
       "type": "string",
       "default": "./logs",
       "group": "Server",
+      "perServer": true,
       "description": "Folder the server writes its log file to. A relative path starts from the working folder of the server.",
       "restartRequired": true
     },

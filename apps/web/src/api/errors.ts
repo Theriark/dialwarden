@@ -33,6 +33,10 @@ const MESSAGES = new Map<string, string>([
     "panel_managed",
     "The hosting panel manages these settings: change them in the panel, or in the raw editor as the owner or an admin.",
   ],
+  [
+    "per_server",
+    "These settings belong to one server, such as its instance number or save folder, so a preset leaves them out.",
+  ],
   ["internal", "The server hit an error. Check its log."],
   ["validation", "Some fields are not valid."],
   ["server_not_found", "This server no longer exists."],
@@ -94,6 +98,14 @@ const MESSAGES = new Map<string, string>([
   ["channel_not_found", "This channel no longer exists."],
   ["url_required", "A webhook address is needed to create the channel."],
   ["url_refused", "The address is not allowed."],
+  [
+    "redirect",
+    "The receiver answered with a redirect, which Dialwarden does not follow. Use the receiver's final address, one that takes the message without a sign-in.",
+  ],
+  [
+    "answer_too_large",
+    "The receiver's answer was larger than Dialwarden accepts.",
+  ],
   [
     "host_refused",
     "The host is not allowed: private and local addresses need the private host switch.",

@@ -290,7 +290,7 @@ export function PresetsPage() {
       <SelectField
         id="preset-server"
         label="From server"
-        help="The preset takes the current values of this server. Settings the hosting panel manages (such as the name, ports and slots) are not saved."
+        help="The preset takes the current values of this server. Settings the hosting panel manages (such as the name, ports and slots) and settings of this one server (such as an instance number or a save folder) are not saved."
         placeholder="Choose a server"
         value={presetServer}
         options={ownerServers.map((item) => ({
@@ -330,7 +330,10 @@ export function PresetsPage() {
           </span>
           <div className="max-h-56 overflow-auto rounded-control border border-border p-2">
             {settingsList
-              .filter((setting) => setting.panelManaged !== true)
+              .filter(
+                (setting) =>
+                  setting.panelManaged !== true && setting.perServer !== true,
+              )
               .map((setting) => (
                 <label
                   key={setting.key}
