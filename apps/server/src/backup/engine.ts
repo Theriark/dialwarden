@@ -447,6 +447,16 @@ export interface BackupListItem {
   integrity: "ok" | "incomplete";
 }
 
+/**
+ * The size of a backup (Gate 2 N24): the database copy and the snapshot
+ * blobs it holds, as its manifest records them. The one definition the
+ * Backup page and the backup.done activity event both use.
+ */
+export function backupSize(manifest: Manifest): number {
+  const blobBytes = manifest.blobs.reduce((sum, blob) => sum + blob.size, 0);
+  return manifest.database.size + blobBytes;
+}
+
 export async function listBackups(dataDir: string): Promise<BackupListItem[]> {
   const root = backupsDir(dataDir);
   let names: string[];
@@ -459,11 +469,10 @@ export async function listBackups(dataDir: string): Promise<BackupListItem[]> {
   for (const id of names.filter((name) => BACKUP_ID.test(name))) {
     try {
       const manifest = await readManifest(join(root, id));
-      const blobBytes = manifest.blobs.reduce((sum, b) => sum + b.size, 0);
       items.push({
         id,
         createdAt: manifest.createdAt,
-        sizeBytes: manifest.database.size + blobBytes,
+        sizeBytes: backupSize(manifest),
         blobCount: manifest.blobs.length,
         appVersion: manifest.appVersion,
         integrity: "ok",

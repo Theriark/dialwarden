@@ -34,6 +34,9 @@ export const CAUSES = [
   "external",
   "rollback",
   "schedule",
+  // The revert run of a schedule (Gate 2 N23): its own cause, so History,
+  // Activity and the reports tell it from the run.
+  "schedule_revert",
   "preset",
   "import",
 ] as const;

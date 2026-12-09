@@ -596,10 +596,19 @@ export class OidcService {
     const email =
       (verified ? textOf(claims["email"]) : null) ??
       `oidc-${hashOf(`${issuer} ${subject}`).slice(0, 16)}@sso.invalid`;
+    // The display name (#53 N19-A): name, then preferred_username, then
+    // given and family name; a value that is an e-mail address is skipped
+    // (providers often send the UPN), and none is "" (never the e-mail).
+    const notEmail = (text: string | null) =>
+      text === null || text.includes("@") ? null : text;
+    const given = [claims["given_name"], claims["family_name"]]
+      .map((part) => textOf(part))
+      .filter((part): part is string => part !== null)
+      .join(" ");
     const name =
-      textOf(claims["name"]) ??
-      textOf(claims["preferred_username"]) ??
-      email.split("@")[0] ??
+      notEmail(textOf(claims["name"])) ??
+      notEmail(textOf(claims["preferred_username"])) ??
+      notEmail(given === "" ? null : given) ??
       "";
     return { issuer, subject, email, name, role };
   }

@@ -85,6 +85,55 @@ export function chipText(chip: Chip, secret: boolean): string {
 }
 
 /**
+ * The words of a change set's cause, as History shows them (Gate 2 N18).
+ * The API keeps the raw value; the report and Discord texts use these.
+ */
+export const CAUSE_WORDS: Readonly<Record<string, string>> = {
+  app: "Changed in Dialwarden",
+  external: "Edited outside Dialwarden",
+  rollback: "Rollback",
+  schedule: "Scheduled change",
+  schedule_revert: "Scheduled change reverted",
+  preset: "Preset applied",
+  import: "First import",
+};
+
+/** The words of a change set's status (Gate 2 N18). */
+export const STATUS_WORDS: Readonly<Record<string, string>> = {
+  draft: "Draft",
+  pending: "Waiting for a stop",
+  scheduled: "Scheduled",
+  applied: "Applied",
+  conflict: "Conflict",
+  failed: "Failed",
+  reverted: "Reverted",
+};
+
+const wordsOf = (words: Readonly<Record<string, string>>, value: string) =>
+  new Map(Object.entries(words)).get(value) ?? value;
+
+export const causeWords = (cause: string): string =>
+  wordsOf(CAUSE_WORDS, cause);
+export const statusWords = (status: string): string =>
+  wordsOf(STATUS_WORDS, status);
+
+/**
+ * A pack file as a reader knows it (Gate 2 N14): the name of its first path
+ * on the server's system ("server.cfg"), not its id ("servercfg").
+ */
+export function fileLabel(
+  pack: Pack | undefined,
+  fileId: string,
+  os: "linux" | "windows",
+): string {
+  const file = pack?.files.find((item) => item.id === fileId);
+  const paths = os === "windows" ? file?.paths.windows : file?.paths.linux;
+  const path = paths?.[0] ?? file?.paths.linux?.[0];
+  if (path === undefined) return fileId;
+  return path.split("/").at(-1) ?? fileId;
+}
+
+/**
  * "2026-11-25 22:10 UTC" from an ISO time; a time with an offset (the report
  * range of the query) is turned to UTC first.
  */
@@ -153,8 +202,14 @@ export class ReportService {
         .filter((row) => row.serverId === server.id)
         .map((row) => {
           const diff = JSON.parse(row.diff) as Diff;
+          // A chip of a whole file names the file, not its pack id (N14).
           const chips = diff.semantic.map((chip) =>
-            chipText(chip, secrets.has(chip.settingKey ?? "")),
+            chipText(
+              chip.settingKey === null
+                ? { ...chip, label: fileLabel(pack, chip.fileId, server.os) }
+                : chip,
+              secrets.has(chip.settingKey ?? ""),
+            ),
           );
           return {
             changeSetId: row.id,
@@ -212,7 +267,7 @@ export function reportMarkdown(report: Report): string {
   for (const server of report.servers) {
     lines.push("", `## ${md(server.name)} (${md(server.game)})`, "");
     for (const entry of server.entries) {
-      const head = `${timeText(entry.at)}, ${entry.cause}, ${entry.status}`;
+      const head = `${timeText(entry.at)}, ${causeWords(entry.cause)}, ${statusWords(entry.status)}`;
       lines.push(`- **${md(head)}** by ${md(entry.author)}`);
       for (const chip of entry.chips) lines.push(`  - ${md(chip)}`);
     }
@@ -252,7 +307,7 @@ export function reportDiscord(report: Report): { content: string } {
     let fitted = add(`**${discord(server.name)}**`);
     for (const entry of server.entries) {
       if (!fitted) break;
-      const head = `${timeText(entry.at)}, ${entry.cause}`;
+      const head = `${timeText(entry.at)}, ${causeWords(entry.cause)}`;
       const line = `- ${discord(head)}: ${discord(entry.chips.join("; "))}`;
       fitted = add(line.length > 300 ? `${line.slice(0, 297)}...` : line);
       if (fitted) shown += 1;
@@ -311,8 +366,8 @@ export function reportHtml(report: Report): string {
     for (const entry of server.entries) {
       const chips = entry.chips.map((chip) => `<li>${html(chip)}</li>`);
       parts.push(
-        `<tr><td>${html(timeText(entry.at))}</td><td>${html(entry.cause)}</td>`,
-        `<td>${html(entry.status)}</td><td>${html(entry.author)}</td>`,
+        `<tr><td>${html(timeText(entry.at))}</td><td>${html(causeWords(entry.cause))}</td>`,
+        `<td>${html(statusWords(entry.status))}</td><td>${html(entry.author)}</td>`,
         `<td><ul>${chips.join("")}</ul></td></tr>`,
       );
     }

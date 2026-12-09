@@ -7,15 +7,15 @@ Generated 2026-12-01 12:00 UTC: 3 change sets on 2 servers, 2026-12-01 00:00 UTC
 
 ## Pal \\<main\\> \\*one\\* (Palworld)
 
-- **2026-12-01 10:15 UTC, schedule, applied** by Ana @everyone
+- **2026-12-01 10:15 UTC, Scheduled change, Applied** by Ana @everyone
   - Max players: 32 to 20 (restart required)
   - Admin password: changed (secret, hidden) (restart required)
-- **2026-12-01 09:00 UTC, external, applied** by outside the app
+- **2026-12-01 09:00 UTC, Edited outside Dialwarden, Applied** by outside the app
   - Settings file: 3 lines (restart required)
 
 ## Valheim (Valheim)
 
-- **2026-12-01 08:00 UTC, preset, pending** by Owner
+- **2026-12-01 08:00 UTC, Preset applied, Waiting for a stop** by Owner
   - Public: set to true
   - Message of the day: hi to @everyone hello
 "
@@ -33,10 +33,10 @@ No changes.
 exports[`report renderers > renders a Discord message body that pings nobody 1`] = `
 "**Dialwarden change report** (3 change sets on 2 servers, 2026-12-01 00:00 UTC to 2026-12-01 23:59 UTC)
 **Pal \\<main\\> \\*one\\***
-- 2026-12-01 10:15 UTC, schedule: Max players: 32 to 20 (restart required); Admin password: changed (secret, hidden) (restart required)
-- 2026-12-01 09:00 UTC, external: Settings file: 3 lines (restart required)
+- 2026-12-01 10:15 UTC, Scheduled change: Max players: 32 to 20 (restart required); Admin password: changed (secret, hidden) (restart required)
+- 2026-12-01 09:00 UTC, Edited outside Dialwarden: Settings file: 3 lines (restart required)
 **Valheim**
-- 2026-12-01 08:00 UTC, preset: Public: set to true; Message of the day: hi to @<zwsp>everyone hello"
+- 2026-12-01 08:00 UTC, Preset applied: Public: set to true; Message of the day: hi to @<zwsp>everyone hello"
 `;
 
 exports[`report renderers > renders a Discord message body that pings nobody 2`] = `
@@ -70,18 +70,18 @@ ul { margin: 0; padding-left: 1.1rem; }
 <h2>Pal &lt;main&gt; *one* (Palworld)</h2>
 <table><thead><tr><th>When</th><th>Cause</th><th>Status</th>
 <th>By</th><th>Changes</th></tr></thead><tbody>
-<tr><td>2026-12-01 10:15 UTC</td><td>schedule</td>
-<td>applied</td><td>Ana @everyone</td>
+<tr><td>2026-12-01 10:15 UTC</td><td>Scheduled change</td>
+<td>Applied</td><td>Ana @everyone</td>
 <td><ul><li>Max players: 32 to 20 (restart required)</li><li>Admin password: changed (secret, hidden) (restart required)</li></ul></td></tr>
-<tr><td>2026-12-01 09:00 UTC</td><td>external</td>
-<td>applied</td><td>outside the app</td>
+<tr><td>2026-12-01 09:00 UTC</td><td>Edited outside Dialwarden</td>
+<td>Applied</td><td>outside the app</td>
 <td><ul><li>Settings file: 3 lines (restart required)</li></ul></td></tr>
 </tbody></table>
 <h2>Valheim (Valheim)</h2>
 <table><thead><tr><th>When</th><th>Cause</th><th>Status</th>
 <th>By</th><th>Changes</th></tr></thead><tbody>
-<tr><td>2026-12-01 08:00 UTC</td><td>preset</td>
-<td>pending</td><td>Owner</td>
+<tr><td>2026-12-01 08:00 UTC</td><td>Preset applied</td>
+<td>Waiting for a stop</td><td>Owner</td>
 <td><ul><li>Public: set to true</li><li>Message of the day: hi to @everyone hello</li></ul></td></tr>
 </tbody></table>
 </body>

@@ -589,7 +589,9 @@ describe("in-app notifications", () => {
     await app.ctx.notifications.idle();
     const read = async () =>
       (await call(app, owner, "GET", "/api/v1/notifications")).body;
-    expect(await read()).toContain(`By ${gone.email}, `);
+    // The display name, never the e-mail (Gate 2 N19).
+    expect(await read()).toContain(`By ${gone.name}, `);
+    expect(await read()).not.toContain(gone.email);
     const stored = app.ctx.store.sqlite
       .prepare("SELECT actor, lines FROM notification_inbox")
       .all() as { actor: string | null; lines: string }[];

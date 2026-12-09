@@ -89,7 +89,8 @@ const maxPlayers = async () => {
 function scheduleChangeSets(): number {
   const row = t.app.ctx.store.sqlite
     .prepare(
-      "SELECT count(*) AS n FROM change_sets WHERE cause = 'schedule' AND server_id = ?",
+      // A run (schedule) and a revert (schedule_revert, Gate 2 N23).
+      "SELECT count(*) AS n FROM change_sets WHERE cause IN ('schedule', 'schedule_revert') AND server_id = ?",
     )
     .get(t.servers.a) as { n: number };
   return row.n;
@@ -149,8 +150,24 @@ describe("run-at schedules", () => {
       "schedule.run",
       "schedule.reverted",
     ]);
+    // Gate 2 N23: the revert's change set has its own cause.
+    const causes = t.app.ctx.store.sqlite
+      .prepare(
+        "SELECT cause FROM change_sets WHERE server_id = ? AND cause LIKE 'schedule%' ORDER BY created_at",
+      )
+      .all(t.servers.a) as { cause: string }[];
+    expect(causes.map((row) => row.cause)).toEqual([
+      "schedule",
+      "schedule_revert",
+    ]);
+    const revertSet = (events[1]?.data as { changeSetId?: string }).changeSetId;
+    const shown = await apiOf(t.app, t.owner).get(
+      `/api/v1/change-sets/${revertSet ?? ""}`,
+    );
+    expect(shown.json<{ cause: string }>().cause).toBe("schedule_revert");
     // The run acts as its author; the activity API shows the author's label.
-    expect(events[0]?.actor).toBe(t.owner.email);
+    // The display name, never the e-mail (Gate 2 N19).
+    expect(events[0]?.actor).toBe("Owner");
     expect(events[0]?.data).toMatchObject({
       scheduleId: made.id,
       result: "applied",

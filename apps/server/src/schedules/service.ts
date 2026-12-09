@@ -622,6 +622,7 @@ export class ScheduleService {
         row,
         JSON.parse(text) as SettingEdit[],
         false,
+        "schedule_revert",
       );
       ({ result, changeSetId, error } = outcome);
     }
@@ -663,7 +664,8 @@ export class ScheduleService {
   }
 
   /**
-   * Makes and applies one change set of cause schedule. With remember, the
+   * Makes and applies one change set of cause schedule (a revert:
+   * schedule_revert, Gate 2 N23). With remember, the
    * values the files hold now for the edited settings are returned, so the
    * revert can write them back; a setting the files do not hold has no value
    * to go back to and is left out.
@@ -672,6 +674,7 @@ export class ScheduleService {
     row: ScheduleRow,
     edits: readonly SettingEdit[],
     remember: boolean,
+    cause: "schedule" | "schedule_revert" = "schedule",
   ): Promise<{
     result: RunResult;
     changeSetId: string | null;
@@ -703,7 +706,7 @@ export class ScheduleService {
         server,
         { edits },
         row.author,
-        "schedule",
+        cause,
       );
       changeSetId = draft.id;
       const runHooks = row.runHooks as RunHooks;
