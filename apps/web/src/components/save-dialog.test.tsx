@@ -129,6 +129,7 @@ function dialog(
   props: {
     onApplied?: (c: ChangeSet) => void;
     stoppedOnlyFiles?: string[];
+    fileName?: (fileId: string) => string;
   } = {},
 ) {
   return renderWithProviders(
@@ -136,6 +137,7 @@ function dialog(
       slug="home"
       changeSet={changeSet(overrides)}
       stoppedOnlyFiles={props.stoppedOnlyFiles}
+      fileName={props.fileName}
       onClose={() => {
         /* not used here */
       }}
@@ -160,6 +162,59 @@ describe("SaveDialog", () => {
     ).toBeTruthy();
     expect(screen.getByText("A restart is needed for this file.")).toBeTruthy();
     expect(screen.getByText("settings")).toBeTruthy();
+  });
+
+  // Gate 2 H1-b: the headings name the file, never the pack's file id.
+  const NAMES = (fileId: string) =>
+    fileId === "settings" ? "PalWorldSettings.ini" : `${fileId}.txt`;
+
+  it("heads the text diff with the file name, as written (H1-b)", () => {
+    stubFetch(() => ({ status: 404, body: { error: "not_found" } }));
+    dialog({}, { fileName: NAMES });
+    const heading = screen.getByText("PalWorldSettings.ini");
+    expect(heading.className).not.toContain("uppercase");
+    expect(screen.queryByText("settings")).toBeNull();
+  });
+
+  it("heads both kinds of conflict with the file name (H1-b)", () => {
+    stubFetch(() => ({ status: 404, body: { error: "not_found" } }));
+    dialog(
+      {
+        status: "conflict",
+        conflict: {
+          files: [
+            {
+              kind: "settings",
+              fileId: "settings",
+              settings: [
+                {
+                  settingKey: "expRate",
+                  label: "Exp rate",
+                  base: 1,
+                  ours: 2,
+                  theirs: 3,
+                },
+              ],
+            },
+            {
+              kind: "text",
+              fileId: "launch",
+              conflicts: 2,
+              ours: "",
+              theirs: "",
+            },
+          ],
+        },
+      },
+      { fileName: NAMES },
+    );
+    expect(screen.getAllByText("PalWorldSettings.ini").length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.getByText("launch.txt")).toBeTruthy();
+    expect(screen.queryByText("launch")).toBeNull();
+    // Neither conflict heading, nor the diff heading, shows a pack id.
+    expect(screen.queryByText("settings")).toBeNull();
   });
 
   it("applies with Save only and invalidates the settings", async () => {

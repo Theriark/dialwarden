@@ -5,6 +5,7 @@
 // secret fields, and unknown keys shown as unknown and kept. Saving goes
 // through a change set (contract C5) and the save dialog.
 /* eslint-disable security/detect-object-injection -- the keys are the pack's setting keys and the server's own JSON answer, never free-form input */
+import { settingsFileName } from "../lib/file-name";
 import { ValueWordsProvider } from "../lib/value-words";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -522,6 +523,7 @@ function ServerSettingsView({ slug }: { slug: string }) {
           slug={slug}
           changeSet={changeSet}
           fileLanguage={fileLanguage}
+          fileName={(fileId) => settingsFileName(settings.data?.files, fileId)}
           stoppedOnlyFiles={stoppedOnlyFiles}
           onClose={() => {
             setChangeSet(null);

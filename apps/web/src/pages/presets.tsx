@@ -5,6 +5,7 @@
 // renders the upgrade hint. The presets endpoints are not part of P4: this
 // page is built against the contract Delivery hands the small Backend task,
 // and while the server answers 404 it shows its designed state.
+import { packFileName } from "../lib/file-name";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layers, Plus, Server as ServerIcon, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -512,6 +513,15 @@ export function PresetsPage() {
             slug={changeSet.serverId}
             changeSet={changeSet}
             stoppedOnlyFiles={stoppedOnlyFiles}
+            fileName={(fileId) =>
+              packFileName(
+                (appliedMeta.data?.files ?? []) as PackFile[],
+                servers.data?.items.find(
+                  (server) => server.id === changeSet.serverId,
+                )?.os,
+                fileId,
+              )
+            }
             notice={skippedSentence(
               applySkipped,
               labelOf((appliedMeta.data?.settings ?? []) as Setting[]),

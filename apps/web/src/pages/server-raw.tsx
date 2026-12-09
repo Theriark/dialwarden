@@ -3,6 +3,7 @@
 // set with the same save dialog (contract C5). Raw files are the owner's
 // and an admin's (the server allows both, P10-E walk F5), so everyone else
 // sees the designed owner-and-admin state.
+import { settingsFileName } from "../lib/file-name";
 import type { Setting } from "@dialwarden/packs-schema";
 import { ValueWordsProvider } from "../lib/value-words";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -269,6 +270,7 @@ function ServerRawView({ slug }: { slug: string }) {
           slug={slug}
           changeSet={changeSet}
           fileLanguage={fileLanguage}
+          fileName={(fileId) => settingsFileName(settings.data?.files, fileId)}
           stoppedOnlyFiles={stoppedOnlyFiles}
           onClose={() => {
             setChangeSet(null);

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   apiOf,
   editOutside,
+  fileText,
   history,
   PALWORLD_SETTINGS,
 } from "../../test/servers.js";
@@ -129,5 +130,69 @@ describe("whole-file chips in History (H1)", () => {
     const files = semantic.filter((chip) => chip.settingKey === null);
     expect(files.length).toBeGreaterThan(0);
     for (const chip of files) expect(chip.label).not.toBe(chip.fileId);
+  });
+
+  // #59 T1 S5: a raw save that changes text outside every known setting
+  // stores a "lines" chip named by the file.
+  it("names the lines chip of a raw save by the file", async () => {
+    const api = apiOf(t.app, t.owner);
+    const text = await fileText(t.servers.rootA, PALWORLD_SETTINGS);
+    const made = await api.post(`/api/v1/servers/${t.servers.a}/change-sets`, {
+      patches: [
+        {
+          fileId: "settings",
+          text: text.replace(
+            "SyntheticFutureOption=7",
+            "SyntheticFutureOption=9",
+          ),
+        },
+      ],
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = made.json<{ id: string }>().id;
+    const row = t.app.ctx.store.sqlite
+      .prepare("SELECT diff FROM change_sets WHERE id = ?")
+      .get(id) as { diff: string };
+    const stored = (JSON.parse(row.diff) as { semantic: Chip[] }).semantic;
+    expect(stored).toEqual([
+      expect.objectContaining({
+        kind: "lines",
+        fileId: "settings",
+        label: "PalWorldSettings.ini",
+      }),
+    ]);
+  });
+
+  // #59 T1 F2: a server whose pack this image no longer ships keeps the
+  // stored label, and History still answers.
+  it("keeps the stored label when the server's pack is gone", async () => {
+    const api = apiOf(t.app, t.owner);
+    const row = t.app.ctx.store.sqlite
+      .prepare(
+        "SELECT id, diff FROM change_sets WHERE server_id = ? AND cause = 'import'",
+      )
+      .get(t.servers.a) as { id: string; diff: string };
+    const diff = JSON.parse(row.diff) as { semantic: Chip[] };
+    const old = {
+      ...diff,
+      semantic: diff.semantic.map((chip) =>
+        chip.settingKey === null ? { ...chip, label: chip.fileId } : chip,
+      ),
+    };
+    t.app.ctx.store.sqlite
+      .prepare("UPDATE change_sets SET diff = ? WHERE id = ?")
+      .run(JSON.stringify(old), row.id);
+    t.app.ctx.store.sqlite
+      .prepare("UPDATE servers SET pack_id = 'retired-pack' WHERE id = ?")
+      .run(t.servers.a);
+    const response = await api.get(`/api/v1/servers/${t.servers.a}/history`);
+    expect(response.statusCode, response.body).toBe(200);
+    const entries = response.json<{
+      entries: { changeSetId: string; chips: FileChip[] }[];
+    }>().entries;
+    const entry = entries.find((item) => item.changeSetId === row.id);
+    const chips = fileChips(entry === undefined ? [] : [entry]);
+    expect(chips.length).toBeGreaterThan(0);
+    for (const chip of chips) expect(chip.label).toBe(chip.fileId);
   });
 });

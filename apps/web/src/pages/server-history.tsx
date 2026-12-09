@@ -4,6 +4,7 @@
 // the files back (POST /api/v1/snapshots/:id/restore, contract C5). On Free
 // the five most recent versions are visible; the older ones are kept and
 // visible on Paid.
+import { packFileName } from "../lib/file-name";
 import type { Setting } from "@dialwarden/packs-schema";
 import { ValueWordsProvider } from "../lib/value-words";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -277,10 +278,13 @@ export function secretsRestoredWords(count: number): string {
 export function PendingList({
   slug,
   access,
+  fileName = (fileId) => fileId,
 }: {
   slug: string;
   /** The server's word on this caller's grant; a read grant runs nothing. */
   access?: ServerAccess | undefined;
+  /** A file's name ("server.cfg"), not its pack id (Gate 2 H1-b). */
+  fileName?: ((fileId: string) => string) | undefined;
 }) {
   const pending = useQuery(pendingQuery(slug));
   const hooks = useQuery(hooksQuery(slug));
@@ -372,7 +376,7 @@ export function PendingList({
                       key={part.fileId}
                       className="inline-flex items-center rounded-full border border-info/40 bg-info-soft px-2 py-0.5 text-xs font-medium text-info"
                     >
-                      {part.fileId}: text edited
+                      {fileName(part.fileId)}: text edited
                     </li>
                   ))
                 : null}
@@ -649,7 +653,17 @@ export function ServerHistoryPage() {
         </div>
       ) : null}
       <div className="mb-6 empty:hidden">
-        <PendingList slug={slug} access={access} />
+        <PendingList
+          slug={slug}
+          access={access}
+          fileName={(fileId) =>
+            packFileName(
+              (meta.data?.files ?? []) as PackFile[],
+              server.data?.os ?? undefined,
+              fileId,
+            )
+          }
+        />
       </div>
       <div className="mb-6">
         <DriftCard slug={slug} />

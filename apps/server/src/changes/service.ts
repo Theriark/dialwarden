@@ -581,8 +581,9 @@ export class ChangeSetService {
   /** The view of one change set; the author id shows as its label (D7). */
   #view(row: ChangeSetRow): ChangeSetView {
     const view = viewOf(row, (id) => actorLabel(this.#store, id));
-    const server = this.#servers.get(row.serverId);
-    if (server === null) return view;
+    // A change set's server always exists: deleting a server deletes its
+    // change sets (ON DELETE CASCADE, foreign keys on), #59 T1 F3.
+    const server = this.#servers.require(row.serverId);
     const semantic = this.#named(server, view.diff.semantic);
     return { ...view, diff: { ...view.diff, semantic } };
   }
