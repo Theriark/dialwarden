@@ -223,6 +223,13 @@ describe("the display name of an OIDC account (N19-A)", () => {
     expect(activity.body).not.toContain("sso.user@corp.example");
   });
 
+  it("prefers name over preferred_username when both are sent (R2)", async () => {
+    await signIn({
+      claims: { name: "Sam Sso", preferred_username: "ssouser" },
+    });
+    expect(nameOf()).toBe("Sam Sso");
+  });
+
   it("takes preferred_username, then given and family name", async () => {
     await signIn({
       claims: { name: undefined, preferred_username: "ssouser" },
