@@ -277,6 +277,33 @@ describe("BackupPage", () => {
     expect(screen.queryByText(/Every day at/)).toBeNull();
   });
 
+  it("the empty state names the schedule when one exists", async () => {
+    answers(world());
+    renderBackups();
+    await screen.findByText("No backups yet");
+    await screen.findByText(
+      "The first one runs on the schedule above, or now with Run now.",
+    );
+    expect(screen.queryByText("Run now takes the first one.")).toBeNull();
+  });
+
+  it("the empty state names only Run now when nothing is scheduled", async () => {
+    const state = world();
+    state.status = {
+      ...systemStatus,
+      backups: {
+        ...systemStatus.backups,
+        nextRun: null,
+        schedule: "2000-01-01T00:00:00",
+      },
+    };
+    answers(state);
+    renderBackups();
+    await screen.findByText("No backups yet");
+    await screen.findByText("Run now takes the first one.");
+    expect(screen.queryByText(/runs on the schedule above/)).toBeNull();
+  });
+
   it("removes the key banner once the owner acknowledges it", async () => {
     answers(world());
     renderBackups();
