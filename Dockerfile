@@ -50,26 +50,28 @@ ARG FEATURE_BASELINE_EPOCH
 ENV NODE_ENV=production
 RUN test -n "${SOURCE_DATE_EPOCH}" && test -n "${FEATURE_BASELINE_EPOCH}" \
  || { echo "SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH are required" >&2; exit 1; }
-# The base image still ships zlib1g, libpam, glibc (libc6, libc-bin) and
-# util-linux without the bookworm-security fixes for CVE-2026-85091,
-# CVE-2025-6020, CVE-2026-136270 and CVE-2026-53613/CVE-2026-53615 (grype
-# gate, ci.yml SBOM job): upgrade only those packages, unpinned, so a newer
+# The base image still ships zlib1g, libpam, glibc (libc6, libc-bin),
+# util-linux and libzstd1 without the bookworm-security fixes for
+# CVE-2026-85091, CVE-2025-6020, CVE-2026-136270, CVE-2026-53613/CVE-2026-53615
+# and CVE-2026-124851 (libzstd1, DLA-4946-1) (grype gate, ci.yml SBOM job): upgrade only those packages, unpinned, so a newer
 # security release is taken as it lands, then refuse a build below the fixed
 # versions. The util-linux list is the binary packages the base installs, so
 # --only-upgrade adds nothing; the floor covers util-linux and the shared
 # libraries the app can load.
-# Remove this step once the node:24-slim digest above carries all four fixes.
+# Remove this step once the node:24-slim digest above carries all five fixes.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade \
       zlib1g libpam0g libpam-modules libpam-modules-bin libpam-runtime \
       libc6 libc-bin \
       util-linux util-linux-extra bsdutils mount \
       libblkid1 libmount1 libsmartcols1 libuuid1 \
+      libzstd1 \
  && zlib="$(dpkg-query -W -f='${Version}' zlib1g)" \
  && pam="$(dpkg-query -W -f='${Version}' libpam0g)" \
  && libc="$(dpkg-query -W -f='${Version}' libc6)" \
  && libcbin="$(dpkg-query -W -f='${Version}' libc-bin)" \
- && echo "zlib1g ${zlib}, libpam0g ${pam}, libc6 ${libc}, libc-bin ${libcbin}" \
+ && zstd="$(dpkg-query -W -f='${Version}' libzstd1)" \
+ && echo "zlib1g ${zlib}, libpam0g ${pam}, libc6 ${libc}, libc-bin ${libcbin}, libzstd1 ${zstd}" \
  && { dpkg --compare-versions "${zlib}" ge '1:1.2.13.dfsg-1+deb12u1' \
       || { echo "zlib1g ${zlib} is below 1:1.2.13.dfsg-1+deb12u1" >&2; exit 1; }; } \
  && { dpkg --compare-versions "${pam}" ge '1.5.2-6+deb12u3' \
@@ -78,6 +80,8 @@ RUN apt-get update \
       || { echo "libc6 ${libc} is below 2.36-9+deb12u15" >&2; exit 1; }; } \
  && { dpkg --compare-versions "${libcbin}" ge '2.36-9+deb12u15' \
       || { echo "libc-bin ${libcbin} is below 2.36-9+deb12u15" >&2; exit 1; }; } \
+ && { dpkg --compare-versions "${zstd}" ge '1.5.4+dfsg2-5+deb12u1' \
+      || { echo "libzstd1 ${zstd} is below 1.5.4+dfsg2-5+deb12u1" >&2; exit 1; }; } \
  && for pkg in util-linux libblkid1 libmount1 libuuid1 libsmartcols1; do \
       ver="$(dpkg-query -W -f='${Version}' "${pkg}")" \
       && echo "${pkg} ${ver}" \

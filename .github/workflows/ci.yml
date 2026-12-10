@@ -53,6 +53,11 @@ concurrency:
 env:
   NODE_VERSION: "24"
   IMAGE_NAME: dialwarden
+  IMAGE: ghcr.io/theriark/dialwarden
+  # "true" only on a merge to development with deployment enabled: job 4 then
+  # pushes the one build of the commit, the SBOM job scans it and Deploy
+  # Development deploys it. Otherwise nothing is pushed (pull requests never).
+  PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && vars.DEPLOY_DEVELOPMENT_ENABLED == 'true' }}
   # "true": no check may skip; any result other than success fails the gate.
   # "false": skips are tolerated only while no application file exists.
   STRICT: "true"
@@ -402,11 +407,28 @@ jobs:
 
   docker-build:
     name: 4 - multi-arch image build, non-root, health smoke
-    # Built for linux/amd64 and linux/arm64 with SOURCE_DATE_EPOCH, never pushed here.
+    # The ONLY image build of a commit (docs/ci-cd.md, "build once, deploy the
+    # digest"). With PUBLISH (a merge to development with deployment enabled)
+    # the multi-arch index is pushed to GHCR as sha-<commit>, and the checks
+    # below run on that pushed index, pulled by digest per architecture; the
+    # SBOM job scans it and Deploy Development deploys it without building.
+    # Otherwise (pull requests, manual runs) the same build is loaded into the
+    # runner's Docker for the same checks and never pushed.
     needs: detect
     if: needs.detect.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      # Used only with PUBLISH: the login and the push are skipped otherwise. A
+      # pull request from a fork gets a read-only token whatever is asked here.
+      packages: write
+    outputs:
+      # Empty unless PUBLISH: the pushed index and the per-arch manifests the
+      # checks of this job ran on. Deploy Development deploys only these.
+      digest: ${{ steps.tested.outputs.digest }}
+      digest-amd64: ${{ steps.tested.outputs.amd64 }}
+      digest-arm64: ${{ steps.tested.outputs.arm64 }}
     env:
       # The exact Node.js of the base image pinned in both Dockerfile FROM lines
       # (DIAL-22). A digest bump changes both together, or this job fails.
@@ -416,6 +438,11 @@ jobs:
         with:
           # Tags are needed for the feature baseline (feature_baseline.sh).
           fetch-depth: 0
+          # The token may carry packages: write; keep it out of .git/config.
+          persist-credentials: false
+      - name: Self-test of the digest guard of Deploy Development
+        shell: bash
+        run: bash .github/scripts/image_digest_test.sh
       - id: epoch
         shell: bash
         run: |
@@ -431,7 +458,77 @@ jobs:
           echo "baseline_date=$(date -u -d "@${baseline}" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - name: Build both architectures
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build both architectures once and push the index (merge to development)
+        id: push
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          # Only the source SHA tag is pushed (never latest); every later step,
+          # Development, Stage and the release use the digest. Timestamps come
+          # from the commit (SOURCE_DATE_EPOCH, rewrite-timestamp).
+          outputs: type=registry,rewrite-timestamp=true
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
+          provenance: false
+          build-args: |
+            REVISION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+            FEATURE_BASELINE_EPOCH=${{ steps.epoch.outputs.baseline }}
+          labels: |
+            org.opencontainers.image.title=Dialwarden
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
+            org.opencontainers.image.licenses=LicenseRef-FCL-1.0-MIT
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Pull the pushed index by digest, one manifest per architecture
+        id: tested
+        if: env.PUBLISH == 'true'
+        shell: bash
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the push produced no valid digest"; exit 1; }
+          tagged="$(docker buildx imagetools inspect "${IMAGE}:sha-${GITHUB_SHA}" --format '{{.Manifest.Digest}}')"
+          [[ "${tagged}" == "${DIGEST}" ]] || { echo "::error::${IMAGE}:sha-${GITHUB_SHA} is ${tagged}, not the pushed ${DIGEST}"; exit 1; }
+          index="${RUNNER_TEMP}/index.json"
+          docker buildx imagetools inspect --raw "${IMAGE}@${DIGEST}" > "${index}"
+          found="$(bash .github/scripts/image_digest.sh platforms "${index}")"
+          amd64="$(sed -n 's/^amd64=//p' <<<"${found}")"
+          arm64="$(sed -n 's/^arm64=//p' <<<"${found}")"
+          # The checks below use the local names ${IMAGE_NAME}:ci and :ci-arm64;
+          # here they name exactly the pushed per-arch manifests.
+          docker pull --platform linux/amd64 "${IMAGE}@${amd64}"
+          docker pull --platform linux/arm64 "${IMAGE}@${arm64}"
+          docker tag "${IMAGE}@${amd64}" "${IMAGE_NAME}:ci"
+          docker tag "${IMAGE}@${arm64}" "${IMAGE_NAME}:ci-arm64"
+          for pair in "ci ${amd64}" "ci-arm64 ${arm64}"; do
+            read -r tag manifest <<<"${pair}"
+            docker image inspect "${IMAGE_NAME}:${tag}" --format '{{json .RepoDigests}}' |
+              jq -e --arg ref "${IMAGE}@${manifest}" 'index($ref) != null' >/dev/null ||
+              { echo "::error::${IMAGE_NAME}:${tag} is not ${IMAGE}@${manifest}"; exit 1; }
+          done
+          {
+            echo "digest=${DIGEST}"
+            echo "amd64=${amd64}"
+            echo "arm64=${arm64}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Testing ${IMAGE}@${DIGEST}"
+          echo "  linux/amd64 ${IMAGE}@${amd64}"
+          echo "  linux/arm64 ${IMAGE}@${arm64}"
+      - name: Build both architectures (no push)
+        if: env.PUBLISH != 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         env:
           SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
@@ -444,9 +541,16 @@ jobs:
             REVISION=${{ github.sha }}
             SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
             FEATURE_BASELINE_EPOCH=${{ steps.epoch.outputs.baseline }}
+          labels: |
+            org.opencontainers.image.title=Dialwarden
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
+            org.opencontainers.image.licenses=LicenseRef-FCL-1.0-MIT
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Load the amd64 image for the checks
+      - name: Load the amd64 image for the checks (no push)
+        if: env.PUBLISH != 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         env:
           SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
@@ -461,8 +565,15 @@ jobs:
             REVISION=${{ github.sha }}
             SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
             FEATURE_BASELINE_EPOCH=${{ steps.epoch.outputs.baseline }}
+          labels: |
+            org.opencontainers.image.title=Dialwarden
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
+            org.opencontainers.image.licenses=LicenseRef-FCL-1.0-MIT
           cache-from: type=gha
-      - name: Load the arm64 image for the Node version check
+      - name: Load the arm64 image for the checks (no push)
+        if: env.PUBLISH != 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         env:
           SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
@@ -477,7 +588,28 @@ jobs:
             REVISION=${{ github.sha }}
             SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
             FEATURE_BASELINE_EPOCH=${{ steps.epoch.outputs.baseline }}
+          labels: |
+            org.opencontainers.image.title=Dialwarden
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
+            org.opencontainers.image.licenses=LicenseRef-FCL-1.0-MIT
           cache-from: type=gha
+      - name: Both images must carry the revision and created labels
+        shell: bash
+        env:
+          CREATED: ${{ steps.epoch.outputs.created }}
+        run: |
+          set -euo pipefail
+          # Promote - Stage and Release read the commit from the revision label.
+          for tag in ci ci-arm64; do
+            labels="$(docker image inspect "${IMAGE_NAME}:${tag}" --format '{{json .Config.Labels}}')"
+            revision="$(jq -r '."org.opencontainers.image.revision" // empty' <<<"${labels}")"
+            label_created="$(jq -r '."org.opencontainers.image.created" // empty' <<<"${labels}")"
+            [[ "${revision}" == "${GITHUB_SHA}" ]] || { echo "::error::${tag}: revision label '${revision}', not ${GITHUB_SHA}"; exit 1; }
+            [[ "${label_created}" == "${CREATED}" ]] || { echo "::error::${tag}: created label '${label_created}', not ${CREATED}"; exit 1; }
+            echo "${IMAGE_NAME}:${tag}: image $(docker image inspect "${IMAGE_NAME}:${tag}" --format '{{.Id}}'), revision ${revision}"
+          done
       - name: Built image must run exactly NODE_EXPECTED on amd64 and arm64
         shell: bash
         run: |
@@ -617,28 +749,81 @@ jobs:
             echo "- Content-Security-Policy of /: \`${csp}\`"
           } >> "${GITHUB_STEP_SUMMARY}"
           docker rm -f smoke smoke-port >/dev/null
+      - name: Record the images the checks ran on
+        shell: bash
+        env:
+          DIGEST: ${{ steps.tested.outputs.digest }}
+          AMD64: ${{ steps.tested.outputs.amd64 }}
+          ARM64: ${{ steps.tested.outputs.arm64 }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Images under test"
+            echo
+            if [[ "${PUBLISH}" == "true" ]]; then
+              echo "- Pushed and tested: \`${IMAGE}@${DIGEST}\` (tag \`sha-${GITHUB_SHA}\`)"
+              echo "- linux/amd64: \`${IMAGE}@${AMD64}\`"
+              echo "- linux/arm64: \`${IMAGE}@${ARM64}\`"
+            else
+              echo "- Built locally, not pushed (PUBLISH=${PUBLISH})"
+              echo "- linux/amd64 image: \`$(docker image inspect "${IMAGE_NAME}:ci" --format '{{.Id}}')\`"
+              echo "- linux/arm64 image: \`$(docker image inspect "${IMAGE_NAME}:ci-arm64" --format '{{.Id}}')\`"
+            fi
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
 
   sbom:
     name: SBOM - syft on the image, grype scan
     # SPDX SBOM of the amd64 image and a vulnerability scan of every package in it,
-    # OS layer included. Fails on a high or critical finding that has a fix.
+    # OS layer included. Fails on a high or critical finding that has a fix. With
+    # PUBLISH it scans the index job 4 pushed and tested (by digest, no build);
+    # otherwise it loads the same build from the cache.
     needs: [detect, docker-build]
     if: needs.detect.outputs.docker == 'true' && needs.docker-build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      # The index digest this job scanned (empty unless PUBLISH).
+      scanned: ${{ steps.target.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - id: target
+        shell: bash
+        env:
+          DIGEST: ${{ needs.docker-build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [[ "${PUBLISH}" == "true" ]]; then
+            [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::job 4 reported no tested digest"; exit 1; }
+            { echo "image=${IMAGE}@${DIGEST}"; echo "digest=${DIGEST}"; } >> "$GITHUB_OUTPUT"
+            echo "Scanning ${IMAGE}@${DIGEST} (linux/amd64), the index job 4 pushed and tested"
+          else
+            echo "image=${IMAGE_NAME}:sbom" >> "$GITHUB_OUTPUT"
+          fi
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - id: epoch
+        if: env.PUBLISH != 'true'
         shell: bash
         run: |
           set -euo pipefail
           epoch="$(git log -1 --format=%ct HEAD)"
           echo "epoch=${epoch}" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u -d "@${epoch}" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           echo "baseline=$(SOURCE_DATE_EPOCH="${epoch}" bash .github/scripts/feature_baseline.sh)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - if: env.PUBLISH != 'true'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - if: env.PUBLISH != 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         env:
           SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
         with:
@@ -652,16 +837,27 @@ jobs:
             REVISION=${{ github.sha }}
             SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
             FEATURE_BASELINE_EPOCH=${{ steps.epoch.outputs.baseline }}
+          labels: |
+            org.opencontainers.image.title=Dialwarden
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
+            org.opencontainers.image.licenses=LicenseRef-FCL-1.0-MIT
           cache-from: type=gha
       - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        env:
+          # The amd64 manifest of the index, as before; named, not left to syft.
+          SYFT_PLATFORM: linux/amd64
         with:
-          image: ${{ env.IMAGE_NAME }}:sbom
+          image: ${{ steps.target.outputs.image }}
           format: spdx-json
           output-file: sbom.spdx.json
           upload-artifact: false
           upload-release-assets: false
       - name: Check the SBOM and record the base images
         shell: bash
+        env:
+          IMAGE_REF: ${{ steps.target.outputs.image }}
         run: |
           set -euo pipefail
           jq -e '.spdxVersion and (.packages | length > 0)' sbom.spdx.json >/dev/null || {
@@ -674,6 +870,7 @@ jobs:
             echo
             echo "- Artefact: sbom.spdx.json (SPDX JSON from syft), ${packages} packages"
             echo "- Source commit: ${GITHUB_SHA}"
+            echo "- Scanned image: ${IMAGE_REF} (linux/amd64)"
             echo "- Base images, pinned by digest in the Dockerfile:"
             grep -E '^FROM ' Dockerfile | awk '{print "  - " $2}'
           } >> "${GITHUB_STEP_SUMMARY}"
@@ -788,13 +985,16 @@ jobs:
     # Only a merge (push) to development, and only after the whole gate succeeded.
     # Also gated on the repository variable DEPLOY_DEVELOPMENT_ENABLED, which the
     # setup broker sets when it prepares the Development runtime (dokploy_prepare):
-    # until then a merge deploys nothing and pushes no image.
-    needs: gate
+    # until then a merge deploys nothing and pushes no image (PUBLISH is false).
+    # This job builds nothing: it deploys the index job 4 pushed and tested, after
+    # the guard proves that is what the registry serves under sha-<commit>.
+    # Promote - Stage looks for this job by its name.
+    needs: [gate, docker-build, sbom]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/development' &&
       vars.DEPLOY_DEVELOPMENT_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     environment: development
     permissions:
       contents: read
@@ -802,7 +1002,6 @@ jobs:
       # Keyless cosign signature with the GitHub OIDC identity of this workflow.
       id-token: write
     env:
-      IMAGE: ghcr.io/theriark/dialwarden
       SOURCE_SHA: ${{ github.sha }}
       # Registered for this product by the setup broker (github_repo_status).
       DEV_APPLICATION_ID: "oOeHOxSOBdf80di9Fu-Bv"
@@ -819,66 +1018,47 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
-      - id: epoch
-        shell: bash
-        run: |
-          set -euo pipefail
-          epoch="$(git log -1 --format=%ct HEAD)"
-          echo "epoch=${epoch}" >> "$GITHUB_OUTPUT"
-          echo "created=$(date -u -d "@${epoch}" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-          echo "baseline=$(SOURCE_DATE_EPOCH="${epoch}" bash .github/scripts/feature_baseline.sh)" >> "$GITHUB_OUTPUT"
+          persist-credentials: false
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        env:
-          SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          # Built once. Only the source SHA tag is pushed (never latest); every later
-          # step, Stage and the release use this digest. Timestamps come from the
-          # commit (SOURCE_DATE_EPOCH, rewrite-timestamp) so the build is repeatable.
-          outputs: type=registry,rewrite-timestamp=true
-          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
-          provenance: false
-          build-args: |
-            REVISION=${{ github.sha }}
-            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
-            FEATURE_BASELINE_EPOCH=${{ steps.epoch.outputs.baseline }}
-          labels: |
-            org.opencontainers.image.title=Dialwarden
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
-            org.opencontainers.image.licenses=LicenseRef-FCL-1.0-MIT
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Require a valid digest
+      - name: Guard - deploy only the index job 4 pushed and tested
+        id: guard
         shell: bash
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          TESTED_INDEX: ${{ needs.docker-build.outputs.digest }}
+          TESTED_AMD64: ${{ needs.docker-build.outputs.digest-amd64 }}
+          TESTED_ARM64: ${{ needs.docker-build.outputs.digest-arm64 }}
+          SCANNED_DIGEST: ${{ needs.sbom.outputs.scanned }}
         run: |
           set -euo pipefail
-          [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::build produced no valid digest"; exit 1; }
-      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+          # The digest to deploy is what the registry serves under sha-<commit>
+          # now (the tag Promote - Stage and Release check), read again here, not
+          # copied from job 4. The index is then read by that digest and its
+          # per-arch manifests compared with the ones job 4 pulled and tested.
+          DEPLOY_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:sha-${SOURCE_SHA}" --format '{{.Manifest.Digest}}')"
+          export DEPLOY_DIGEST INDEX_DIGEST="${DEPLOY_DIGEST}"
+          index="${RUNNER_TEMP}/index.json"
+          docker buildx imagetools inspect --raw "${IMAGE}@${DEPLOY_DIGEST}" > "${index}"
+          bash .github/scripts/image_digest.sh guard "${index}"
+          # Promote - Stage and Release read the commit from this label.
+          revision="$(docker buildx imagetools inspect "${IMAGE}@${DEPLOY_DIGEST}" --format '{{json .Image}}' | jq -r '
+              (if has("config") then .config else ([.[]] | first | .config) end)
+              | .Labels["org.opencontainers.image.revision"] // empty')"
+          [[ "${revision}" == "${SOURCE_SHA}" ]] || { echo "::error::${IMAGE}@${DEPLOY_DIGEST} revision label is '${revision}', not ${SOURCE_SHA}"; exit 1; }
+          echo "digest=${DEPLOY_DIGEST}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
-          format: spdx-json
-          output-file: sbom.spdx.json
-          upload-artifact: false
-          upload-release-assets: false
+          # The SBOM the SBOM job made of this same index (the guard checked it).
+          name: sbom.spdx.json
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
       - name: Sign the digest and attach the SBOM (cosign keyless)
         shell: bash
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.guard.outputs.digest }}
         run: |
           set -euo pipefail
           ref="${IMAGE}@${DIGEST}"
@@ -899,7 +1079,7 @@ jobs:
         with:
           application-id: ${{ env.DEV_APPLICATION_ID }}
           expected-host: ${{ env.DEV_HOST }}
-          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          image: ${{ env.IMAGE }}@${{ steps.guard.outputs.digest }}
           health-url: https://${{ env.DEV_HOST }}/healthz
           expected-revision: ${{ github.sha }}
           title: Development ${{ github.sha }}
@@ -910,19 +1090,21 @@ jobs:
       - name: Record immutable Development result
         shell: bash
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.guard.outputs.digest }}
+          TESTED_AMD64: ${{ needs.docker-build.outputs.digest-amd64 }}
+          TESTED_ARM64: ${{ needs.docker-build.outputs.digest-arm64 }}
           PREVIOUS: ${{ steps.deploy.outputs.previous-image }}
-          CREATED: ${{ steps.epoch.outputs.created }}
         run: |
           set -euo pipefail
           {
             echo "## dialwarden deployed to Development"
             echo
-            echo "- Source commit: \`${SOURCE_SHA}\` (build date ${CREATED}, SOURCE_DATE_EPOCH)"
-            echo "- Immutable image: \`${IMAGE}@${DIGEST}\` (linux/amd64 and linux/arm64, cosign signed, SBOM attested)"
+            echo "- Source commit: \`${SOURCE_SHA}\`"
+            echo "- Immutable image: \`${IMAGE}@${DIGEST}\` (cosign signed, SBOM attested), the index job 4 built once and tested"
+            echo "- Tested per-arch manifests: linux/amd64 \`${TESTED_AMD64}\`, linux/arm64 \`${TESTED_ARM64}\`"
             echo "- Previous image (rollback target): \`${PREVIOUS:-none}\`"
             echo "- URL: https://${DEV_HOST}/"
-          } >> "${GITHUB_STEP_SUMMARY}"
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
 
   lock:
     name: Lock - resolve and commit pnpm-lock.yaml
