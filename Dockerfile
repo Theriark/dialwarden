@@ -5,8 +5,11 @@
 # with the web build in /out/public.
 # Runtime stage: node:24-slim with /out, run as UID 10001. Nothing from tools/
 # reaches the runtime stage. Both FROM lines carry the same digest; Dependabot
-# (docker) updates them together.
-FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
+# (docker) updates them together. The digest is the node:24-slim (bookworm)
+# index with Node.js 24.24.0 (DIAL-22); CI job 4 checks `node --version` in the
+# built image on amd64 and arm64 against NODE_EXPECTED in ci.yml, so a digest
+# bump updates NODE_EXPECTED in the same change.
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS build
 ENV CI=true \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     PNPM_HOME=/pnpm \
@@ -35,7 +38,7 @@ RUN --mount=type=cache,id=dialwarden-pnpm-store,target=/pnpm/store \
  && cp LICENSE LICENSING.md THIRD_PARTY_NOTICES /out/ \
  && test -f /out/data/common-passwords.txt
 
-FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runtime
 # The commit, its commit time and the feature baseline (feature_baseline.sh).
 # They go into /app/build-info.json (below), the only place the server reads
 # them in production, so no environment variable can move the dates the
@@ -47,16 +50,21 @@ ARG FEATURE_BASELINE_EPOCH
 ENV NODE_ENV=production
 RUN test -n "${SOURCE_DATE_EPOCH}" && test -n "${FEATURE_BASELINE_EPOCH}" \
  || { echo "SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH are required" >&2; exit 1; }
-# The base image still ships zlib1g, libpam and glibc (libc6, libc-bin)
-# without the bookworm-security fixes for CVE-2026-85091, CVE-2025-6020 and
-# CVE-2026-136270 (grype gate, ci.yml SBOM job): upgrade only those packages,
-# unpinned, so a newer security release is taken as it lands, then refuse a
-# build below the fixed versions.
-# Remove this step once the node:24-slim digest above carries all three fixes.
+# The base image still ships zlib1g, libpam, glibc (libc6, libc-bin) and
+# util-linux without the bookworm-security fixes for CVE-2026-85091,
+# CVE-2025-6020, CVE-2026-136270 and CVE-2026-53613/CVE-2026-53615 (grype
+# gate, ci.yml SBOM job): upgrade only those packages, unpinned, so a newer
+# security release is taken as it lands, then refuse a build below the fixed
+# versions. The util-linux list is the binary packages the base installs, so
+# --only-upgrade adds nothing; the floor covers util-linux and the shared
+# libraries the app can load.
+# Remove this step once the node:24-slim digest above carries all four fixes.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade \
       zlib1g libpam0g libpam-modules libpam-modules-bin libpam-runtime \
       libc6 libc-bin \
+      util-linux util-linux-extra bsdutils mount \
+      libblkid1 libmount1 libsmartcols1 libuuid1 \
  && zlib="$(dpkg-query -W -f='${Version}' zlib1g)" \
  && pam="$(dpkg-query -W -f='${Version}' libpam0g)" \
  && libc="$(dpkg-query -W -f='${Version}' libc6)" \
@@ -70,6 +78,13 @@ RUN apt-get update \
       || { echo "libc6 ${libc} is below 2.36-9+deb12u15" >&2; exit 1; }; } \
  && { dpkg --compare-versions "${libcbin}" ge '2.36-9+deb12u15' \
       || { echo "libc-bin ${libcbin} is below 2.36-9+deb12u15" >&2; exit 1; }; } \
+ && for pkg in util-linux libblkid1 libmount1 libuuid1 libsmartcols1; do \
+      ver="$(dpkg-query -W -f='${Version}' "${pkg}")" \
+      && echo "${pkg} ${ver}" \
+      && { dpkg --compare-versions "${ver}" ge '2.38.1-5+deb12u4' \
+           || { echo "${pkg} ${ver} is below 2.38.1-5+deb12u4" >&2; exit 1; }; } \
+      || exit 1; \
+    done \
  && rm -rf /var/lib/apt/lists/*
 # The app needs neither npm, corepack nor yarn at run time: remove them, and
 # create the two volume folders of deploy/dokploy.json for UID 10001 (a new

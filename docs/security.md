@@ -414,11 +414,16 @@ account's e-mail address.
 
 - Runs as UID 10001, not root. Works with a read-only root file system.
 - No npm, corepack or yarn at run time.
-- The image build upgrades the base image's zlib, libpam and glibc packages
-  to their bookworm-security fixes and fails below these floors: `zlib1g`
-  >= `1:1.2.13.dfsg-1+deb12u1` (CVE-2026-85091), `libpam0g`
-  >= `1.5.2-6+deb12u3` (CVE-2025-6020), and `libc6` and `libc-bin`
-  >= `2.36-9+deb12u15` (CVE-2026-136270).
+- The base image is `node:24-slim` (Debian bookworm, Node.js 24.24.0),
+  pinned by digest; CI checks `node --version` in the built image on amd64
+  and arm64.
+- The image build upgrades the base image's zlib, libpam, glibc and
+  util-linux packages to their bookworm-security fixes and fails below these
+  floors: `zlib1g` >= `1:1.2.13.dfsg-1+deb12u1` (CVE-2026-85091), `libpam0g`
+  >= `1.5.2-6+deb12u3` (CVE-2025-6020), `libc6` and `libc-bin`
+  >= `2.36-9+deb12u15` (CVE-2026-136270), and `util-linux`, `libblkid1`,
+  `libmount1`, `libuuid1` and `libsmartcols1` >= `2.38.1-5+deb12u4`
+  (CVE-2026-53613, CVE-2026-53615).
 - Every image is built in CI for amd64 and arm64, scanned, and signed with
   cosign; see [ci-cd.md](ci-cd.md).
 
