@@ -391,6 +391,92 @@ describe("ProfilePage", () => {
 
 // P10-A X4: the account's own sessions, with the current password asked
 // before any of them ends (X4-R).
+// DIAL-22: every password form on a signed-in screen names the account for
+// password managers with a hidden username field (Chrome: "Password forms
+// should have (optionally hidden) username fields"), and its password
+// fields say whether they take the current or a new password.
+function expectAccountUsername(form: Element, email: string) {
+  const usernames = form.querySelectorAll<HTMLInputElement>(
+    'input[autocomplete="username"]',
+  );
+  expect(usernames).toHaveLength(1);
+  const [username] = usernames;
+  expect(username?.value).toBe(email);
+  expect(username?.readOnly).toBe(true);
+  expect(username?.tabIndex).toBe(-1);
+  expect(username?.getAttribute("aria-hidden")).toBe("true");
+  expect(username?.className).toContain("sr-only");
+  // It comes before the password fields, as a username does.
+  const password = form.querySelector('input[type="password"]');
+  expect(
+    password !== null &&
+      username !== undefined &&
+      (username.compareDocumentPosition(password) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !==
+        0,
+  ).toBe(true);
+}
+
+function autocompleteOf(scope: HTMLElement, label: string): string | null {
+  return fieldIn(scope, label).getAttribute("autocomplete");
+}
+
+describe("password forms name the account", () => {
+  it("gives the password change a hidden username and the right autocomplete", async () => {
+    stubProfile(world());
+    const { container } = renderProfile();
+    const card = cardOf(container, "Password");
+    const form = card.querySelector("form");
+    expect(form).not.toBeNull();
+    expectAccountUsername(form as HTMLFormElement, OWNER.user.email);
+    expect(autocompleteOf(card, "Current password")).toBe("current-password");
+    expect(autocompleteOf(card, "New password")).toBe("new-password");
+    expect(autocompleteOf(card, "New password again")).toBe("new-password");
+    // Hidden from assistive technology and the tab order: the first stop
+    // in the form is the current password.
+    expect(within(card).queryByRole("textbox", { name: /e-mail/i })).toBeNull();
+    const user = userEvent.setup();
+    fieldIn(cardOf(container, "Profile"), "Name").focus();
+    await user.click(fieldIn(card, "Current password"));
+    await user.tab({ shift: true });
+    expect(document.activeElement?.getAttribute("autocomplete")).not.toBe(
+      "username",
+    );
+  });
+
+  it("names the account in the two-factor and the sessions dialogs", async () => {
+    stubProfile(world());
+    const { container } = renderProfile();
+    const user = userEvent.setup();
+    await user.click(
+      buttonIn(cardOf(container, "Two-factor sign-in"), "Turn on"),
+    );
+    const enrol = await dialogNamed("Turn on two-factor sign-in");
+    expectAccountUsername(enrol, OWNER.user.email);
+    expect(autocompleteOf(enrol, "Password")).toBe("current-password");
+    await user.keyboard("{Escape}");
+
+    const sessions = cardOf(container, "Sessions");
+    await within(sessions).findByText("Safari on iOS");
+    await user.click(buttonIn(sessions, "Sign out all other sessions"));
+    const end = await alertDialogNamed("Sign out every other session?");
+    expectAccountUsername(end, OWNER.user.email);
+    expect(autocompleteOf(end, "Current password")).toBe("current-password");
+  });
+
+  it("names the account when two-factor is turned off", async () => {
+    stubProfile(world(WITH_TOTP));
+    const { container } = renderProfile(WITH_TOTP);
+    const user = userEvent.setup();
+    await user.click(
+      buttonIn(cardOf(container, "Two-factor sign-in"), "Turn off"),
+    );
+    const dialog = await alertDialogNamed("Turn off two-factor sign-in");
+    expectAccountUsername(dialog, WITH_TOTP.user.email);
+    expect(autocompleteOf(dialog, "Password")).toBe("current-password");
+  });
+});
+
 describe("SessionsCard", () => {
   it("lists the sessions with this device marked and names the browsers", async () => {
     stubProfile(world());

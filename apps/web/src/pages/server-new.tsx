@@ -419,6 +419,7 @@ export function NewServerPage() {
                   <PasswordField
                     id="new-password"
                     label="Panel password"
+                    autoComplete="off"
                     help="Stored for this server and never shown again."
                     value={password}
                     onChange={(event) => {

@@ -217,6 +217,7 @@ export const SettingField = memo(function SettingField({
         <PasswordField
           id={id}
           label={label}
+          autoComplete="off"
           help={
             secretHelp ??
             `${setting.description} Leave empty to keep the stored value.`

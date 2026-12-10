@@ -23,6 +23,7 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { ConfirmDialog } from "../../components/ui/dialog";
+import { AccountUsername } from "../../components/account-username";
 import { PasswordField } from "../../components/ui/field";
 import { ErrorState, RowsSkeleton } from "../../components/ui/states";
 import { useToast } from "../../components/ui/toast";
@@ -253,6 +254,7 @@ function EndDialog({
         }}
       >
         {failure}
+        <AccountUsername />
         <PasswordField
           id="session-end-password"
           label="Current password"
