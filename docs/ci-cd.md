@@ -122,7 +122,7 @@ passed, and a tripwire failed the run as soon as an application file existed.)
 | 5 - Playwright e2e against the server from source | builds the workspace, starts the server from source with a throwaway data folder, a fixture Palworld folder and run-time test keys, and runs every Playwright spec in `apps/web/e2e` (the editor walk on Free, then on Paid, plus the P6, P8, P9, visual and P10 walks and the UI-fix walk), in one worker and in order; before the server starts, `apps/web/e2e/prepare-paid.mjs` writes a run-time test public key into the build's production key slot (of this job's from-source workspace; the image of job 4 uses the committed production key) and signs a test licence, which the editor walk enters on the Licence page (**Use this key**) to switch from Free to Paid between its two parts; the screenshots at 1440, 768 and 390 in light and dark are kept as artefacts for 90 days |
 | 2 - dependency audit and licence audit | `pnpm audit --prod --audit-level moderate`, `pnpm run licence:audit` |
 | 3 - hygiene | LICENSE is FCL-1.0-MIT; no edition names; no private key block; no OSS claim in README.md, LICENSING.md, docs/ or apps/web/src (the exact phrase "not open source" is the one allowed use); every `packs/*/fixtures` and `packages/formats/fixtures` folder has a SYNTHETIC.md that lists each file as a whole entry; gitleaks on the tree and on every commit of the range |
-| 4 - multi-arch image build | amd64 and arm64 with SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH; image user 10001:10001 and process UID 10001; base image Node 24; no tools/ in the image; `/data` owned by 10001, mode 0700, and `/demo-servers` owned by 10001, mode 0750; read-only root file system with /tmp as tmpfs; `/healthz` answers 200 with the commit as `revision`, the commit time as `buildDate`, the feature baseline as `featureBaseline` and the package version; `/readyz` answers 200; `/app/public` owned by root and not writable for UID 10001; `/` answers 200 `text/html` with a Content-Security-Policy that holds `frame-ancestors 'none'` and `script-src 'self'` (recorded in the step summary); `/login` answers 200 `text/html`; the first `/assets/` script of the page answers 200 with an `immutable` cache-control; `/api/v1/does-not-exist` answers 404 JSON; `/healthz` carries `X-Content-Type-Options: nosniff`; the image `HEALTHCHECK` turns `healthy` on the default port and in a second container with `PORT=9090` |
+| 4 - multi-arch image build | amd64 and arm64 with SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH; image user 10001:10001 and process UID 10001; `node --version` in the built image is exactly `NODE_EXPECTED` (`v24.24.0`, set on the job) on amd64 and on arm64; no tools/ in the image; `/data` owned by 10001, mode 0700, and `/demo-servers` owned by 10001, mode 0750; read-only root file system with /tmp as tmpfs; `/healthz` answers 200 with the commit as `revision`, the commit time as `buildDate`, the feature baseline as `featureBaseline` and the package version; `/readyz` answers 200; `/app/public` owned by root and not writable for UID 10001; `/` answers 200 `text/html` with a Content-Security-Policy that holds `frame-ancestors 'none'` and `script-src 'self'` (recorded in the step summary); `/login` answers 200 `text/html`; the first `/assets/` script of the page answers 200 with an `immutable` cache-control; `/api/v1/does-not-exist` answers 404 JSON; `/healthz` carries `X-Content-Type-Options: nosniff`; the image `HEALTHCHECK` turns `healthy` on the default port and in a second container with `PORT=9090` |
 | SBOM | syft SPDX SBOM of the image and grype scan (fails on a fixable high or critical) |
 | DCO | Signed-off-by on every commit (`.github/scripts/dco.sh`) |
 | Merge gate summary | the only required result; needs detect, jobs 1 to 5, SBOM and DCO; fails on any failure, and on any skip when STRICT is true |
@@ -181,16 +181,20 @@ The image is built once, on the merge to development, by the job
   feature version starts with a change to `feature-line.json`.
 - Labels: `org.opencontainers.image.source`, `revision`, `created` (the commit time)
   and `licenses=LicenseRef-FCL-1.0-MIT`.
-- The image: `node:24-slim` pinned by digest (both stages, Dependabot keeps it
-  current); `pnpm deploy --prod` of `@dialwarden/server` only, so nothing from
+- The image: `node:24-slim` (Debian bookworm, Node.js 24.24.0) pinned by its
+  index digest `sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8`
+  in both stages (Dependabot keeps it current; a bump also updates
+  `NODE_EXPECTED` in job 4 of ci.yml); `pnpm deploy --prod` of `@dialwarden/server` only, so nothing from
   `tools/` is in it. The deploy derives its lock file from `pnpm-lock.yaml`
   (`injectWorkspacePackages: true`) and installs it frozen, so the image holds
   exactly the production versions CI tested and audited; the build fails if pnpm
   falls back to a fresh resolution. The runtime stage upgrades only
-  `zlib1g`, the libpam packages, `libc6` and `libc-bin` from
-  bookworm-security and fails the build below the floors `zlib1g`
-  >= `1:1.2.13.dfsg-1+deb12u1`, `libpam0g` >= `1.5.2-6+deb12u3`, and `libc6`
-  and `libc-bin` >= `2.36-9+deb12u15` (CVE-2026-136270), until the pinned
+  `zlib1g`, the libpam packages, `libc6`, `libc-bin` and the installed
+  util-linux packages from bookworm-security and fails the build below the
+  floors `zlib1g` >= `1:1.2.13.dfsg-1+deb12u1`, `libpam0g` >= `1.5.2-6+deb12u3`,
+  `libc6` and `libc-bin` >= `2.36-9+deb12u15` (CVE-2026-136270), and
+  `util-linux`, `libblkid1`, `libmount1`, `libuuid1` and `libsmartcols1`
+  >= `2.38.1-5+deb12u4` (CVE-2026-53613, CVE-2026-53615), until the pinned
   base digest carries the fixes. npm, corepack and yarn removed;
   `USER 10001:10001`; `VOLUME /data /demo-servers` (both owned by 10001;
   `/data` mode 0700, `/demo-servers` mode 0750); `EXPOSE 8080`; `HEALTHCHECK`

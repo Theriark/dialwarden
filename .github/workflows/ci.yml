@@ -407,6 +407,10 @@ jobs:
     if: needs.detect.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # The exact Node.js of the base image pinned in both Dockerfile FROM lines
+      # (DIAL-22). A digest bump changes both together, or this job fails.
+      NODE_EXPECTED: v24.24.0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -458,6 +462,34 @@ jobs:
             SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
             FEATURE_BASELINE_EPOCH=${{ steps.epoch.outputs.baseline }}
           cache-from: type=gha
+      - name: Load the arm64 image for the Node version check
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          load: true
+          provenance: false
+          tags: ${{ env.IMAGE_NAME }}:ci-arm64
+          build-args: |
+            REVISION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+            FEATURE_BASELINE_EPOCH=${{ steps.epoch.outputs.baseline }}
+          cache-from: type=gha
+      - name: Built image must run exactly NODE_EXPECTED on amd64 and arm64
+        shell: bash
+        run: |
+          set -euo pipefail
+          for platform in linux/amd64 linux/arm64; do
+            image="${IMAGE_NAME}:ci"
+            [[ "${platform}" == linux/arm64 ]] && image="${IMAGE_NAME}:ci-arm64"
+            version="$(docker run --rm --platform "${platform}" --entrypoint node "${image}" --version)"
+            echo "node --version (${platform}): ${version}"
+            [[ "${version}" == "${NODE_EXPECTED}" ]] || { echo "::error::${platform} image runs Node ${version}, not ${NODE_EXPECTED}"; exit 1; }
+            echo "- node --version (${platform}): ${version}" >> "${GITHUB_STEP_SUMMARY}"
+          done
       - name: Image must run as UID 10001, answer /healthz and serve the web UI
         shell: bash
         env:
