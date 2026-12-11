@@ -56,6 +56,7 @@ import { TextField } from "../components/ui/field";
 import { SwitchField } from "../components/ui/switch";
 import { useToast } from "../components/ui/toast";
 import { languageOf } from "../lib/file-language";
+import { holdSubmit } from "../lib/form";
 import { issuesOf, packOf, settingsByKey } from "../lib/pack";
 import { cn } from "../lib/cn";
 import type { ChangeSet } from "../api/schema";
@@ -448,7 +449,9 @@ function ServerSettingsView({ slug }: { slug: string }) {
           </span>
         </Alert>
       ) : (
-        <div className="flex flex-col gap-4">
+        // A form only for the secret fields' sake (Chrome wants password
+        // fields in one); saving goes through the review bar, not Enter.
+        <form className="flex flex-col gap-4" noValidate onSubmit={holdSubmit}>
           {groups.map((group) => (
             <GroupSection
               key={group.name}
@@ -462,7 +465,7 @@ function ServerSettingsView({ slug }: { slug: string }) {
               onReset={onFieldReset}
             />
           ))}
-        </div>
+        </form>
       )}
       {unknown.length > 0 ? (
         <section className="mt-4 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">

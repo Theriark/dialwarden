@@ -14,6 +14,7 @@ import {
   type Handler,
 } from "../test/render";
 import { dialogWorld, textDraft } from "../test/change-set";
+import { submitAndWatch } from "../test/forms";
 import { startRouter } from "../test/start";
 
 afterEach(resetAfterEach);
@@ -180,6 +181,22 @@ describe("ServerLaunchPage", () => {
     expect(screen.queryByText(/read-only on the Free plan/)).toBeNull();
   });
 
+  // E3 (PR 67 L1): the flags' form only groups them; it never submits.
+  it("never submits the launch form itself", async () => {
+    stubViewport(1280);
+    const fetchMock = stubWorld("owner", "write");
+    startRouter("/servers/home/launch");
+    const port = await screen.findByLabelText<HTMLInputElement>("Game port");
+    fireEvent.change(port, { target: { value: "7778" } });
+    await screen.findByText("1 flag changed");
+    const result = await submitAndWatch(
+      port.closest("form") as HTMLFormElement,
+      fetchMock,
+    );
+    expect(result).toEqual({ prevented: true, sent: [] });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("lets the owner edit a flag and offers the save bar", async () => {
     stubViewport(1280);
     stubWorld("owner", "write");
@@ -190,8 +207,13 @@ describe("ServerLaunchPage", () => {
       "Game port",
     )) as HTMLInputElement;
     expect(port.disabled).toBe(false);
+    // The flags sit in a form, for a secret flag's sake (Chrome wants
+    // password fields in one); Enter there saves nothing by itself.
+    const form = port.closest("form");
+    expect(form).not.toBeNull();
     fireEvent.change(port, { target: { value: "7778" } });
     await screen.findByText("1 flag changed");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Review and save" }),
     ).toBeTruthy();

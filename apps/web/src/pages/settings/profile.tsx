@@ -24,6 +24,8 @@ import { PasswordField, TextField } from "../../components/ui/field";
 import { CardSkeleton, ErrorState, Skeleton } from "../../components/ui/states";
 import { useToast } from "../../components/ui/toast";
 import { SessionsCard } from "./sessions-card";
+import { AccountUsername } from "../../components/account-username";
+import { submitOnEnter } from "../../lib/form";
 
 const MIN_PASSWORD = 12;
 
@@ -132,6 +134,7 @@ function PasswordCard() {
         {change.isError && !wrongCurrent && fields.size === 0 ? (
           <Alert kind="error">{errorMessage(change.error)}</Alert>
         ) : null}
+        <AccountUsername />
         <PasswordField
           id="password-current"
           label="Current password"
@@ -295,6 +298,7 @@ function EnrolDialog({
           {enrol.isError ? (
             <Alert kind="error">{errorMessage(enrol.error)}</Alert>
           ) : null}
+          <AccountUsername />
           <PasswordField
             id="totp-enrol-password"
             label="Password"
@@ -475,10 +479,21 @@ function DisableDialog({
         disable.mutate();
       }}
     >
-      <div className="flex flex-col gap-4">
+      <form
+        className="flex flex-col gap-4"
+        noValidate
+        onKeyDown={submitOnEnter}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (phrase !== "" && code.trim() !== "" && !disable.isPending) {
+            disable.mutate();
+          }
+        }}
+      >
         {disable.isError ? (
           <Alert kind="error">{errorMessage(disable.error)}</Alert>
         ) : null}
+        <AccountUsername />
         <PasswordField
           id="totp-disable-password"
           label="Password"
@@ -524,7 +539,7 @@ function DisableDialog({
         >
           {useRecovery ? "Use the authenticator app" : "Use a recovery code"}
         </button>
-      </div>
+      </form>
     </ConfirmDialog>
   );
 }

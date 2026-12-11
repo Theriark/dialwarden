@@ -64,6 +64,7 @@ import { TextField } from "../components/ui/field";
 import { EmptyState, ErrorState, RowsSkeleton } from "../components/ui/states";
 import { useToast } from "../components/ui/toast";
 import { languageOf } from "../lib/file-language";
+import { holdSubmit } from "../lib/form";
 import { issuesOf, packOf } from "../lib/pack";
 import { readStored, writeStored } from "../lib/storage";
 import { useMediaQuery } from "../lib/use-media-query";
@@ -559,19 +560,27 @@ function ServerLaunchView({ slug }: { slug: string }) {
               description="This pack declares no typed flag for the launch line."
             />
           ) : (
-            groups.map((group) => (
-              <GroupSection
-                key={group.name}
-                group={group}
-                values={settings.data.values}
-                draft={draft}
-                issues={issues}
-                disabled={!editable}
-                phone={phone}
-                onChange={onFieldChange}
-                onReset={onFieldReset}
-              />
-            ))
+            // A form only for the secret fields' sake (Chrome wants
+            // password fields in one); saving goes through the review bar.
+            <form
+              className="flex flex-col gap-4"
+              noValidate
+              onSubmit={holdSubmit}
+            >
+              {groups.map((group) => (
+                <GroupSection
+                  key={group.name}
+                  group={group}
+                  values={settings.data.values}
+                  draft={draft}
+                  issues={issues}
+                  disabled={!editable}
+                  phone={phone}
+                  onChange={onFieldChange}
+                  onReset={onFieldReset}
+                />
+              ))}
+            </form>
           )}
         </section>
       </div>

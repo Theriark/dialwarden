@@ -310,7 +310,7 @@ function SsoForm({ view }: { view: OidcView }) {
           <PasswordField
             id="sso-client-secret"
             label="Client secret"
-            autoComplete="off"
+            autoComplete="new-password"
             placeholder={
               view.hasClientSecret && !clearSecret
                 ? "Stored; leave empty to keep it"

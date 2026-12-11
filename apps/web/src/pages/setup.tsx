@@ -312,7 +312,7 @@ export function SetupPage() {
               id="setup-import-passphrase"
               label="Passphrase of the export"
               help={`${PASSPHRASE_HELP} As entered at export time.`}
-              autoComplete="off"
+              autoComplete="new-password"
               value={passphrase}
               error={passphraseProblem(passphrase) ?? undefined}
               onChange={(event) => {

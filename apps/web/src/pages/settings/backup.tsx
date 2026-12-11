@@ -252,7 +252,7 @@ function ExportDialog({
           id="export-passphrase"
           label="Passphrase"
           help={PASSPHRASE_HELP}
-          autoComplete="off"
+          autoComplete="new-password"
           value={first}
           error={passphraseProblem(first) ?? undefined}
           onChange={(event) => {
@@ -262,7 +262,7 @@ function ExportDialog({
         <PasswordField
           id="export-passphrase-again"
           label="Passphrase again"
-          autoComplete="off"
+          autoComplete="new-password"
           value={again}
           error={mismatch ? "The two passphrases differ." : undefined}
           onChange={(event) => {

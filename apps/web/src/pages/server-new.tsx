@@ -34,6 +34,7 @@ import { Alert } from "../components/ui/alert";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { PasswordField, TextField } from "../components/ui/field";
+import { holdSubmit } from "../lib/form";
 import { SwitchField } from "../components/ui/switch";
 import { EmptyState } from "../components/ui/states";
 import { useToast } from "../components/ui/toast";
@@ -362,7 +363,11 @@ export function NewServerPage() {
                 }}
               />
             ) : (
-              <div className="flex flex-col gap-4">
+              <form
+                className="flex flex-col gap-4"
+                noValidate
+                onSubmit={holdSubmit}
+              >
                 <div className="grid gap-4 sm:grid-cols-2">
                   <TextField
                     id="new-host"
@@ -419,6 +424,7 @@ export function NewServerPage() {
                   <PasswordField
                     id="new-password"
                     label="Panel password"
+                    autoComplete="new-password"
                     help="Stored for this server and never shown again."
                     value={password}
                     onChange={(event) => {
@@ -449,7 +455,7 @@ export function NewServerPage() {
                     </div>
                   </div>
                 )}
-              </div>
+              </form>
             )}
           </div>
         </Step>

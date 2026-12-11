@@ -283,6 +283,8 @@ describe("SettingField", () => {
     );
     const input = screen.getByLabelText("Admin password") as HTMLInputElement;
     expect(input.type).toBe("password");
+    // AppSec P1 on PR 67: never the saved Dialwarden login in a game secret.
+    expect(input.getAttribute("autocomplete")).toBe("new-password");
     expect(input.value).toBe("");
     expect(screen.getByText("Secret")).toBeTruthy();
     // X1: the badge names where the value is masked, and where it is not.
