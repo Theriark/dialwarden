@@ -259,6 +259,12 @@ Build details:
   Promote - Stage and Release refuse a digest without that signature.
 - The SPDX SBOM is attached to the digest as a cosign attestation, kept as a CI
   artefact for 90 days, and attached to the GitHub Release.
+- The sign step of Deploy Development retries `cosign sign` and `cosign attest`
+  up to 3 times each (30 s, then 90 s backoff, `.github/scripts/retry.sh`),
+  because Rekor or Fulcio can return a transient 5xx. Re-signing the same digest
+  is safe: every attempt is a new cosign run with a fresh Fulcio certificate,
+  and a repeat only adds another signature or an identical SBOM attestation.
+  Nothing else is retried: not the verify after signing, not the deployment.
 
 Verify an image yourself:
 
