@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../../api/queries";
@@ -500,6 +500,47 @@ describe("password forms name the account", () => {
     expect(state.bodies.get("/api/v1/auth/totp/disable")).toEqual([
       { password: PASSWORD, code: "654321" },
     ]);
+  });
+
+  // E12 (PR 67 L1): Enter on the recovery-code toggle is the button's own
+  // Enter: it toggles and submits nothing, even with both fields filled.
+  it("toggles to a recovery code on Enter without turning two-factor off", async () => {
+    const state = world(WITH_TOTP);
+    stubProfile(state);
+    const { container } = renderProfile(WITH_TOTP);
+    const user = userEvent.setup();
+    await user.click(
+      buttonIn(cardOf(container, "Two-factor sign-in"), "Turn off"),
+    );
+    const dialog = await alertDialogNamed("Turn off two-factor sign-in");
+    await user.type(fieldIn(dialog, "Password"), PASSWORD);
+    await user.type(fieldIn(dialog, "Code from the app"), "654321");
+    buttonIn(dialog, "Use a recovery code").focus();
+    await user.keyboard("{Enter}");
+    expect(fieldIn(dialog, "Recovery code")).toBeDefined();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(state.bodies.get("/api/v1/auth/totp/disable")).toBeUndefined();
+  });
+
+  // E10 (PR 67 L1): Enter that ends an input-method composition is not a
+  // submit.
+  it("submits nothing on Enter during an input-method composition", async () => {
+    const state = world(WITH_TOTP);
+    stubProfile(state);
+    const { container } = renderProfile(WITH_TOTP);
+    const user = userEvent.setup();
+    await user.click(
+      buttonIn(cardOf(container, "Two-factor sign-in"), "Turn off"),
+    );
+    const dialog = await alertDialogNamed("Turn off two-factor sign-in");
+    await user.type(fieldIn(dialog, "Password"), PASSWORD);
+    await user.type(fieldIn(dialog, "Code from the app"), "654321");
+    fireEvent.keyDown(fieldIn(dialog, "Code from the app"), {
+      key: "Enter",
+      isComposing: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(state.bodies.get("/api/v1/auth/totp/disable")).toBeUndefined();
   });
 
   it("signs out the other sessions on Enter in the password", async () => {

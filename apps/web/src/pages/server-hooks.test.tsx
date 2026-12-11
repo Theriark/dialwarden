@@ -331,6 +331,27 @@ describe("ServerHooksPage", () => {
     });
   });
 
+  // E6 (PR 67 L1): a probe with a port out of range is never sent, even
+  // when the form is submitted without the (disabled) Save probe button.
+  it("sends nothing for a probe port out of range", async () => {
+    stubViewport(1280);
+    let puts = 0;
+    stubWorld(OWNER, ([method, path]) => {
+      if (method === "PUT" && path === "/api/v1/servers/home/hooks") {
+        puts += 1;
+        return { status: 200, body: view() };
+      }
+      return undefined;
+    });
+    startRouter("/servers/home/hooks");
+    const port = await screen.findByLabelText<HTMLInputElement>("Port");
+    fireEvent.change(port, { target: { value: "70000" } });
+    const form = port.closest("form") as HTMLFormElement;
+    expect(fireEvent.submit(form)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(puts).toBe(0);
+  });
+
   it("words a control error by its code", () => {
     expect(
       hooksErrorMessage(

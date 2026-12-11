@@ -16,6 +16,7 @@ import {
   type Handler,
 } from "../test/render";
 import { dialogWorld, textDraft } from "../test/change-set";
+import { submitAndWatch } from "../test/forms";
 import { startRouter } from "../test/start";
 
 afterEach(resetAfterEach);
@@ -409,6 +410,22 @@ describe("ServerSettingsPage", () => {
     expect((screen.getByLabelText("Exp rate") as HTMLInputElement).value).toBe(
       "1",
     );
+  });
+
+  // E1, E2 (PR 67 L1): the form around the settings only groups them. A
+  // native submit would be a GET carrying every field, secrets included.
+  it("never submits the settings form itself", async () => {
+    stubViewport(1280);
+    const fetchMock = stubWorld();
+    startRouter("/servers/home/settings");
+    const field =
+      await screen.findByLabelText<HTMLInputElement>("Admin secret");
+    fireEvent.change(field, { target: { value: "typed secret" } });
+    const result = await submitAndWatch(
+      field.closest("form") as HTMLFormElement,
+      fetchMock,
+    );
+    expect(result).toEqual({ prevented: true, sent: [] });
   });
 
   it("a secret typed and cleared again keeps the stored value", async () => {

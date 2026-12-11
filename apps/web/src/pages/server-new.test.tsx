@@ -6,6 +6,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { entitlement, OWNER } from "../test/fixtures";
 import { resetAfterEach, stubFetch, stubViewport } from "../test/render";
+import { submitAndWatch } from "../test/forms";
 import { startRouter } from "../test/start";
 
 afterEach(resetAfterEach);
@@ -41,7 +42,7 @@ describe("ServerNewPage", () => {
   // password says new-password; and it sits in a form, as Chrome wants.
   it("keeps the saved login out of the panel SFTP password", async () => {
     stubViewport(1280);
-    stubFetch(([method, path]) => {
+    const fetchMock = stubFetch(([method, path]) => {
       if (method === "GET" && path === "/api/v1/setup") {
         return { status: 200, body: { required: false } };
       }
@@ -63,5 +64,13 @@ describe("ServerNewPage", () => {
     expect(password.type).toBe("password");
     expect(password.getAttribute("autocomplete")).toBe("new-password");
     expect(password.closest("form")).not.toBeNull();
+    // E4 (PR 67 L1): that form only groups the SFTP fields; it never submits
+    // (a native submit would be a GET carrying the password).
+    fireEvent.change(password, { target: { value: "panel secret" } });
+    const result = await submitAndWatch(
+      password.closest("form") as HTMLFormElement,
+      fetchMock,
+    );
+    expect(result).toEqual({ prevented: true, sent: [] });
   });
 });
