@@ -16,17 +16,21 @@ cat > "${work}/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
 echo "$1" >> "${FAKE_DIR}/sleeps"
 EOF
-# fake FAILURES ARG...: fails (exit 7, a reason on stderr) on its first
-# FAILURES calls, then succeeds; records every call's arguments.
+# fake FAILURES ARG...: fails (exit 7) on its first FAILURES calls, then
+# succeeds; records every call's arguments. Like cosign, it writes a detail
+# line to stderr before the last one (the reason), on failure and on success,
+# so the test can see that retry.sh passes ALL of stderr through.
 cat > "${work}/bin/fake" <<'EOF'
 #!/usr/bin/env bash
 failures="$1"; shift
 echo "$*" >> "${FAKE_DIR}/calls"
 count="$(wc -l < "${FAKE_DIR}/calls")"
 if (( count <= failures )); then
+  echo "detail: rekor said 500 (call ${count})" >&2
   echo "Error: signing: status 500: unexpected result from transparency log (call ${count})" >&2
   exit 7
 fi
+echo "detail: tlog entry created (call ${count})" >&2
 echo "signed $*"
 EOF
 chmod +x "${work}/bin/sleep" "${work}/bin/fake"
@@ -56,6 +60,7 @@ run 0
 check "success at once: exit 0" test "${status}" -eq 0
 check "success at once: one attempt" test "$(wc -l <<<"${calls}")" -eq 1
 check "success at once: no sleep" test -z "${sleeps}"
+check "success at once: stderr passed through" grep -qx 'detail: tlog entry created (call 1)' "${work}/out"
 
 run 2
 check "fails twice then succeeds: exit 0" test "${status}" -eq 0
@@ -65,6 +70,8 @@ check "fails twice then succeeds: sleeps 30 s then 90 s" test "${sleeps}" == "30
 check "fails twice then succeeds: logs the failure reason" grep -q '::warning::cosign sign: attempt 1 of 3 failed (exit 7): Error: signing: status 500' "${work}/out"
 check "fails twice then succeeds: logs the success" grep -q 'cosign sign: succeeded on attempt 3' "${work}/out"
 check "fails twice then succeeds: command output passed through" grep -q "signed --yes ${REF}" "${work}/out"
+check "fails twice then succeeds: full stderr of a failing attempt passed through" grep -qx 'detail: rekor said 500 (call 1)' "${work}/out"
+check "fails twice then succeeds: full stderr of the succeeding attempt passed through" grep -qx 'detail: tlog entry created (call 3)' "${work}/out"
 
 run 3
 check "fails three times: step fails" test "${status}" -ne 0
@@ -72,6 +79,7 @@ check "fails three times: keeps the command's exit status" test "${status}" -eq 
 check "fails three times: exactly three attempts" test "$(wc -l <<<"${calls}")" -eq 3
 check "fails three times: every attempt signs the same ref" same_ref
 check "fails three times: sleeps 30 s then 90 s, none after the last" test "${sleeps}" == "30 90 "
+check "fails three times: full stderr of the last attempt passed through" grep -qx 'detail: rekor said 500 (call 3)' "${work}/out"
 check "fails three times: gives up with an error" grep -q '::error::cosign sign: attempt 3 of 3 failed (exit 7): .*(call 3); giving up' "${work}/out"
 
 status=0
