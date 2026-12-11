@@ -438,7 +438,16 @@ function ProbeForm({
     probe.host !== null || probe.port !== null || probe.hasPassword;
 
   return (
-    <div className="flex flex-col gap-4 rounded-control border border-border p-4">
+    <form
+      className="flex flex-col gap-4 rounded-control border border-border p-4"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canConfigure && !portBad && !save.isPending) {
+          save.mutate(false);
+        }
+      }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2 font-medium text-fg">
           {sourceWord(probe.kind)} probe
@@ -493,7 +502,7 @@ function ProbeForm({
               ? "Leave empty to keep the stored one."
               : "Leave empty to read it from the game's own settings."
           }
-          autoComplete="off"
+          autoComplete="new-password"
           value={probeSecret}
           placeholder={probe.hasPassword ? "Unchanged" : undefined}
           disabled={!canConfigure}
@@ -514,17 +523,15 @@ function ProbeForm({
           Clear override
         </Button>
         <Button
+          type="submit"
           variant="primary"
           disabled={!canConfigure || portBad}
           loading={save.isPending && save.variables === false}
-          onClick={() => {
-            save.mutate(false);
-          }}
         >
           Save probe
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 

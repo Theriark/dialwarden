@@ -449,7 +449,7 @@ export function ChannelForm({
           <PasswordField
             id="channel-signing-secret"
             label="Signing secret"
-            autoComplete="off"
+            autoComplete="new-password"
             placeholder={
               stored && !state.clearSigningSecret
                 ? "Stored; leave empty to keep it"
@@ -550,7 +550,7 @@ export function ChannelForm({
             <PasswordField
               id="channel-password"
               label="Password"
-              autoComplete="off"
+              autoComplete="new-password"
               placeholder={
                 stored && !state.clearPassword
                   ? "Stored; leave empty to keep it"

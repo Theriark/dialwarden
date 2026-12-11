@@ -401,6 +401,9 @@ function expectAccountUsername(form: Element, email: string) {
   );
   expect(usernames).toHaveLength(1);
   const [username] = usernames;
+  // A visible-to-managers e-mail input, never type=hidden (which password
+  // managers skip).
+  expect(username?.type).toBe("email");
   expect(username?.value).toBe(email);
   expect(username?.readOnly).toBe(true);
   expect(username?.tabIndex).toBe(-1);
@@ -408,6 +411,10 @@ function expectAccountUsername(form: Element, email: string) {
   expect(username?.className).toContain("sr-only");
   // It comes before the password fields, as a username does.
   const password = form.querySelector('input[type="password"]');
+  // Both sit in one real <form> (Chrome: "Password field is not contained
+  // in a form").
+  expect(password?.closest("form")).not.toBeNull();
+  expect(username?.closest("form")).toBe(password?.closest("form"));
   expect(
     password !== null &&
       username !== undefined &&
@@ -474,6 +481,41 @@ describe("password forms name the account", () => {
     const dialog = await alertDialogNamed("Turn off two-factor sign-in");
     expectAccountUsername(dialog, WITH_TOTP.user.email);
     expect(autocompleteOf(dialog, "Password")).toBe("current-password");
+  });
+
+  it("turns two-factor off on Enter, as the Turn off button does", async () => {
+    const state = world(WITH_TOTP);
+    stubProfile(state);
+    const { container } = renderProfile(WITH_TOTP);
+    const user = userEvent.setup();
+    await user.click(
+      buttonIn(cardOf(container, "Two-factor sign-in"), "Turn off"),
+    );
+    const dialog = await alertDialogNamed("Turn off two-factor sign-in");
+    // Enter with a field still empty sends nothing.
+    await user.type(fieldIn(dialog, "Password"), `${PASSWORD}{Enter}`);
+    expect(state.bodies.get("/api/v1/auth/totp/disable")).toBeUndefined();
+    await user.type(fieldIn(dialog, "Code from the app"), "654321{Enter}");
+    await screen.findByText("Two-factor sign-in is off");
+    expect(state.bodies.get("/api/v1/auth/totp/disable")).toEqual([
+      { password: PASSWORD, code: "654321" },
+    ]);
+  });
+
+  it("signs out the other sessions on Enter in the password", async () => {
+    const state = world();
+    stubProfile(state);
+    const { container } = renderProfile();
+    const user = userEvent.setup();
+    const card = cardOf(container, "Sessions");
+    await within(card).findByText("Safari on iOS");
+    await user.click(buttonIn(card, "Sign out all other sessions"));
+    const dialog = await alertDialogNamed("Sign out every other session?");
+    await user.type(fieldIn(dialog, "Current password"), `${PASSWORD}{Enter}`);
+    await screen.findByText("2 other sessions signed out");
+    expect(state.bodies.get("/api/v1/auth/sessions/sign-out-others")).toEqual([
+      { currentPassword: PASSWORD },
+    ]);
   });
 });
 

@@ -25,6 +25,7 @@ import { CardSkeleton, ErrorState, Skeleton } from "../../components/ui/states";
 import { useToast } from "../../components/ui/toast";
 import { SessionsCard } from "./sessions-card";
 import { AccountUsername } from "../../components/account-username";
+import { submitOnEnter } from "../../lib/form";
 
 const MIN_PASSWORD = 12;
 
@@ -478,7 +479,17 @@ function DisableDialog({
         disable.mutate();
       }}
     >
-      <div className="flex flex-col gap-4">
+      <form
+        className="flex flex-col gap-4"
+        noValidate
+        onKeyDown={submitOnEnter}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (phrase !== "" && code.trim() !== "" && !disable.isPending) {
+            disable.mutate();
+          }
+        }}
+      >
         {disable.isError ? (
           <Alert kind="error">{errorMessage(disable.error)}</Alert>
         ) : null}
@@ -528,7 +539,7 @@ function DisableDialog({
         >
           {useRecovery ? "Use the authenticator app" : "Use a recovery code"}
         </button>
-      </div>
+      </form>
     </ConfirmDialog>
   );
 }

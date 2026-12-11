@@ -24,6 +24,7 @@ import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { ConfirmDialog } from "../../components/ui/dialog";
 import { AccountUsername } from "../../components/account-username";
+import { submitOnEnter } from "../../lib/form";
 import { PasswordField } from "../../components/ui/field";
 import { ErrorState, RowsSkeleton } from "../../components/ui/states";
 import { useToast } from "../../components/ui/toast";
@@ -248,6 +249,7 @@ function EndDialog({
       <form
         className="flex flex-col gap-4"
         noValidate
+        onKeyDown={submitOnEnter}
         onSubmit={(event) => {
           event.preventDefault();
           if (ending !== null && (sso || password !== "")) end.mutate(ending);

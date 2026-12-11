@@ -190,8 +190,14 @@ describe("ServerLaunchPage", () => {
       "Game port",
     )) as HTMLInputElement;
     expect(port.disabled).toBe(false);
+    // The flags sit in a form, for a secret flag's sake (Chrome wants
+    // password fields in one); Enter there saves nothing by itself.
+    const form = port.closest("form");
+    expect(form).not.toBeNull();
     fireEvent.change(port, { target: { value: "7778" } });
     await screen.findByText("1 flag changed");
+    fireEvent.submit(form as HTMLFormElement);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Review and save" }),
     ).toBeTruthy();

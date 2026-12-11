@@ -3,6 +3,7 @@
 // what it runs; a run goes through the confirm dialog; a viewer sees
 // everything disabled with the reason.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HooksView, SignedIn } from "../api/schema";
 import { entitlement, OWNER } from "../test/fixtures";
@@ -298,6 +299,36 @@ describe("ServerHooksPage", () => {
     await screen.findByText("Palworld REST API (no answer)");
     expect(screen.getByText("Probe")).toBeTruthy();
     expect(screen.queryByText(/Answered by/i)).toBeNull();
+  });
+
+  // DIAL-22: the probe password sits in a form (Chrome wants password
+  // fields in one), takes no saved login, and Enter saves the probe.
+  it("keeps the probe fields in a form that Enter saves", async () => {
+    stubViewport(1280);
+    let put: unknown = null;
+    stubWorld(OWNER, ([method, path], init) => {
+      if (method === "PUT" && path === "/api/v1/servers/home/hooks") {
+        put = JSON.parse(String(init.body));
+        return { status: 200, body: view() };
+      }
+      return undefined;
+    });
+    startRouter("/servers/home/hooks");
+    const password = await screen.findByLabelText<HTMLInputElement>("Password");
+    expect(password.getAttribute("autocomplete")).toBe("new-password");
+    const form = password.closest("form");
+    expect(form).not.toBeNull();
+    const host = within(
+      form as HTMLFormElement,
+    ).getByLabelText<HTMLInputElement>("Host");
+    await userEvent.setup().type(host, "game.example.net{Enter}");
+    await waitFor(() => {
+      expect(put).toEqual({
+        probes: {
+          palworldRest: expect.objectContaining({ host: "game.example.net" }),
+        },
+      });
+    });
   });
 
   it("words a control error by its code", () => {

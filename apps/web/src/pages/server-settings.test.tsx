@@ -420,6 +420,8 @@ describe("ServerSettingsPage", () => {
       "Admin secret",
     )) as HTMLInputElement;
     expect(field.value).toBe("");
+    // The secret sits in a form (Chrome wants password fields in one).
+    expect(field.closest("form")).not.toBeNull();
 
     fireEvent.change(field, { target: { value: "n" } });
     expect(screen.getByText("Edited")).toBeTruthy();
