@@ -24,7 +24,7 @@ Promote - Stage. No other major or minor number is invented
 
 | Workflow | Started by | What it does |
 | --- | --- | --- |
-| `ci.yml` (CI) | push to development, label `ci-go` on a pull request, manual (`mode=ci` or `mode=lock`) | Merge gate; on a merge, builds the image once, signs it and deploys the digest to Development |
+| `ci.yml` (CI) | push to development, label `ci-go` on a pull request, manual (`mode=ci` or `mode=lock`) | Merge gate; on a merge, builds the image once in job 4, pushes it and tests that digest, scans, signs and deploys the same digest to Development (guarded) |
 | `promote-stage.yml` (Promote - Stage) | Gate 2 approval, on development, input `dry_run` | Verifies what Development runs, tests it, tags `v27.x.y-rc.N`, tags the same digest in GHCR, deploys it to Stage |
 | `release.yml` (Release) | Gate 3 approval, on development, input `dry_run` | Releases what Stage runs: GHCR `27.x.y` and `latest`, tag `v27.x.y`, GitHub Release with the SBOM |
 
@@ -122,8 +122,8 @@ passed, and a tripwire failed the run as soon as an application file existed.)
 | 5 - Playwright e2e against the server from source | builds the workspace, starts the server from source with a throwaway data folder, a fixture Palworld folder and run-time test keys, and runs every Playwright spec in `apps/web/e2e` (the editor walk on Free, then on Paid, plus the P6, P8, P9, visual and P10 walks and the UI-fix walk), in one worker and in order; before the server starts, `apps/web/e2e/prepare-paid.mjs` writes a run-time test public key into the build's production key slot (of this job's from-source workspace; the image of job 4 uses the committed production key) and signs a test licence, which the editor walk enters on the Licence page (**Use this key**) to switch from Free to Paid between its two parts; the screenshots at 1440, 768 and 390 in light and dark are kept as artefacts for 90 days |
 | 2 - dependency audit and licence audit | `pnpm audit --prod --audit-level moderate`, `pnpm run licence:audit` |
 | 3 - hygiene | LICENSE is FCL-1.0-MIT; no edition names; no private key block; no OSS claim in README.md, LICENSING.md, docs/ or apps/web/src (the exact phrase "not open source" is the one allowed use); every `packs/*/fixtures` and `packages/formats/fixtures` folder has a SYNTHETIC.md that lists each file as a whole entry; gitleaks on the tree and on every commit of the range |
-| 4 - multi-arch image build | amd64 and arm64 with SOURCE_DATE_EPOCH and FEATURE_BASELINE_EPOCH; image user 10001:10001 and process UID 10001; `node --version` in the built image is exactly `NODE_EXPECTED` (`v24.24.0`, set on the job) on amd64 and on arm64; no tools/ in the image; `/data` owned by 10001, mode 0700, and `/demo-servers` owned by 10001, mode 0750; read-only root file system with /tmp as tmpfs; `/healthz` answers 200 with the commit as `revision`, the commit time as `buildDate`, the feature baseline as `featureBaseline` and the package version; `/readyz` answers 200; `/app/public` owned by root and not writable for UID 10001; `/` answers 200 `text/html` with a Content-Security-Policy that holds `frame-ancestors 'none'` and `script-src 'self'` (recorded in the step summary); `/login` answers 200 `text/html`; the first `/assets/` script of the page answers 200 with an `immutable` cache-control; `/api/v1/does-not-exist` answers 404 JSON; `/healthz` carries `X-Content-Type-Options: nosniff`; the image `HEALTHCHECK` turns `healthy` on the default port and in a second container with `PORT=9090` |
-| SBOM | syft SPDX SBOM of the image and grype scan (fails on a fixable high or critical) |
+| 4 - multi-arch image build | the self-test of the digest guard (`.github/scripts/image_digest_test.sh`); the one build of the commit, amd64 and arm64 with SOURCE_DATE_EPOCH, FEATURE_BASELINE_EPOCH and the OCI labels, pushed to GHCR as `sha-<commit>` on a merge to development and loaded locally otherwise ([Image build](#image-build-and-the-licence-build-date)); every check below runs on amd64 and arm64 images that, on a merge, are the pushed per-arch manifests pulled by digest; both carry the commit as `org.opencontainers.image.revision` and the commit time as `created`; image user 10001:10001 and process UID 10001; `node --version` in the built image is exactly `NODE_EXPECTED` (`v24.24.0`, set on the job) on amd64 and on arm64; no tools/ in the image; `/data` owned by 10001, mode 0700, and `/demo-servers` owned by 10001, mode 0750; read-only root file system with /tmp as tmpfs; `/healthz` answers 200 with the commit as `revision`, the commit time as `buildDate`, the feature baseline as `featureBaseline` and the package version; `/readyz` answers 200; `/app/public` owned by root and not writable for UID 10001; `/` answers 200 `text/html` with a Content-Security-Policy that holds `frame-ancestors 'none'` and `script-src 'self'` (recorded in the step summary); `/login` answers 200 `text/html`; the first `/assets/` script of the page answers 200 with an `immutable` cache-control; `/api/v1/does-not-exist` answers 404 JSON; `/healthz` carries `X-Content-Type-Options: nosniff`; the image `HEALTHCHECK` turns `healthy` on the default port and in a second container with `PORT=9090` |
+| SBOM | syft SPDX SBOM of the linux/amd64 image and grype scan (fails on a fixable high or critical); on a merge it scans the index job 4 pushed and tested, by digest, and builds nothing |
 | DCO | Signed-off-by on every commit (`.github/scripts/dco.sh`) |
 | Merge gate summary | the only required result; needs detect, jobs 1 to 5, SBOM and DCO; fails on any failure, and on any skip when STRICT is true |
 
@@ -154,8 +154,44 @@ builds them in dependency order.
 
 ## Image build and the licence build date
 
-The image is built once, on the merge to development, by the job
-"Deploy Development (build once, deploy the digest)":
+The image is built once per commit, in job 4 of CI, and every later step uses
+that build by its digest. On a merge to development (with
+`DEPLOY_DEVELOPMENT_ENABLED`, the `PUBLISH` value of `ci.yml`):
+
+1. Job 4 builds linux/amd64 and linux/arm64 once (gha build cache) and pushes
+   the multi-arch index to GHCR with the single tag `sha-<commit>`. It reads
+   the index back (`docker buildx imagetools inspect --raw`), requires exactly
+   one linux/amd64 and one linux/arm64 manifest and nothing else
+   (`.github/scripts/image_digest.sh platforms`), pulls those two manifests by
+   digest and runs every check of job 4 on them: health, CSP and the web UI,
+   UID 10001, `NODE_EXPECTED` on both architectures, the `/data` and
+   `/demo-servers` modes, the labels. The log and the step summary name the
+   tested index and per-arch digests; they are the job's outputs.
+2. The SBOM job runs syft on that index digest (linux/amd64) and grype on the
+   SBOM. It builds nothing.
+3. Deploy Development (after the whole merge gate) builds nothing. Its guard
+   reads what GHCR serves under `sha-<commit>` now, reads that index by digest,
+   and `.github/scripts/image_digest.sh guard` refuses the deployment unless
+   that digest equals the index job 4 tested and the SBOM job scanned, and the
+   index's linux/amd64 and linux/arm64 manifests equal the tested ones; it also
+   requires `org.opencontainers.image.revision` to be the commit on every
+   platform, linux/amd64 and linux/arm64 exactly (`image_digest.sh labels`,
+   for a single image or a per-platform map). Only then does it sign that
+   digest (cosign keyless), attest the SBOM of the SBOM job and deploy
+   `ghcr.io/theriark/dialwarden@<digest>`. The deploy action then confirms that
+   Development reports exactly that digest and the commit as its revision.
+
+Pull requests and manual runs build the same way, load the two images into the
+runner's Docker and run the same checks on them, but never log in to GHCR or
+push. The comparison logic of the guard and of the label check has a self-test with synthetic indexes and image JSON
+(`.github/scripts/image_digest_test.sh`) that job 4 runs on every gate run, so a
+pull request proves it before a merge uses it.
+
+Promote - Stage and Release never build: they read the digest Development or
+Stage runs, check `sha-<commit>` and the cosign signature, and add tags to that
+same index with `docker buildx imagetools create` (a carbon copy, same digest).
+
+Build details:
 
 - `SOURCE_DATE_EPOCH` is the commit time of the built commit (`git log -1 --format=%ct`),
   passed as a build argument and with `rewrite-timestamp=true`, so layer and config
@@ -175,7 +211,7 @@ The image is built once, on the merge to development, by the job
 - Feature baseline: `packages/entitlement/feature-line.json` names the feature
   line (`27.0`). `.github/scripts/feature_baseline.sh` prints the commit time of
   the tag `v<line>.0` (`v27.0.0`) when it exists, otherwise `SOURCE_DATE_EPOCH`.
-  CI passes it to every image build (docker-build, SBOM, Development). Promote -
+  CI passes it to the image build of job 4 (and to the local SBOM build of a run that does not push). Promote -
   Stage (`release_tags.sh next`, also in a dry run) refuses a candidate whose
   major.minor differs from the feature line of the promoted commit, so a new
   feature version starts with a change to `feature-line.json`.
@@ -189,12 +225,13 @@ The image is built once, on the merge to development, by the job
   (`injectWorkspacePackages: true`) and installs it frozen, so the image holds
   exactly the production versions CI tested and audited; the build fails if pnpm
   falls back to a fresh resolution. The runtime stage upgrades only
-  `zlib1g`, the libpam packages, `libc6`, `libc-bin` and the installed
-  util-linux packages from bookworm-security and fails the build below the
+  `zlib1g`, the libpam packages, `libc6`, `libc-bin`, the installed
+  util-linux packages and `libzstd1` from bookworm-security and fails the build below the
   floors `zlib1g` >= `1:1.2.13.dfsg-1+deb12u1`, `libpam0g` >= `1.5.2-6+deb12u3`,
   `libc6` and `libc-bin` >= `2.36-9+deb12u15` (CVE-2026-136270), and
   `util-linux`, `libblkid1`, `libmount1`, `libuuid1` and `libsmartcols1`
-  >= `2.38.1-5+deb12u4` (CVE-2026-53613, CVE-2026-53615), until the pinned
+  >= `2.38.1-5+deb12u4` (CVE-2026-53613, CVE-2026-53615), and `libzstd1` >=
+  `1.5.4+dfsg2-5+deb12u1` (CVE-2026-124851, DLA-4946-1), until the pinned
   base digest carries the fixes. npm, corepack and yarn removed;
   `USER 10001:10001`; `VOLUME /data /demo-servers` (both owned by 10001;
   `/data` mode 0700, `/demo-servers` mode 0750); `EXPOSE 8080`; `HEALTHCHECK`
@@ -214,7 +251,7 @@ The image is built once, on the merge to development, by the job
   `pnpm run build`, then `WEB_DIST=apps/web/dist node apps/server/dist/main.js`.
   Without an `index.html` the server logs one warning and serves the API only;
   the image smoke test refuses such an image.
-- Only the tag `sha-<commit>` is pushed. Promote - Stage adds `27.x.y-rc.N` and
+- Only the tag `sha-<commit>` is pushed, by job 4 on a merge. Promote - Stage adds `27.x.y-rc.N` and
   `stage`; Release adds `27.x.y` and `latest`. Every tag is a carbon copy of the
   same multi-arch index digest.
 - The digest is signed with cosign keyless (GitHub OIDC). The signing identity is
