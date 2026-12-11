@@ -84,5 +84,65 @@ expect fail "guard: tag instead of digest" run_guard "${work}/good.json" DEPLOY_
 expect fail "guard: uppercase hex is not a digest" run_guard "${work}/good.json" TESTED_INDEX="sha256:$(printf '%064d' 1 | tr 0 A)"
 expect fail "guard: unknown subcommand" bash "${script}" deploy "${work}/good.json"
 
+# labels: imagetools inspect --format '{{json .Image}}' shapes.
+REV="0123456789abcdef0123456789abcdef01234567"
+WRONG="fedcba9876543210fedcba9876543210fedcba98"
+# image OS ARCH VARIANT REVISION ("-" leaves the label out)
+image() {
+  jq -n --arg os "$1" --arg arch "$2" --arg v "$3" --arg rev "$4" '
+    {os: $os, architecture: $arch, config: {Labels: ({"org.opencontainers.image.title": "Dialwarden"}
+      + (if $rev == "-" then {} else {"org.opencontainers.image.revision": $rev} end))}}
+    + (if $v == "" then {} else {variant: $v} end)'
+}
+# map FILE AMD64_REVISION ARM64_REVISION [ARM64_KEY]
+map() {
+  jq -n --argjson a "$(image linux amd64 "" "$2")" --argjson r "$(image linux arm64 "" "$3")" --arg k "${4:-linux/arm64}" \
+    '{"linux/amd64": $a} + {($k): $r}' > "$1"
+}
+run_labels() { local file="$1"; shift; env EXPECTED_REVISION="${REV}" "$@" bash "${script}" labels "${file}"; }
+
+map "${work}/labels-good.json" "${REV}" "${REV}"
+map "${work}/labels-v8.json" "${REV}" "${REV}" linux/arm64/v8
+map "${work}/labels-wrong-amd64.json" "${WRONG}" "${REV}"
+map "${work}/labels-wrong-arm64.json" "${REV}" "${WRONG}"
+map "${work}/labels-missing-arm64.json" "${REV}" -
+map "${work}/labels-missing-amd64.json" - "${REV}"
+map "${work}/labels-empty-arm64.json" "${REV}" ""
+map "${work}/labels-short.json" "${REV}" "${REV:0:7}"
+image linux amd64 "" "${REV}" > "${work}/labels-single.json"
+image linux amd64 "" "${WRONG}" > "${work}/labels-single-wrong.json"
+image linux arm64 "" "${REV}" > "${work}/labels-single-arm64.json"
+jq -n --argjson a "$(image linux amd64 "" "${REV}")" '{"linux/amd64": $a}' > "${work}/labels-amd64-only.json"
+jq -n --argjson a "$(image linux amd64 "" "${REV}")" --argjson r "$(image linux arm64 "" "${REV}")" --argjson x "$(image linux arm v7 "${REV}")" \
+  '{"linux/amd64": $a, "linux/arm64": $r, "linux/arm/v7": $x}' > "${work}/labels-extra.json"
+jq -n --argjson a "$(image linux amd64 "" "${REV}")" --argjson r "$(image linux amd64 "" "${REV}")" \
+  '{"linux/amd64": $a, "linux/arm64": $r}' > "${work}/labels-mislabelled-key.json"
+echo '{}' > "${work}/labels-none.json"
+echo '[]' > "${work}/labels-array.json"
+
+expect ok "labels: correct per-platform map (amd64 and arm64)" run_labels "${work}/labels-good.json"
+expect ok "labels: per-platform map with linux/arm64/v8" run_labels "${work}/labels-v8.json"
+expect ok "labels: correct single-image shape (PLATFORMS=linux/amd64)" run_labels "${work}/labels-single.json" PLATFORMS=linux/amd64
+expect fail "labels: wrong amd64 label" run_labels "${work}/labels-wrong-amd64.json"
+expect fail "labels: wrong arm64 label" run_labels "${work}/labels-wrong-arm64.json"
+expect fail "labels: missing label on arm64" run_labels "${work}/labels-missing-arm64.json"
+expect fail "labels: missing label on amd64" run_labels "${work}/labels-missing-amd64.json"
+expect fail "labels: empty label on arm64" run_labels "${work}/labels-empty-arm64.json"
+expect fail "labels: short commit as label" run_labels "${work}/labels-short.json"
+expect fail "labels: wrong label, single-image shape" run_labels "${work}/labels-single-wrong.json" PLATFORMS=linux/amd64
+expect fail "labels: single image is not the two tested platforms" run_labels "${work}/labels-single.json"
+expect fail "labels: single image of another platform" run_labels "${work}/labels-single-arm64.json" PLATFORMS=linux/amd64
+expect fail "labels: amd64 only is not the two tested platforms" run_labels "${work}/labels-amd64-only.json"
+expect fail "labels: an extra platform is refused" run_labels "${work}/labels-extra.json"
+expect fail "labels: map key names another platform than its image" run_labels "${work}/labels-mislabelled-key.json"
+expect fail "labels: empty platform set" run_labels "${work}/labels-none.json"
+expect fail "labels: empty platform set even when no platform is required" run_labels "${work}/labels-none.json" PLATFORMS=" "
+map "${work}/labels-short-both.json" "${REV:0:7}" "${REV:0:7}"
+expect fail "labels: a short commit is refused even when the labels match it" run_labels "${work}/labels-short-both.json" EXPECTED_REVISION="${REV:0:7}"
+expect fail "labels: not an object" run_labels "${work}/labels-array.json"
+expect fail "labels: missing file" run_labels "${work}/labels-missing-file.json"
+expect fail "labels: EXPECTED_REVISION unset" env -u EXPECTED_REVISION bash "${script}" labels "${work}/labels-good.json"
+expect fail "labels: EXPECTED_REVISION not a full commit" run_labels "${work}/labels-good.json" EXPECTED_REVISION="${REV:0:7}"
+
 echo "${pass} passed, ${fail} failed"
 (( fail == 0 ))

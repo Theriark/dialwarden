@@ -174,14 +174,16 @@ that build by its digest. On a merge to development (with
    and `.github/scripts/image_digest.sh guard` refuses the deployment unless
    that digest equals the index job 4 tested and the SBOM job scanned, and the
    index's linux/amd64 and linux/arm64 manifests equal the tested ones; it also
-   requires the revision label to be the commit. Only then does it sign that
+   requires `org.opencontainers.image.revision` to be the commit on every
+   platform, linux/amd64 and linux/arm64 exactly (`image_digest.sh labels`,
+   for a single image or a per-platform map). Only then does it sign that
    digest (cosign keyless), attest the SBOM of the SBOM job and deploy
    `ghcr.io/theriark/dialwarden@<digest>`. The deploy action then confirms that
    Development reports exactly that digest and the commit as its revision.
 
 Pull requests and manual runs build the same way, load the two images into the
 runner's Docker and run the same checks on them, but never log in to GHCR or
-push. The guard's comparison logic has a self-test with synthetic indexes
+push. The comparison logic of the guard and of the label check has a self-test with synthetic indexes and image JSON
 (`.github/scripts/image_digest_test.sh`) that job 4 runs on every gate run, so a
 pull request proves it before a merge uses it.
 

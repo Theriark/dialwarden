@@ -20,6 +20,16 @@
 #       SCANNED_DIGEST the index digest the SBOM job scanned
 #     Fails unless every digest is a sha256 digest, the index digests are all
 #     equal, and the index's per-arch manifests are exactly the tested ones.
+#
+#   image_digest.sh labels IMAGE_JSON
+#     IMAGE_JSON is the output of docker buildx imagetools inspect REF
+#     --format '{{json .Image}}': one image object for a single manifest, or a
+#     map of platform to image object for an index. Environment:
+#       EXPECTED_REVISION  the full commit (40 hex)
+#       PLATFORMS          the platforms the image must hold, exactly (default
+#                          "linux/amd64 linux/arm64", the ones job 4 tested)
+#     Fails unless the image holds exactly PLATFORMS and EVERY platform carries
+#     org.opencontainers.image.revision equal to EXPECTED_REVISION.
 set -euo pipefail
 
 die() { echo "::error::$*" >&2; exit 1; }
@@ -75,8 +85,39 @@ guard() {
   echo "Guard passed: the digest to deploy is the tested index, and its per-arch manifests are the tested ones."
 }
 
+labels() {
+  local file="$1" platforms="${PLATFORMS:-linux/amd64 linux/arm64}" found want status=0 platform revision
+  [[ "${EXPECTED_REVISION:-}" =~ ^[0-9a-f]{40}$ ]] || die "EXPECTED_REVISION is '${EXPECTED_REVISION:-}', not a full commit"
+  [[ -s "${file}" ]] || die "image JSON ${file} is missing or empty"
+  jq -e 'type == "object"' "${file}" >/dev/null 2>&1 || die "${file} is not an image object or a platform map"
+  # One platform per line: "<os>/<arch>[/<variant>]<TAB><revision label>". A
+  # single image is named by its own os, architecture and variant; a map entry
+  # must be the platform its key names. linux/arm64/v8 is linux/arm64.
+  found="$(jq -r '
+    def plat: [.os, .architecture] + (if (.variant // "") == "" then [] else [.variant] end) | join("/");
+    def norm: sub("^linux/arm64/v8$"; "linux/arm64");
+    (if has("config") then [{key: plat, value: .}] else to_entries end)[]
+    | (.key | norm) as $key
+    | if (.value | type) != "object" or ((.value | plat | norm) != $key)
+      then "\($key)\t<platform mismatch>"
+      else "\($key)\t\(.value.config.Labels["org.opencontainers.image.revision"] // "")" end' "${file}" | sort)"
+  [[ -n "${found}" ]] || die "the image holds no platform"
+  want="$(tr ' ' '\n' <<<"${platforms}" | sed '/^$/d' | sort)"
+  if [[ "$(cut -f1 <<<"${found}")" != "${want}" ]]; then
+    die "the image holds the platforms [$(cut -f1 <<<"${found}" | paste -sd' ')], not exactly [$(paste -sd' ' <<<"${want}")]"
+  fi
+  while IFS=$'\t' read -r platform revision; do
+    echo "${platform}: org.opencontainers.image.revision ${revision:-<missing>}"
+    [[ "${revision}" == "${EXPECTED_REVISION}" ]] ||
+      { echo "::error::${platform}: revision label '${revision}' is not ${EXPECTED_REVISION}" >&2; status=1; }
+  done <<<"${found}"
+  (( status == 0 )) || die "refusing: not every platform carries the revision ${EXPECTED_REVISION}"
+  echo "Labels passed: every platform carries the revision ${EXPECTED_REVISION}."
+}
+
 case "${1:-}" in
   platforms) [[ $# == 2 ]] || die "usage: $0 platforms INDEX_JSON"; platforms "$2" ;;
   guard) [[ $# == 2 ]] || die "usage: $0 guard INDEX_JSON"; guard "$2" ;;
-  *) die "usage: $0 platforms|guard INDEX_JSON" ;;
+  labels) [[ $# == 2 ]] || die "usage: $0 labels IMAGE_JSON"; labels "$2" ;;
+  *) die "usage: $0 platforms|guard INDEX_JSON, or $0 labels IMAGE_JSON" ;;
 esac

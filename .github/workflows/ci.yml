@@ -1044,11 +1044,11 @@ jobs:
           index="${RUNNER_TEMP}/index.json"
           docker buildx imagetools inspect --raw "${IMAGE}@${DEPLOY_DIGEST}" > "${index}"
           bash .github/scripts/image_digest.sh guard "${index}"
-          # Promote - Stage and Release read the commit from this label.
-          revision="$(docker buildx imagetools inspect "${IMAGE}@${DEPLOY_DIGEST}" --format '{{json .Image}}' | jq -r '
-              (if has("config") then .config else ([.[]] | first | .config) end)
-              | .Labels["org.opencontainers.image.revision"] // empty')"
-          [[ "${revision}" == "${SOURCE_SHA}" ]] || { echo "::error::${IMAGE}@${DEPLOY_DIGEST} revision label is '${revision}', not ${SOURCE_SHA}"; exit 1; }
+          # Promote - Stage and Release read the commit from this label: every
+          # platform of the index (amd64 and arm64) must carry it.
+          image_json="${RUNNER_TEMP}/image.json"
+          docker buildx imagetools inspect "${IMAGE}@${DEPLOY_DIGEST}" --format '{{json .Image}}' > "${image_json}"
+          EXPECTED_REVISION="${SOURCE_SHA}" bash .github/scripts/image_digest.sh labels "${image_json}"
           echo "digest=${DEPLOY_DIGEST}" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
