@@ -292,6 +292,50 @@ describe("ServerLaunchPage", () => {
     expect(document.body.textContent).not.toContain("./TestServer.sh");
   });
 
+  // Test Engineer on PR 69 (AppSec's note): a secret launch flag's hidden
+  // username names the server too, as on the Settings page.
+  it("names the server and the flag in a secret flag's hidden username", async () => {
+    stubViewport(1280);
+    const secret = {
+      key: "AdminPassword",
+      label: "Admin password",
+      file: "launch",
+      locator: { kind: "launch", flag: "-ServerAdminPassword" },
+      type: "string",
+      secret: true,
+      group: "Server",
+      description: "The password of the in-game admin.",
+    };
+    stubWorld("owner", "write", ([method, path]) => {
+      if (method === "GET" && path === "/api/v1/games/testpack/settings-meta") {
+        return {
+          status: 200,
+          body: { ...META, settings: [...META.settings, secret] },
+        };
+      }
+      if (method === "GET" && path === "/api/v1/servers/home/settings") {
+        const answer = settingsAnswer("write");
+        return {
+          status: 200,
+          body: {
+            ...answer,
+            values: { ...answer.values, AdminPassword: "••••••" },
+          },
+        };
+      }
+      return undefined;
+    });
+    startRouter("/servers/home/launch");
+    const field =
+      await screen.findByLabelText<HTMLInputElement>("Admin password");
+    const form = field.closest("form");
+    expect(form).not.toBeNull();
+    expect(
+      form?.querySelector<HTMLInputElement>('input[autocomplete="username"]')
+        ?.value,
+    ).toBe("Home – Admin password");
+  });
+
   it("shows no snippet without an executable until one is typed", async () => {
     stubViewport(1280);
     stubWorld("owner", "write");

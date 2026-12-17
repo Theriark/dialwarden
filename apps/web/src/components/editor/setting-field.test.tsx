@@ -71,8 +71,8 @@ describe("SettingField", () => {
   it("words the unit of a number setting as the range messages do", () => {
     const help = (unit: string | undefined) =>
       unitHelp(setting({ unit, description: "About it." } as never));
-    expect(help("multiplier")).toBe("About it. Unit: ×.");
-    expect(help("percent")).toBe("About it. Unit: %.");
+    expect(help("multiplier")).toBe("About it. Unit: multiplier (×).");
+    expect(help("percent")).toBe("About it. Unit: percent (%).");
     expect(help("seconds")).toBe("About it. Unit: seconds.");
     expect(help("port")).toBe("About it.");
     expect(help("count")).toBe("About it.");

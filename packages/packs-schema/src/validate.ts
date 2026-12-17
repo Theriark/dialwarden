@@ -90,13 +90,15 @@ function withUnit(setting: Setting, value: number): string {
 }
 
 /**
- * A unit as a help line names it, in the words of the range messages: "×"
- * and "%" for the symbol units, the unit itself otherwise, and nothing for
- * the units that only name what the number is (count, level, port, share).
+ * A unit as a help line names it: the word, with the symbol the range
+ * messages use after it ("multiplier (×)", "percent (%)"), the unit itself
+ * otherwise, and nothing for the units that only name what the number is
+ * (count, level, port, share).
  */
 export function unitLabel(unit: string | undefined): string | undefined {
   if (unit === undefined || SILENT_UNITS.has(unit)) return undefined;
-  return UNIT_SYMBOLS.get(unit) ?? unit;
+  const symbol = UNIT_SYMBOLS.get(unit);
+  return symbol === undefined ? unit : `${unit} (${symbol})`;
 }
 
 /** A plural noun ("seconds", "Pals") in the singular for exactly 1;

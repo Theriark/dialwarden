@@ -548,7 +548,9 @@ export function BulkApplyWizard({
     // failed beside the applies that failed (Code Reviewer on PR 69).
     const refused = unchanged.length - holding;
     const failed = done.failed + refused;
-    const chosen = done.items.length + refused;
+    // Every chosen server, the ones that already held the values included
+    // (Test Engineer on PR 69: "1 of 2" with three chosen).
+    const chosen = done.items.length + refused + holding;
     const tile = (
       icon: React.ReactNode,
       label: string,

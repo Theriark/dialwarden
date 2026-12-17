@@ -206,7 +206,7 @@ describe("BulkApplyWizard", () => {
     });
     expect(
       within(dialog).getByText(
-        "1 of 2 servers took the preset; 1 did not and 1 already held these values. A failed apply keeps its draft, and the others are not rolled back.",
+        "1 of 3 servers took the preset; 1 did not and 1 already held these values. A failed apply keeps its draft, and the others are not rolled back.",
       ),
     ).toBeTruthy();
     const table = within(dialog).getByRole("table", {
@@ -418,6 +418,80 @@ describe("BulkApplyWizard", () => {
       "PortoAppliedThe files hold the new values.",
       "BragaNot appliedThis server no longer exists.",
     ]);
+  });
+
+  // Test Engineer on PR 69: nothing applied names how many servers did not
+  // take it, in the singular for one.
+  it("says one server did not take the preset when its apply failed", async () => {
+    stubFetch(([method, path]) => {
+      if (method === "GET" && path === "/api/v1/entitlement") {
+        return { status: 200, body: paidFromUi() };
+      }
+      if (
+        method === "POST" &&
+        path === `/api/v1/presets/${PRESET.id}/bulk-drafts`
+      ) {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                server: "porto",
+                changeSet: changeSet("cs-porto", "porto"),
+                error: null,
+              },
+            ],
+          },
+        };
+      }
+      if (method === "POST" && path === "/api/v1/presets/bulk-apply") {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                changeSetId: "cs-porto",
+                server: "porto",
+                status: "refused",
+                error: { code: "hook_not_configured" },
+              },
+            ],
+            applied: 0,
+            pending: 0,
+            failed: 1,
+          },
+        };
+      }
+      return undefined;
+    });
+    const client = testQueryClient();
+    withSession(client);
+    renderWithProviders(
+      <BulkApplyWizard
+        preset={PRESET}
+        servers={[server("porto", "Porto")]}
+        onClose={() => undefined}
+      />,
+      client,
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Apply Weekend rates to many servers",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Next: review the diffs" }),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Next: hooks" }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Apply to 1 server" }),
+    );
+    await within(dialog).findByText("No server took the preset");
+    expect(
+      within(dialog).getByText(
+        /^1 server did not take it; the reasons are below\./,
+      ),
+    ).toBeTruthy();
   });
 
   // PR 46: each server's draft names the panel-managed settings the preset

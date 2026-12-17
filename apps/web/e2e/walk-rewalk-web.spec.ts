@@ -110,6 +110,11 @@ test("the re-walk's web fixes, screen by screen", async ({ page }) => {
   const rate = page.getByLabel("Experience rate", { exact: true });
   await rate.fill("99");
   await expect(page.getByText("Must be at most 20×.").first()).toBeVisible();
+  // The help names the unit and its symbol; a port gets no unit line.
+  await expect(
+    page.getByText(/Unit: multiplier \(×\)\./).first(),
+  ).toBeVisible();
+  await expect(page.getByText(/Unit: port\./)).toHaveCount(0);
   await expect(page.getByText(/fix the errors first/)).toBeVisible();
   await shootHere(page, "settings-range", false, rate);
   await page

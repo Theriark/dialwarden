@@ -346,7 +346,7 @@ export const SettingField = memo(function SettingField({
 
 /**
  * A number setting's help: its description and its unit in the range
- * messages' words ("Unit: ×."), with no unit line for a unit that only
+ * messages' words ("Unit: multiplier (×)."), with no unit line for a unit that only
  * names what the number is (Test Engineer on PR 69: "Unit: port.").
  */
 export function unitHelp(setting: Setting): string {
