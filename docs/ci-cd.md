@@ -226,12 +226,13 @@ Build details:
   exactly the production versions CI tested and audited; the build fails if pnpm
   falls back to a fresh resolution. The runtime stage upgrades only
   `zlib1g`, the libpam packages, `libc6`, `libc-bin`, the installed
-  util-linux packages and `libzstd1` from bookworm-security and fails the build below the
+  util-linux packages, `libzstd1`, `login` and `passwd` from bookworm-security and fails the build below the
   floors `zlib1g` >= `1:1.2.13.dfsg-1+deb12u1`, `libpam0g` >= `1.5.2-6+deb12u3`,
   `libc6` and `libc-bin` >= `2.36-9+deb12u15` (CVE-2026-136270), and
   `util-linux`, `libblkid1`, `libmount1`, `libuuid1` and `libsmartcols1`
   >= `2.38.1-5+deb12u4` (CVE-2026-53613, CVE-2026-53615), and `libzstd1` >=
-  `1.5.4+dfsg2-5+deb12u1` (CVE-2026-124851, DLA-4946-1), until the pinned
+  `1.5.4+dfsg2-5+deb12u1` (CVE-2026-124851, DLA-4946-1), and `login` and
+  `passwd` >= `1:4.13.1+dfsg1-0+deb12u1` (CVE-2026-150246), until the pinned
   base digest carries the fixes. npm, corepack and yarn removed;
   `USER 10001:10001`; `VOLUME /data /demo-servers` (both owned by 10001;
   `/data` mode 0700, `/demo-servers` mode 0750); `EXPOSE 8080`; `HEALTHCHECK`
