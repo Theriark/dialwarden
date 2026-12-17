@@ -3,10 +3,21 @@
 // change names the file ("server.cfg"), not its pack id ("servercfg").
 // The API's own fields keep the raw values.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { editOutside, PALWORLD_SETTINGS, apiOf } from "../../test/servers.js";
+import {
+  apiOf,
+  change,
+  editOutside,
+  PALWORLD_SETTINGS,
+} from "../../test/servers.js";
 import { call, teamFixture, type TeamFixture } from "../../test/team.js";
 import { CAUSES, CHANGE_SET_STATUSES } from "../changes/types.js";
-import { causeWords, fileLabel, statusWords } from "./service.js";
+import {
+  causeWords,
+  chipText,
+  fileLabel,
+  statusWords,
+  valueText,
+} from "./service.js";
 
 let t: TeamFixture;
 
@@ -66,5 +77,58 @@ describe("readable words in reports (N14, N18)", () => {
     // The API's fields stay raw.
     const causes = body.servers.flatMap((s) => s.entries.map((e) => e.cause));
     expect(causes).toContain("external");
+  });
+
+  // Re-walk F12: History, the preview and the Markdown say the same.
+  it("words statuses exactly as History does", () => {
+    expect(statusWords("reverted")).toBe("Undone by a rollback");
+    expect(statusWords("pending")).toBe("Waiting for the server to stop");
+    expect(statusWords("conflict")).toBe("Ended in a conflict");
+    expect(statusWords("failed")).toBe("Save failed");
+    expect(statusWords("applied")).toBe("Applied");
+  });
+
+  // Re-walk F11: a choice reads by its pack label, as History shows it.
+  it("words a choice by its label, in the preview, Markdown and Discord", async () => {
+    const palworld = t.app.ctx.packs.get("palworld");
+    const difficulty = palworld?.settings.find((s) => s.key === "Difficulty");
+    expect(valueText("Hard", difficulty)).toBe("Hard");
+    expect(valueText("None", difficulty)).toBe("None (rates decide)");
+    expect(valueText(true)).toBe("on");
+    expect(valueText(null)).toBe("not set");
+    const words = chipText(
+      {
+        kind: "changed",
+        fileId: "settings",
+        settingKey: "Difficulty",
+        label: "Difficulty label",
+        from: "Normal",
+        to: "Hard",
+        restartRequired: false,
+      },
+      false,
+      difficulty,
+    );
+    expect(words).toBe("Difficulty label: Normal → Hard");
+
+    const api = apiOf(t.app, t.owner);
+    await change(api, t.servers.a, { Difficulty: "Hard" });
+    const report = await call(t.app, t.owner, "GET", "/api/v1/reports/changes");
+    expect(report.statusCode).toBe(200);
+    const body = report.json<{
+      markdown: string;
+      discord: { content: string };
+      servers: { entries: { chips: string[] }[] }[];
+    }>();
+    const chips = body.servers.flatMap((s) =>
+      s.entries.flatMap((e) => e.chips),
+    );
+    expect(chips).toContain(
+      "Difficulty label: None (rates decide) → Hard (restart required)",
+    );
+    for (const text of [body.markdown, body.discord.content]) {
+      expect(text).toContain("None (rates decide) → Hard");
+      expect(text).not.toMatch(/Difficulty label: None to Hard/);
+    }
   });
 });

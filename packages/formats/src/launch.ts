@@ -552,7 +552,7 @@ function insertArg(
       if (ahead !== undefined && char !== undefined) {
         // Same rule as the chain end below: inside the word the option is
         // written raw when the chain is unquoted, escaped inside quotes.
-        if (char.context === 0 && !/^[^\s"'\\]*$/.test(option)) {
+        if (char.context === 0 && !/^[^\s"'\\;&|`$()<>]*$/.test(option)) {
           throw new FormatError(
             "invalid-value",
             "the chain is not quoted, so it cannot hold this option text",
@@ -572,10 +572,13 @@ function insertArg(
     const inside = context !== 0 && last !== undefined;
     const at = inside ? last.to : chain.end;
     // An unquoted chain is one word: the option is appended raw, because a
-    // quote would end the word and split the chain. Only text that cannot
-    // live inside one word (a space, a quote, a backslash) is refused.
+    // quote would end the word and split the chain. Text that cannot live
+    // inside one word (a space, a quote, a backslash) is refused, and so is
+    // a shell character, which would act unquoted when the start snippet
+    // evals the line (re-walk F1: the validator lets ; & | ( ) < > through
+    // because quoted words keep them literal).
     if (!inside) {
-      if (!/^[^\s"'\\]*$/.test(option)) {
+      if (!/^[^\s"'\\;&|`$()<>]*$/.test(option)) {
         throw new FormatError(
           "invalid-value",
           "the chain is not quoted, so it cannot hold this option text",

@@ -30,6 +30,10 @@
       "adapter": "launch",
       "encoding": "utf-8",
       "applyPolicy": "anytime",
+      "executables": {
+        "linux": "./valheim_server.x86_64",
+        "windows": ".\\valheim_server.exe"
+      },
       "launchSources": [
         {
           "kind": "args"

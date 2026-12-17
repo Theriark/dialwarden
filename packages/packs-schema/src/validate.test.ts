@@ -12,12 +12,16 @@ import type { JsonValue, Pack, PackFile } from "./types.js";
 import {
   checkValue,
   effectiveValues,
+  argsOnlyLaunch,
+  hasArgsShellCharacters,
   hasShellCharacters,
   validate,
 } from "./validate.js";
 
 const pack = testPack();
 
+const ARGS_MESSAGE =
+  "Must not contain ` \\, a line break or a $ other than a plain $NAME or ${NAME} reference: the start command reads this value through the shell.";
 const SHELL_MESSAGE =
   "Must not contain ; & | ` ( ) < > \\, a line break or a $ other than a plain $NAME or ${NAME} reference: the server start script passes this value to a shell.";
 
@@ -270,9 +274,24 @@ describe("validate(pack, values): shell characters (X1)", () => {
       return { ...file, adapter: "shellvar-systemd" };
     }),
   };
+  // A launch file whose line also lives in a LinuxGSM variable keeps the
+  // full check: a start script expands that variable (re-walk F1).
+  const launchLgsm: Pack = {
+    ...launchText,
+    files: launchText.files.map((file): PackFile => {
+      if (file.id !== "launch") return file;
+      return {
+        ...file,
+        launchSources: [
+          { kind: "args" },
+          { kind: "linuxgsm", paths: { linux: ["lgsm.cfg"] }, argsVar: "x" },
+        ],
+      };
+    }),
+  };
   const shellPacks: [string, Pack][] = [
     ["shellvar", pack],
-    ["launch", launchText],
+    ["launch with a LinuxGSM source", launchLgsm],
     ["shellvar-systemd", systemd],
   ];
 
@@ -289,10 +308,13 @@ describe("validate(pack, values): shell characters (X1)", () => {
   });
 
   it("refuses shell characters in each list item", () => {
-    const list = withSetting(launchText, "StartParameters", { type: "list" });
+    const list = withSetting(launchLgsm, "StartParameters", { type: "list" });
     const bad = ["-log", "-port 1;"];
     expect(messagesFor("StartParameters", bad, list)).toEqual([SHELL_MESSAGE]);
     expect(messagesFor("StartParameters", ["-log"], list)).toEqual([]);
+    const args = withSetting(launchText, "StartParameters", { type: "list" });
+    const tick = ["-log", "-name `id`"];
+    expect(messagesFor("StartParameters", tick, args)).toEqual([ARGS_MESSAGE]);
   });
 
   it("lets ordinary arguments and plain variable references through", () => {
@@ -302,6 +324,45 @@ describe("validate(pack, values): shell characters (X1)", () => {
         expect(messages, `${adapter}: ${value}`).toEqual([]);
       }
     }
+  });
+
+  // Re-walk F1: the app-managed args file holds every value in double quotes
+  // and the start snippets eval those words, so ; & | ( ) < > stay literal
+  // there. Rust server names such as "Rust Monthly Vanilla | EU" pass.
+  it("lets operator characters through in an args-only launch file", () => {
+    for (const value of [
+      "Rust Monthly Vanilla | EU",
+      "Fish & Chips; (EU) <x>",
+      ...ordinary,
+    ]) {
+      expect(messagesFor("StartParameters", value, launchText), value).toEqual(
+        [],
+      );
+    }
+    const launchFile = launchText.files.find((f) => f.id === "launch");
+    if (launchFile === undefined) throw new Error("no launch file");
+    expect(argsOnlyLaunch(launchFile)).toBe(true);
+    const lgsmFile = launchLgsm.files.find((f) => f.id === "launch");
+    if (lgsmFile === undefined) throw new Error("no launch file");
+    expect(argsOnlyLaunch(lgsmFile)).toBe(false);
+  });
+
+  it("still refuses ` \\ $ and line breaks in an args-only launch file", () => {
+    for (const value of [
+      "-name `id`",
+      "-name $(id)",
+      "-port ${port:-2456}",
+      "-port $1",
+      "-name x\nreboot",
+      "-name x\r",
+      "-name x\\y",
+    ]) {
+      expect(messagesFor("StartParameters", value, launchText), value).toEqual([
+        ARGS_MESSAGE,
+      ]);
+    }
+    expect(hasArgsShellCharacters({ a: ["-x", "`id`"] })).toBe(true);
+    expect(hasArgsShellCharacters({ a: ["A | B", "${x}"] })).toBe(false);
   });
 
   it("checks every text inside lists and groups", () => {

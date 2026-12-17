@@ -142,7 +142,8 @@ export const FEATURES: readonly FeatureDefinition[] = [
   },
   {
     key: "assistant",
-    label: "Settings assistant (not in this version)",
+    // Not in this version: /api/v1/plan/registry leaves it out (re-walk F10).
+    label: "Settings assistant",
     available: false,
     routes: [],
   },

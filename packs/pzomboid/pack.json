@@ -53,6 +53,10 @@
       "adapter": "launch",
       "encoding": "utf-8",
       "applyPolicy": "stopped-only",
+      "executables": {
+        "linux": "./start-server.sh",
+        "windows": ".\\StartServer64.bat"
+      },
       "launchSources": [
         {
           "kind": "args"

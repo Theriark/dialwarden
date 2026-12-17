@@ -72,6 +72,23 @@ export function launchSourcePaths(
 }
 
 /**
+ * The game executable the start command snippets run while the user has not
+ * entered one (re-walk F7): the pack's default for the os, or undefined
+ * when it has none. A caller shows no snippet then, so a customer never
+ * copies a command that cannot work.
+ */
+export function defaultExecutable(
+  pack: Pack,
+  fileId: string,
+  os: Os,
+): string | undefined {
+  const file = pack.files.find((item) => item.id === fileId);
+  const executables = file?.executables;
+  if (executables === undefined) return undefined;
+  return os === "linux" ? executables.linux : executables.windows;
+}
+
+/**
  * The one-line snippets that wire dialwarden-args.txt into a start command.
  * The shell forms hand the line to eval, so the quoting the launch adapter
  * writes ("Quarry Lane") reaches the game as one argument; plain word

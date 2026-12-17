@@ -242,4 +242,50 @@ describe("pack checks: probes and launch sources (P6)", () => {
       "file launchline: the args source is listed twice",
     ]);
   });
+
+  // Re-walk F7: the default game executable of the start snippets.
+  it("checks default executables: launch files, pack os, inside the folder", () => {
+    const launchline = {
+      id: "launchline",
+      paths: { linux: ["dialwarden-args.txt"] },
+      adapter: "launch" as const,
+      encoding: "utf-8" as const,
+      applyPolicy: "stopped-only" as const,
+    };
+    const good: Pack = {
+      ...pack,
+      files: [
+        ...pack.files,
+        { ...launchline, executables: { linux: "./bin/server" } },
+      ],
+    };
+    expect(referenceProblems(good)).toEqual([]);
+    const bad: Pack = {
+      ...pack,
+      os: ["linux"],
+      files: [
+        ...pack.files.map((file) => ({
+          ...file,
+          paths: { linux: file.paths.linux ?? ["x"] },
+        })),
+        {
+          ...launchline,
+          executables: { linux: "./a/../../out", windows: ".\\server.exe" },
+        },
+        {
+          ...launchline,
+          id: "notlaunch",
+          adapter: "ini" as const,
+          executables: { linux: "./server" },
+        },
+      ],
+    };
+    expect(referenceProblems(bad)).toEqual(
+      expect.arrayContaining([
+        "file launchline: executable ./a/../../out leaves the server folder",
+        "file launchline: executable for windows, not an os of the pack",
+        "file notlaunch: executables belong to a launch file",
+      ]),
+    );
+  });
 });

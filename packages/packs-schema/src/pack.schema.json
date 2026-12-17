@@ -204,6 +204,23 @@
           "minItems": 1,
           "maxItems": 4,
           "items": { "$ref": "#/$defs/launchSource" }
+        },
+        "executables": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "linux": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^\\./[A-Za-z0-9_][A-Za-z0-9_./-]*$"
+            },
+            "windows": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^\\.\\\\[A-Za-z0-9_][A-Za-z0-9_.\\\\-]*$"
+            }
+          }
         }
       }
     },

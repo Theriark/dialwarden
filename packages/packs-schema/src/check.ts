@@ -4,7 +4,7 @@
 // fixture checks on top (node.ts).
 import { checkRules } from "./rules.js";
 import { schemaProblems } from "./schema.js";
-import type { LaunchSource, Pack, Probe, Setting } from "./types.js";
+import type { LaunchSource, Pack, PackFile, Probe, Setting } from "./types.js";
 import { checkValue } from "./validate.js";
 
 /** Locator kinds each adapter reads (codec works with every adapter). */
@@ -185,6 +185,34 @@ function launchSourceProblems(
   return problems;
 }
 
+/**
+ * Problems of the default game executables of a file (re-walk F7): only a
+ * launch file has them, each for an os of the pack, and none leaves the
+ * server folder.
+ */
+function executableProblems(pack: Pack, file: PackFile): string[] {
+  const executables = file.executables;
+  if (executables === undefined) return [];
+  const problems: string[] = [];
+  if (file.adapter !== "launch") {
+    problems.push(`file ${file.id}: executables belong to a launch file`);
+  }
+  for (const [os, path] of Object.entries(executables)) {
+    if (!pack.os.some((name) => name === os)) {
+      problems.push(
+        `file ${file.id}: executable for ${os}, not an os of the pack`,
+      );
+    }
+    const parts = String(path).split(/[\\/]/);
+    if (parts.slice(1).some((part) => part === ".." || part === "")) {
+      problems.push(
+        `file ${file.id}: executable ${path} leaves the server folder`,
+      );
+    }
+  }
+  return problems;
+}
+
 /** Problems of the references inside a pack that matches the schema. */
 export function referenceProblems(pack: Pack): string[] {
   const problems: string[] = [];
@@ -238,6 +266,9 @@ export function referenceProblems(pack: Pack): string[] {
   for (const file of pack.files) {
     if (file.launchSources === undefined) continue;
     problems.push(...launchSourceProblems(pack, file.id, file.launchSources));
+  }
+  for (const file of pack.files) {
+    problems.push(...executableProblems(pack, file));
   }
   const settings = new Map(pack.settings.map((s) => [s.key, s]));
   for (const preset of pack.presets) {

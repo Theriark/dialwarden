@@ -37,6 +37,7 @@ export type { LintIssue } from "@dialwarden/formats";
 export { lintPackFile } from "./lint.js";
 export {
   launchPanelWarnings,
+  defaultExecutable,
   launchSnippets,
   launchSourcePaths,
   launchSourceViews,
@@ -59,8 +60,10 @@ export {
 export type { LogicCheck, RuleData } from "./rules.js";
 export { schemaProblems } from "./schema.js";
 export {
+  argsOnlyLaunch,
   checkValue,
   effectiveValues,
+  hasArgsShellCharacters,
   hasShellCharacters,
   SHELL_ADAPTERS,
   validate,

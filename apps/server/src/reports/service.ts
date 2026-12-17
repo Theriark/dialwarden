@@ -7,7 +7,12 @@
 // the report masks again by the pack, so a secret stays redacted even in an
 // entry written before a setting was marked secret. Only the servers the
 // caller may read are in a report; drafts are not history and never are.
-import type { JsonValue, Pack } from "@dialwarden/packs-schema";
+import type {
+  EnumOption,
+  JsonValue,
+  Pack,
+  Setting,
+} from "@dialwarden/packs-schema";
 import { and, desc, gte, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import { fileLabel } from "../changes/plan.js";
 import type { Chip, Diff } from "../changes/types.js";
@@ -58,27 +63,73 @@ export interface Report {
   readonly truncated: boolean;
 }
 
-/** A value as short readable text. */
-function valueText(value: JsonValue | undefined): string {
-  if (value === undefined || value === null) return "nothing";
+/**
+ * A value as History words it (re-walk F11, apps/web change-chip.tsx and
+ * value-words.tsx): an enum or list choice by its pack label ("Hard", not
+ * hard), on and off for a switch, not set for none, and long text cut short.
+ */
+export function valueText(
+  value: JsonValue | undefined,
+  setting?: Setting,
+): string {
+  if (value === undefined || value === null) return "not set";
+  const word = setting === undefined ? undefined : choiceWords(setting, value);
+  if (word !== undefined) return word;
+  if (typeof value === "boolean") return value ? "on" : "off";
   const text = typeof value === "string" ? value : JSON.stringify(value);
+  if (text === "") return '""';
   return text.length > 80 ? `${text.slice(0, 77)}...` : text;
 }
 
-/** One chip as words; a secret chip never carries its values. */
-export function chipText(chip: Chip, secret: boolean): string {
+/** The pack's label of a choice; a stored "1" matches an option 1. */
+function choiceLabel(
+  options: readonly EnumOption[] | undefined,
+  value: JsonValue,
+): string | undefined {
+  const same = (option: EnumOption) =>
+    option.value === value ||
+    ((typeof value === "string" || typeof value === "number") &&
+      String(option.value) === String(value));
+  return options?.find(same)?.label;
+}
+
+/** The labels of an enum value or a list of item choices, if any. */
+function choiceWords(setting: Setting, value: JsonValue): string | undefined {
+  if (setting.secret === true) return undefined;
+  if (setting.type === "list" && Array.isArray(value)) {
+    if (setting.itemEnum === undefined) return undefined;
+    return value
+      .map((item) => choiceLabel(setting.itemEnum, item) ?? String(item))
+      .join(", ");
+  }
+  return choiceLabel(setting.enum, value);
+}
+
+/**
+ * One chip as words, as History shows it ("World preset: Normal → Hard");
+ * a secret chip never carries its values.
+ */
+export function chipText(
+  chip: Chip,
+  secret: boolean,
+  setting?: Setting,
+): string {
   const restart = chip.restartRequired ? " (restart required)" : "";
   const label = chip.label;
   if (secret || chip.kind === "masked") {
     return `${label}: changed (secret, hidden)${restart}`;
   }
+  const from = valueText(chip.from, setting);
+  const to = valueText(chip.to, setting);
   switch (chip.kind) {
     case "added":
-      return `${label}: set to ${valueText(chip.to)}${restart}`;
+      return `${label}: set to ${to}${restart}`;
     case "removed":
-      return `${label}: removed (was ${valueText(chip.from)})${restart}`;
+      return `${label}: removed (was ${from})${restart}`;
     case "changed":
-      return `${label}: ${valueText(chip.from)} to ${valueText(chip.to)}${restart}`;
+      if (from === "not set") return `${label}: set to ${to}${restart}`;
+      if (to === "not set") return `${label}: removed (was ${from})${restart}`;
+      return `${label}: ${from} → ${to}${restart}`;
     default:
       // lines, external and import: the to says how many lines changed.
       return `${label}: ${valueText(chip.to)}${restart}`;
@@ -99,15 +150,20 @@ export const CAUSE_WORDS: Readonly<Record<string, string>> = {
   import: "First import",
 };
 
-/** The words of a change set's status (Gate 2 N18). */
+/**
+ * The words of a change set's status, the same as History shows them
+ * (Gate 2 N18; re-walk F12: the preview said "Undone by a rollback" where
+ * the Markdown said "Reverted"). apps/web/src/lib/change-words.ts holds the
+ * same list.
+ */
 export const STATUS_WORDS: Readonly<Record<string, string>> = {
   draft: "Draft",
-  pending: "Waiting for a stop",
+  pending: "Waiting for the server to stop",
   scheduled: "Scheduled",
   applied: "Applied",
-  conflict: "Conflict",
-  failed: "Failed",
-  reverted: "Reverted",
+  conflict: "Ended in a conflict",
+  failed: "Save failed",
+  reverted: "Undone by a rollback",
 };
 
 const wordsOf = (words: Readonly<Record<string, string>>, value: string) =>
@@ -181,6 +237,9 @@ export class ReportService {
     const out: ReportServer[] = [];
     for (const server of servers) {
       const pack = this.#packs.get(server.packId);
+      const settings = new Map(
+        (pack?.settings ?? []).map((setting) => [setting.key, setting]),
+      );
       const secrets = new Set(
         (pack?.settings ?? [])
           .filter((setting) => setting.secret === true)
@@ -197,6 +256,7 @@ export class ReportService {
                 ? { ...chip, label: fileLabel(pack, chip.fileId, server.os) }
                 : chip,
               secrets.has(chip.settingKey ?? ""),
+              settings.get(chip.settingKey ?? ""),
             ),
           );
           return {

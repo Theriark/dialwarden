@@ -152,6 +152,36 @@ describe("launch arguments: ARK question-mark chain", () => {
       "invalid-value",
     );
   });
+
+  // Re-walk F1: the validator lets ; & | ( ) < > through because a quoted
+  // word keeps them literal; an unquoted chain is not quoted, so the writer
+  // refuses them there itself, appended or put in front of another option.
+  it("refuses shell characters in an unquoted chain option", () => {
+    for (const value of [
+      "A|B",
+      "a;b",
+      "a&b",
+      "(x)",
+      "a<b",
+      "a>b",
+      "$x",
+      "`x`",
+    ]) {
+      const appended = launch.parse(data);
+      expect(
+        errorCode(() => launch.insert(appended, flag("?NewOpt"), value)),
+        value,
+      ).toBe("invalid-value");
+      const placed = launch.parse(data);
+      const before = ["?ServerAdminPassword"];
+      expect(
+        errorCode(() =>
+          launch.insert(placed, { ...flag("?RCONEnabled"), before }, value),
+        ),
+        value,
+      ).toBe("invalid-value");
+    }
+  });
 });
 
 describe("launch arguments: plus convars and quoting", () => {
