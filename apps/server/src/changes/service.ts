@@ -505,6 +505,8 @@ interface Finish {
   readonly runHooks?: RunHooks;
   /** Who applied a change that was parked as pending (P10-A L21). */
   readonly parkedBy?: string;
+  /** Who withdrew a pending change (DIAL-27). */
+  readonly withdrawnBy?: string;
 }
 
 /**
@@ -688,6 +690,7 @@ export class ChangeSetService {
       runHooks: null,
       parkedBy: null,
       restoreOf: input.restoreOf,
+      withdrawnBy: null,
       createdAt: at,
       updatedAt: at,
       appliedAt: applied ? at : null,
@@ -715,6 +718,9 @@ export class ChangeSetService {
     }
     if (status === "pending" && fields.parkedBy !== undefined) {
       values.parkedBy = fields.parkedBy;
+    }
+    if (status === "withdrawn" && fields.withdrawnBy !== undefined) {
+      values.withdrawnBy = fields.withdrawnBy;
     }
     if (from === "pending") values.runHooks = null;
     const where = eq(changeSets.id, row.id);
@@ -1289,6 +1295,23 @@ export class ChangeSetService {
     }
   }
 
+  /**
+   * POST /change-sets/ID/withdraw (DIAL-27): a pending change is dropped
+   * before it is written. It stays in History as withdrawn, with who did it;
+   * nothing is written. Only a pending change can be withdrawn.
+   */
+  async withdraw(id: string, actor: string): Promise<ChangeSetView> {
+    const first = this.#require(id);
+    return this.#exclusive(first.serverId, async () => {
+      const row = this.#require(id);
+      if (row.status !== "pending") {
+        throw new ApiError(409, "invalid_state", { status: row.status });
+      }
+      this.#finish(row, "withdrawn", { withdrawnBy: actor });
+      return this.#view(this.#require(id));
+    });
+  }
+
   /** Parks a change set as pending until the server is stopped (C5, C6). */
   #park(
     row: ChangeSetRow,
@@ -1483,7 +1506,25 @@ export class ChangeSetService {
       if (!(error instanceof ConnectorError)) throw error;
       this.#finish(row, "failed", { error: connectorFailure(error) });
     }
-    return this.#require(row.id).status as ChangeSetStatus;
+    const status = this.#require(row.id).status as ChangeSetStatus;
+    // A rollback marks the change it undid reverted when its bytes are
+    // written, whether at once or later from pending (restore policy fix).
+    if (status === "applied") this.#undoneBy(row, server.id);
+    return status;
+  }
+
+  /**
+   * Marks the change set a written rollback undid reverted: a restore of the
+   * version before a change, once every file of that change holds its
+   * before version again (#revert).
+   */
+  #undoneBy(row: ChangeSetRow, serverId: string): void {
+    if (row.restoreOf === null) return;
+    const snapshot = this.#snapshots.find(row.restoreOf);
+    if (snapshot === null || snapshot.kind !== "before") return;
+    if (snapshot.changeSetId !== null) {
+      this.#revert(snapshot.changeSetId, serverId);
+    }
   }
 
   async #attempts(job: Job, connector: Connector): Promise<void> {
@@ -1661,12 +1702,15 @@ export class ChangeSetService {
 
   /**
    * POST /snapshots/ID/restore: a new change set (cause rollback) that
-   * writes the snapshot's bytes through the same write path. Restoring the
-   * version before a change set marks that change set reverted.
+   * writes the snapshot's bytes through the same write path and the same
+   * hook policy as an apply (runHooks), so a stopped-only file on a running
+   * server waits as pending. Restoring the version before a change set
+   * marks that change set reverted once the bytes are written.
    */
   async restore(
     snapshotId: string,
     author: string,
+    runHooks: RunHooks = "none",
   ): Promise<ChangeSetView & { secretsRestored: number }> {
     const snapshot = this.#snapshots.find(snapshotId);
     if (snapshot === null) throw new ApiError(404, "snapshot_not_found");
@@ -1717,12 +1761,12 @@ export class ChangeSetService {
         lint: described.lint,
         restoreOf: snapshot.id,
       });
-      await this.#run(row, server, pack, author);
+      // The same apply policy as any change (Gate 2 re-walk, HIGH): a
+      // stopped-only file on a running server waits as pending, a stop hook
+      // runs the stop, write, start cycle, and History says Applied only
+      // once the bytes are written. #run marks the undone change reverted.
+      await this.#apply(row, server, pack, author, runHooks);
       const result = this.#require(row.id);
-      const undone = snapshot.changeSetId;
-      if (result.status === "applied" && snapshot.kind === "before") {
-        if (undone !== null) this.#revert(undone, server.id);
-      }
       return {
         ...this.#view(result),
         secretsRestored: restoredSecrets(result.status, secretsRestored),
@@ -1812,16 +1856,20 @@ export class ChangeSetService {
     const visible = limit === null ? rows : rows.slice(0, limit);
     const kept = this.#snapshots.ofChangeSets(visible.map((row) => row.id));
     // The author ids of the visible entries as their display labels (D7).
-    const labels = actorLabels(
-      this.#store,
-      visible.map((row) => row.author),
-    );
+    const labels = actorLabels(this.#store, [
+      ...visible.map((row) => row.author),
+      ...visible.flatMap((row) => row.withdrawnBy ?? []),
+    ]);
     const entries = visible.map((row) => ({
       changeSetId: row.id,
       at: row.appliedAt ?? row.updatedAt,
       author: labels.get(row.author) ?? row.author,
       cause: row.cause as Cause,
       status: row.status as ChangeSetStatus,
+      withdrawnBy:
+        row.withdrawnBy === null
+          ? null
+          : (labels.get(row.withdrawnBy) ?? row.withdrawnBy),
       chips: this.#named(server, (JSON.parse(row.diff) as Diff).semantic),
       snapshots: kept
         .filter((snapshot) => snapshot.changeSetId === row.id)

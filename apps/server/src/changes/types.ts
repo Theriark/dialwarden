@@ -11,6 +11,8 @@ export const CHANGE_SET_STATUSES = [
   "failed",
   "scheduled",
   "reverted",
+  // DIAL-27: a pending change its user withdrew before it was written.
+  "withdrawn",
 ] as const;
 
 export type ChangeSetStatus = (typeof CHANGE_SET_STATUSES)[number];
@@ -47,17 +49,19 @@ export type Cause = (typeof CAUSES)[number];
  * The state machine of a change set. A draft is applied (or becomes a
  * conflict, or fails); pending (P6, stopped-only files) and scheduled (P9)
  * wait and then do the same. A failed change set may be applied again; an
- * applied one becomes reverted when a rollback undoes it. conflict and
- * reverted are final: the next step is a new change set.
+ * applied one becomes reverted when a rollback undoes it. A pending one may
+ * be withdrawn (DIAL-27) before it is written. conflict, reverted and
+ * withdrawn are final: the next step is a new change set.
  */
 const TRANSITIONS = new Map<ChangeSetStatus, readonly ChangeSetStatus[]>([
   ["draft", ["pending", "applied", "conflict", "failed", "scheduled"]],
-  ["pending", ["applied", "conflict", "failed"]],
+  ["pending", ["applied", "conflict", "failed", "withdrawn"]],
   ["scheduled", ["pending", "applied", "conflict", "failed", "reverted"]],
   ["failed", ["applied", "conflict", "failed"]],
   ["applied", ["reverted"]],
   ["conflict", []],
   ["reverted", []],
+  ["withdrawn", []],
 ]);
 
 /** True when a change set in status from may move to status to. */
@@ -176,6 +180,8 @@ export interface HistoryEntry {
   readonly author: string;
   readonly cause: Cause;
   readonly status: ChangeSetStatus;
+  /** Who withdrew a pending change (DIAL-27), as a label; else null. */
+  readonly withdrawnBy: string | null;
   readonly chips: Chip[];
   /** The file versions the entry kept; POST /snapshots/ID/restore takes one. */
   readonly snapshots: HistorySnapshot[];

@@ -19,6 +19,9 @@ import {
   type Page,
 } from "@playwright/test";
 
+// The restore action names what it puts back (Gate 2 re-walk wording).
+const RESTORE_ACTION = /^Restore (this|the version)/;
+
 const PAID_LICENCE = process.env.E2E_PAID_LICENCE ?? "";
 const SHOTS = "e2e-shots";
 const WIDTHS = [1440, 768, 390] as const;
@@ -480,9 +483,9 @@ test("the history restore follows the role and an ungranted server is not in the
   };
   await page.goto("/servers/palworld-home/history");
   await viewerReady(page);
-  await expect(
-    page.getByRole("button", { name: "Restore this version" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: RESTORE_ACTION })).toHaveCount(
+    0,
+  );
   await shoot(
     page,
     "f2-history-viewer",
@@ -501,7 +504,7 @@ test("the history restore follows the role and an ungranted server is not in the
     ).toBeVisible();
     await expect(p.getByText("First import")).toBeVisible();
     await expect(
-      p.getByRole("button", { name: "Restore this version" }).first(),
+      p.getByRole("button", { name: RESTORE_ACTION }).first(),
     ).toBeVisible();
   };
   await page.goto("/servers/palworld-home/history");
@@ -510,7 +513,7 @@ test("the history restore follows the role and an ungranted server is not in the
   // The newest version is the launch walk's (a shell-read file, off for an
   // editor); the plain settings versions below it keep their control.
   const onCount = await page
-    .locator("button:not([disabled])", { hasText: "Restore this version" })
+    .locator("button:not([disabled])", { hasText: RESTORE_ACTION })
     .count();
   expect(onCount).toBeGreaterThan(0);
   const meta = (await (
@@ -526,7 +529,7 @@ test("the history restore follows the role and an ungranted server is not in the
     .flatMap((entry) => entry.snapshots)
     .find((snapshot) => shellIds.has(snapshot.fileId));
   const offCount = await page
-    .locator("button[disabled]", { hasText: "Restore this version" })
+    .locator("button[disabled]", { hasText: RESTORE_ACTION })
     .count();
   expect(offCount).toBe(await page.getByText(ADMIN_ONLY_REASON).count());
   if (shellSnapshot !== undefined) {

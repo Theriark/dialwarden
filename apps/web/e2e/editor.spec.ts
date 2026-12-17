@@ -10,6 +10,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
+// The restore action names what it puts back (Gate 2 re-walk wording).
+const RESTORE_ACTION = /^Restore (this|the version)/;
+
 const DATA_DIR = process.env.E2E_DATA_DIR ?? "";
 const SERVER_DIR = process.env.E2E_SERVER_DIR ?? "";
 const PAID_LICENCE = process.env.E2E_PAID_LICENCE ?? "";
@@ -194,10 +197,7 @@ test("the Free plan: setup, add a server, edit, save, roll back", async ({
   await expect(page.getByText("First import").first()).toBeVisible();
   await expect(page.getByText("Changed in Dialwarden").first()).toBeVisible();
   await expect(page.getByText("Experience rate: 1 → 2").first()).toBeVisible();
-  await page
-    .getByRole("button", { name: "Restore this version" })
-    .first()
-    .click();
+  await page.getByRole("button", { name: RESTORE_ACTION }).first().click();
   await expect(page.getByText("Version restored").first()).toBeVisible();
   await expect(
     page.getByText("Rollback", { exact: true }).first(),

@@ -3,7 +3,7 @@
 // live check (F1, F3), who may restore what - a viewer reads, an editor
 // restores plain files, a shell-read file needs an admin - and the state of
 // a server address that is not in the caller's fleet.
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryEntry, HistorySnapshot, SignedIn } from "../api/schema";
@@ -18,10 +18,14 @@ import { startRouter } from "../test/start";
 import {
   ADMIN_ONLY_REASON,
   restoreAccessOf,
+  restoreLabel,
   shellFileIds,
   snapshotsToRestore,
   TimelineRow,
 } from "./server-history";
+
+// The restore action names what it puts back (Gate 2 re-walk wording).
+const RESTORE_ACTION = /^Restore (this|the version)/;
 
 afterEach(resetAfterEach);
 
@@ -54,6 +58,85 @@ function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
     ...overrides,
   };
 }
+
+// Gate 2 re-walk: the restore action says what it puts back, and a
+// withdrawn pending change (DIAL-27) says who withdrew it.
+describe("restore wording and withdrawn entries", () => {
+  const snap = (kind: string): HistorySnapshot => ({
+    id: `snap-${kind}`,
+    fileId: "settings",
+    kind,
+    at: "2026-11-23T12:00:00Z",
+  });
+
+  it("names the version each kind of entry puts back", () => {
+    const before = entry({
+      snapshots: [snap("before"), { ...snap("after"), id: "snap-after" }],
+    });
+    expect(restoreLabel(before)).toBe("Restore the version before this change");
+    expect(
+      restoreLabel(entry({ cause: "external", snapshots: [snap("external")] })),
+    ).toBe("Restore this edited version");
+    expect(
+      restoreLabel(entry({ cause: "import", snapshots: [snap("import")] })),
+    ).toBe("Restore this first imported version");
+    expect(
+      restoreLabel(entry({ cause: "app", snapshots: [snap("after")] })),
+    ).toBe("Restore this version");
+  });
+
+  it("shows the wording on the button of an outside edit and of a change", () => {
+    const { unmount } = render(
+      <ol>
+        <TimelineRow
+          entry={entry({ cause: "external", snapshots: [snap("external")] })}
+          last
+          onRestore={() => undefined}
+          restoring={false}
+        />
+      </ol>,
+    );
+    expect(
+      screen.getByRole("button", { name: "Restore this edited version" }),
+    ).toBeTruthy();
+    unmount();
+    render(
+      <ol>
+        <TimelineRow
+          entry={entry()}
+          last
+          onRestore={() => undefined}
+          restoring={false}
+        />
+      </ol>,
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Restore the version before this change",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("says who withdrew a pending change, and offers no restore", () => {
+    render(
+      <ol>
+        <TimelineRow
+          entry={entry({
+            status: "withdrawn",
+            withdrawnBy: "Editor",
+            snapshots: [],
+          })}
+          last
+          onRestore={() => undefined}
+          restoring={false}
+        />
+      </ol>,
+    );
+    expect(screen.getByText("Pending change withdrawn by Editor")).toBeTruthy();
+    expect(screen.getByText("Withdrawn before it was written")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: RESTORE_ACTION })).toBeNull();
+  });
+});
 
 describe("TimelineRow", () => {
   it("shows the cause, author, time and the chips of a change", () => {
@@ -103,7 +186,7 @@ describe("TimelineRow", () => {
         />
       </ol>,
     );
-    screen.getByRole("button", { name: "Restore this version" }).click();
+    screen.getByRole("button", { name: RESTORE_ACTION }).click();
     expect(onRestore).toHaveBeenCalledWith(entry());
   });
 
@@ -137,9 +220,7 @@ describe("TimelineRow", () => {
         />
       </ol>,
     );
-    expect(
-      screen.queryByRole("button", { name: "Restore this version" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: RESTORE_ACTION })).toBeNull();
     expect(screen.getByText("Changed in Dialwarden")).toBeTruthy();
   });
 
@@ -157,7 +238,7 @@ describe("TimelineRow", () => {
       </ol>,
     );
     const button = screen.getByRole("button", {
-      name: "Restore this version",
+      name: RESTORE_ACTION,
     }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("aria-describedby")).toBe("cs-1-restore-reason");
@@ -442,9 +523,7 @@ describe("ServerHistoryPage", () => {
       ),
     ).toBeTruthy();
     expect(screen.getAllByText("Changed in Dialwarden").length).toBe(2);
-    expect(
-      screen.queryByRole("button", { name: "Restore this version" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: RESTORE_ACTION })).toBeNull();
     expect(sent).toEqual([]);
   });
 
@@ -457,7 +536,7 @@ describe("ServerHistoryPage", () => {
     // The launch row is known once the pack meta answered.
     await screen.findByText(ADMIN_ONLY_REASON);
     const buttons = screen.getAllByRole("button", {
-      name: "Restore this version",
+      name: RESTORE_ACTION,
     }) as HTMLButtonElement[];
     expect(buttons.map((button) => button.disabled)).toEqual([false, true]);
   });
@@ -478,9 +557,7 @@ describe("ServerHistoryPage", () => {
       ),
     ).toBeTruthy();
     expect(screen.getAllByText("Changed in Dialwarden").length).toBe(2);
-    expect(
-      screen.queryByRole("button", { name: "Restore this version" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: RESTORE_ACTION })).toBeNull();
   });
 
   // P10-B2 review L1 and test check G2: the stop button of the pending list
@@ -533,6 +610,47 @@ describe("ServerHistoryPage", () => {
     expect(screen.queryByText("settings: text edited")).toBeNull();
   });
 
+  // DIAL-27: a pending change can be withdrawn by a writer, after a
+  // confirm; a read grant sees no Withdraw.
+  it("withdraws a pending change after the confirm (DIAL-27)", async () => {
+    stubViewport(1280);
+    const posted: string[] = [];
+    stubWorld(session("editor"), (route, init) => {
+      const [method, path] = route;
+      if (method === "POST") {
+        posted.push(path);
+        if (path === "/api/v1/change-sets/cs-pending/withdraw") {
+          return {
+            status: 200,
+            body: { id: "cs-pending", status: "withdrawn" },
+          };
+        }
+      }
+      return pendingWorld("write")(route, init);
+    });
+    startRouter("/servers/home/history");
+    await screen.findByText("Waiting for the server to stop");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    // Nothing is sent before the confirm.
+    expect(posted).toEqual([]);
+    await screen.findByText("Withdraw this pending change?");
+    const dialog = screen.getByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Withdraw" }));
+    await waitFor(() => {
+      expect(posted).toEqual(["/api/v1/change-sets/cs-pending/withdraw"]);
+    });
+    expect(await screen.findByText("Pending change withdrawn")).toBeTruthy();
+  });
+
+  it("offers no Withdraw to an editor with a read grant (DIAL-27)", async () => {
+    stubViewport(1280);
+    stubWorld(session("editor"), pendingWorld("read"));
+    startRouter("/servers/home/history");
+    await screen.findByText("Waiting for the server to stop");
+    expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
+  });
+
   it("offers the pending-list stop to an editor with a write grant", async () => {
     stubViewport(1280);
     stubWorld(session("editor"), pendingWorld("write"));
@@ -577,7 +695,7 @@ describe("ServerHistoryPage", () => {
     startRouter("/servers/home/history");
     const user = userEvent.setup();
     const buttons = await screen.findAllByRole("button", {
-      name: "Restore this version",
+      name: RESTORE_ACTION,
     });
     await user.click(buttons[0] as HTMLElement);
     await screen.findByText("Version restored");
@@ -601,7 +719,7 @@ describe("ServerHistoryPage", () => {
     await user.click(
       (
         await screen.findAllByRole("button", {
-          name: "Restore this version",
+          name: RESTORE_ACTION,
         })
       )[0] as HTMLElement,
     );
@@ -670,7 +788,7 @@ describe("ServerHistoryPage", () => {
     startRouter("/servers/home/history");
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "Restore this version" }),
+      await screen.findByRole("button", { name: RESTORE_ACTION }),
     );
     await screen.findByText("The version was only partly restored");
     expect(
@@ -741,7 +859,7 @@ describe("ServerHistoryPage", () => {
     startRouter("/servers/home/history");
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "Restore this version" }),
+      await screen.findByRole("button", { name: RESTORE_ACTION }),
     );
     await screen.findByText("Version restored");
     // In the toast and as the notice's title.
@@ -829,7 +947,7 @@ describe("ServerHistoryPage", () => {
       startRouter("/servers/home/history");
       const user = userEvent.setup();
       await user.click(
-        await screen.findByRole("button", { name: "Restore this version" }),
+        await screen.findByRole("button", { name: RESTORE_ACTION }),
       );
       await screen.findByText(title);
       expect(screen.getByText(words)).toBeTruthy();
@@ -846,7 +964,7 @@ describe("ServerHistoryPage", () => {
     startRouter("/servers/home/history");
     await screen.findByText("Home history");
     const buttons = (await screen.findAllByRole("button", {
-      name: "Restore this version",
+      name: RESTORE_ACTION,
     })) as HTMLButtonElement[];
     expect(buttons.map((button) => button.disabled)).toEqual([false, false]);
     expect(screen.queryByText(ADMIN_ONLY_REASON)).toBeNull();

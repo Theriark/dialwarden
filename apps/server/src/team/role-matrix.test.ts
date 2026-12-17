@@ -98,6 +98,7 @@ const EXPECTED_ACCESS: Readonly<Record<string, Policy>> = {
   "POST /api/v1/servers/:slug/change-sets": "serverWrite",
   "GET /api/v1/change-sets/:id": "serverRead",
   "POST /api/v1/change-sets/:id/apply": "serverWrite",
+  "POST /api/v1/change-sets/:id/withdraw": "serverWrite",
   "POST /api/v1/snapshots/:id/restore": "serverWrite",
   "GET /api/v1/presets": "user",
   "POST /api/v1/presets": "owner",

@@ -19,6 +19,7 @@ import {
   Undo2,
   CalendarClock,
   Layers,
+  X,
 } from "lucide-react";
 import {
   useEffect,
@@ -28,7 +29,7 @@ import {
   type ComponentType,
 } from "react";
 import { SHELL_ADAPTERS, type PackFile } from "@dialwarden/packs-schema";
-import { restoreSnapshot, runHook } from "../api/changes";
+import { restoreSnapshot, runHook, withdrawChangeSet } from "../api/changes";
 import { ApiError } from "../api/client";
 import { errorMessage } from "../api/errors";
 import {
@@ -114,6 +115,7 @@ const STATUS_KINDS: Partial<
   failed: "error",
   scheduled: "info",
   reverted: "neutral",
+  withdrawn: "neutral",
 };
 
 /**
@@ -135,6 +137,25 @@ export function snapshotsToRestore(entry: Entry): HistorySnapshot[] {
     }
   }
   return [...wanted.values()];
+}
+
+/**
+ * What the restore action of an entry puts back, in words (Gate 2 re-walk):
+ * on a change made in Dialwarden the version before the change, on an
+ * outside edit or a first import the version the entry recorded.
+ */
+export function restoreLabel(entry: Entry): string {
+  const kinds = new Set(snapshotsToRestore(entry).map((s) => s.kind));
+  if (kinds.size === 1 && kinds.has("before")) {
+    return "Restore the version before this change";
+  }
+  if (entry.cause === "external" || kinds.has("external")) {
+    return "Restore this edited version";
+  }
+  if (entry.cause === "import" || kinds.has("import")) {
+    return "Restore this first imported version";
+  }
+  return "Restore this version";
 }
 
 /**
@@ -230,7 +251,13 @@ export function TimelineRow({
             <ChangeChip key={`${entry.changeSetId}-${index}`} chip={chip} />
           ))}
         </ul>
-        {entry.snapshots.length === 0 ? (
+        {entry.status === "withdrawn" ? (
+          <p className="text-xs text-fg-muted">
+            {entry.withdrawnBy === undefined || entry.withdrawnBy === null
+              ? "Pending change withdrawn before it was written"
+              : `Pending change withdrawn by ${entry.withdrawnBy}`}
+          </p>
+        ) : entry.snapshots.length === 0 ? (
           <p className="text-xs text-fg-muted">
             Nothing to restore for this entry
           </p>
@@ -246,7 +273,7 @@ export function TimelineRow({
                 onRestore(entry);
               }}
             >
-              Restore this version
+              {restoreLabel(entry)}
             </Button>
             {access === "admin-only" ? (
               <span id={reasonId} className="text-xs text-fg-muted">
@@ -292,6 +319,37 @@ export function PendingList({
   const client = useQueryClient();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
+  // DIAL-27: a pending change can be dropped before it is written, by the
+  // owner, an admin or an editor with write access to this server.
+  const canWithdraw = useCanRestore() && access !== "read";
+  const [withdrawing, setWithdrawing] = useState<string | null>(null);
+
+  const withdraw = useMutation({
+    mutationFn: (id: string) => withdrawChangeSet(id),
+    onSuccess: () => {
+      toast.push({
+        kind: "success",
+        title: "Pending change withdrawn",
+        description:
+          "Nothing was written. History keeps the change as withdrawn.",
+      });
+    },
+    onError: (error) => {
+      toast.push({
+        kind: "error",
+        title: "The pending change was not withdrawn",
+        description: errorMessage(error),
+      });
+    },
+    onSettled: () => {
+      setWithdrawing(null);
+      void client.invalidateQueries({ queryKey: p6keys.pending(slug) });
+      void client.invalidateQueries({ queryKey: p6keys.status(slug) });
+      void client.invalidateQueries({ queryKey: p4keys.history(slug) });
+      void client.invalidateQueries({ queryKey: p4keys.settings(slug) });
+      void client.invalidateQueries({ queryKey: ["activity"] });
+    },
+  });
 
   const stop = useMutation({
     mutationFn: () => runHook(slug, "stop"),
@@ -381,6 +439,21 @@ export function PendingList({
                   ))
                 : null}
             </ul>
+            {canWithdraw ? (
+              <div>
+                <Button
+                  size="md"
+                  variant="ghost"
+                  icon={<X className="size-4" aria-hidden="true" />}
+                  loading={withdraw.isPending && withdraw.variables === item.id}
+                  onClick={() => {
+                    setWithdrawing(item.id);
+                  }}
+                >
+                  Withdraw
+                </Button>
+              </div>
+            ) : null}
           </li>
         ))}
       </ol>
@@ -411,6 +484,20 @@ export function PendingList({
           </Button>
         ) : null}
       </div>
+      <ConfirmDialog
+        open={withdrawing !== null}
+        onOpenChange={(open) => {
+          if (!open) setWithdrawing(null);
+        }}
+        title="Withdraw this pending change?"
+        description="It is not written when the server stops. History keeps it as withdrawn."
+        confirmLabel="Withdraw"
+        destructive
+        loading={withdraw.isPending}
+        onConfirm={() => {
+          if (withdrawing !== null) withdraw.mutate(withdrawing);
+        }}
+      />
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -616,7 +703,7 @@ export function ServerHistoryPage() {
     <ValueWordsProvider settings={meta.data?.settings as Setting[] | undefined}>
       <PageHeader
         title={`${server.data.name} history`}
-        description="Every change of this server, newest first. One click puts the settings back to how they were before a change."
+        description="Every change of this server, newest first. A change made in Dialwarden can be undone by restoring the version before it; an outside edit or a first import restores the version it recorded."
       />
       <ServerTabs slug={slug} current="history" />
       {canRestore ? null : (

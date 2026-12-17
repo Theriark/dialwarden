@@ -292,3 +292,80 @@ test("the launch page shows the source, the live line and the snippets", async (
     /-NumberOfWorkerThreadsServer[ =]8/,
   );
 });
+
+// Gate 2 re-walk (HIGH): a restore takes the same apply policy as a change,
+// so a stopped-only file on a running server waits as pending; DIAL-27 lets
+// a writer withdraw it; the restore action says what it puts back. The
+// screens are shot at 1440, 768 and 390 in light and dark for the review
+// (restore-SCREEN-WIDTH-THEME.jpg in the CI artifacts).
+const SHOTS = "e2e-shots";
+
+async function shoot(page: Page, name: string): Promise<void> {
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.screenshot({
+        path: `${SHOTS}/restore-${name}-${width}-${theme}.jpg`,
+        type: "jpeg",
+        quality: 75,
+        fullPage: true,
+      });
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
+test("a restore on the running server waits as pending and can be withdrawn", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await signIn(page);
+
+  // A stopped-only change written while the simulated server is down.
+  sim.running = false;
+  await editExperienceRate(page, "4");
+  const dialog = page.getByRole("dialog", { name: "Save these changes?" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByText("The files hold the new values.").first(),
+  ).toBeVisible();
+  sim.running = true;
+
+  // Its restore names what it puts back and, with the game running, waits.
+  await page.goto("/servers/palworld-home/history");
+  await expect(
+    page.getByText(/A change made in Dialwarden can be undone/),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Restore the version before this change" })
+    .first()
+    .click();
+  await expect(
+    page.getByText("Restore saved as pending").first(),
+  ).toBeVisible();
+  const waiting = page.getByRole("heading", {
+    name: "Waiting for the server to stop",
+  });
+  await expect(waiting).toBeVisible();
+  await expect(page.getByRole("button", { name: "Withdraw" })).toBeVisible();
+  await shoot(page, "pending");
+
+  // DIAL-27: the writer withdraws it; nothing is written, History says so.
+  await page.getByRole("button", { name: "Withdraw" }).click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "Withdraw this pending change?",
+  });
+  await expect(confirm).toBeVisible();
+  await shoot(page, "withdraw-confirm");
+  await confirm.getByRole("button", { name: "Withdraw" }).click();
+  await expect(
+    page.getByText("Pending change withdrawn").first(),
+  ).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+  await expect(
+    page.getByText(/^Pending change withdrawn by /).first(),
+  ).toBeVisible();
+  await shoot(page, "withdrawn");
+});

@@ -164,6 +164,7 @@ export const STATUS_WORDS: Readonly<Record<string, string>> = {
   conflict: "Ended in a conflict",
   failed: "Save failed",
   reverted: "Undone by a rollback",
+  withdrawn: "Withdrawn before it was written",
 };
 
 const wordsOf = (words: Readonly<Record<string, string>>, value: string) =>
