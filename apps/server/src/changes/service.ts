@@ -1203,7 +1203,13 @@ export class ChangeSetService {
         return;
       }
       // Down: the change sets that waited for the stop are written first.
-      const pendingStart = await this.#writePending(server, pack, actor);
+      const pendingStart = await this.#writePending(
+        server,
+        pack,
+        actor,
+        undefined,
+        row,
+      );
       await this.#run(row, server, pack, actor);
       if (pendingStart) {
         await this.#afterWrite(server, sources, actor, "start", {});
@@ -1231,7 +1237,7 @@ export class ChangeSetService {
       }
       const pendingStart = running
         ? false
-        : await this.#writePending(server, pack, actor);
+        : await this.#writePending(server, pack, actor, undefined, row);
       const written = await this.#run(row, server, pack, actor);
       if (written === "applied") {
         await this.#afterWrite(server, sources, actor, "restart", {});
@@ -1254,7 +1260,7 @@ export class ChangeSetService {
       }
       const pendingStart = running
         ? false
-        : await this.#writePending(server, pack, actor);
+        : await this.#writePending(server, pack, actor, undefined, row);
       const written = await this.#run(row, server, pack, actor);
       if (written === "applied" && restart) {
         await this.#afterWrite(server, sources, actor, "restart", {});
@@ -1279,7 +1285,7 @@ export class ChangeSetService {
       }
       // The stop window: the older pending change sets first, oldest first,
       // then this one (contract C5).
-      await this.#writePending(server, pack, actor);
+      await this.#writePending(server, pack, actor, undefined, row);
       await this.#run(row, server, pack, actor);
       // This request stopped the server, so it starts it again whatever the
       // writes did; a failed write is recorded in its change set.
@@ -1288,7 +1294,13 @@ export class ChangeSetService {
     }
     // Already down: the waiting change sets, then this one, and the start
     // hook runs once after every write.
-    const pendingStart = await this.#writePending(server, pack, actor);
+    const pendingStart = await this.#writePending(
+      server,
+      pack,
+      actor,
+      undefined,
+      row,
+    );
     const written = await this.#run(row, server, pack, actor);
     if (written === "applied" || pendingStart) {
       await this.#afterWrite(server, sources, actor, "start", {});
@@ -1339,8 +1351,45 @@ export class ChangeSetService {
     pack: Pack,
     actor: string,
     written?: ChangeSetView[],
+    next?: ChangeSetRow,
   ): Promise<boolean> {
+    const flushed = await this.#flushPendingRows(server, pack, actor, written);
+    // A restore written right after the older pending changes puts the whole
+    // file back: what Dialwarden itself just wrote is its new base, not a
+    // conflict (an outside edit still is one, as #run reads the file again).
+    if (flushed.wrote && next !== undefined && next.restoreOf !== null) {
+      this.#rebase(next, server.id);
+    }
+    return flushed.start;
+  }
+
+  /** Moves a change set's base to the files as Dialwarden last wrote them. */
+  #rebase(row: ChangeSetRow, serverId: string): void {
+    const known = this.#known(serverId);
+    const base = Object.fromEntries(
+      [...baseOf(row)].map(([fileId, file]) => {
+        const now = known.get(fileId);
+        return [
+          fileId,
+          now === undefined ? file : { path: now.path, sha256: now.sha256 },
+        ];
+      }),
+    );
+    this.#store.db
+      .update(changeSets)
+      .set({ base: JSON.stringify(base) })
+      .where(eq(changeSets.id, row.id))
+      .run();
+  }
+
+  async #flushPendingRows(
+    server: ServerRecord,
+    pack: Pack,
+    actor: string,
+    written?: ChangeSetView[],
+  ): Promise<{ start: boolean; wrote: boolean }> {
     let start = false;
+    let wrote = false;
     for (const row of this.#pendingRows(server.id)) {
       const mode = (row.runHooks ?? "none") as RunHooks;
       if (!this.#parkerCanWrite(row, server)) {
@@ -1357,10 +1406,11 @@ export class ChangeSetService {
       }
       const result = await this.#run(row, server, pack, actor);
       written?.push(this.#view(this.#require(row.id)));
+      if (result === "applied") wrote = true;
       // A change set parked as none keeps the server down.
       if (mode !== "none" && result === "applied") start = true;
     }
-    return start;
+    return { start, wrote };
   }
 
   /**
@@ -1485,11 +1535,13 @@ export class ChangeSetService {
   }
 
   async #run(
-    row: ChangeSetRow,
+    given: ChangeSetRow,
     server: ServerRecord,
     pack: Pack,
     actor: string,
   ): Promise<ChangeSetStatus> {
+    // Read again: a restore's base may have moved on in #writePending.
+    const row = this.#require(given.id);
     const job: Job = {
       row,
       server,

@@ -1245,6 +1245,27 @@ describe("restore under the stopped-only policy", () => {
     expect(await pendingOf(api, slug)).toEqual([]);
   });
 
+  // The older pending changes are written first (contract C5); the restore
+  // that follows puts the whole file back over what Dialwarden just wrote,
+  // never a conflict with it.
+  it("writes the older pending change first, then the restore, on a stopped server", async () => {
+    const { api, root, slug } = await setup();
+    const changed = await writtenWhileDown(api, slug, 4);
+    const snapshot = await worldBefore(api, slug, changed);
+    const waiting = await draft(api, slug, { Difficulty: 3 });
+    expect((await apply(api, waiting.id)).status).toBe("pending");
+    game().takeDown();
+    const response = await api.post(`/api/v1/snapshots/${snapshot}/restore`);
+    const restore = response.json<ChangeSetBody>();
+    expect(restore.status).toBe("applied");
+    expect(restore.conflict).toBeNull();
+    const view = await api.get(`/api/v1/change-sets/${waiting.id}`);
+    expect(view.json<ChangeSetBody>().status).toBe("applied");
+    const text = await fileText(root, WORLD_PATH);
+    expect(text).toContain("WorldSize=1");
+    expect(text).toContain("Difficulty=1");
+  });
+
   it("runs the stop, write and start cycle when the restore asks for it", async () => {
     const { api, root, slug } = await setup(PAID);
     await putHooks(api, slug, dockerHook(game()));
