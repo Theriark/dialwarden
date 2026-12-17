@@ -10,6 +10,7 @@
 // (dw.launch.SLUG) until the server records it per server.
 /* eslint-disable security/detect-object-injection -- the keys are the pack's setting keys and the server's own JSON answer, never free-form input */
 import { settingsFileName } from "../lib/file-name";
+import { SecretOwner } from "../components/ui/form-scope";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
@@ -392,7 +393,7 @@ function ServerLaunchView({ slug }: { slug: string }) {
     );
 
   return (
-    <>
+    <SecretOwner name={data.name}>
       <PageHeader
         title={title}
         description="Where the launch line lives and how the start command reads it."
@@ -619,7 +620,7 @@ function ServerLaunchView({ slug }: { slug: string }) {
           }}
         />
       )}
-    </>
+    </SecretOwner>
   );
 }
 

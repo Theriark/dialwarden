@@ -5,7 +5,7 @@
 // (a panel-managed field) renders disabled, never hidden.
 import { EyeOff, Lock, RotateCw, TriangleAlert, Zap } from "lucide-react";
 import { memo } from "react";
-import type { Setting } from "@dialwarden/packs-schema";
+import { unitLabel, type Setting } from "@dialwarden/packs-schema";
 import { PasswordField, SelectField, TextField } from "../ui/field";
 import { SwitchField } from "../ui/switch";
 import { Button } from "../ui/button";
@@ -273,11 +273,7 @@ export const SettingField = memo(function SettingField({
         <TextField
           id={id}
           label={label}
-          help={
-            setting.unit === undefined
-              ? setting.description
-              : `${setting.description} Unit: ${setting.unit}.`
-          }
+          help={unitHelp(setting)}
           error={error}
           warning={warning}
           disabled={locked}
@@ -347,3 +343,15 @@ export const SettingField = memo(function SettingField({
     </div>
   );
 });
+
+/**
+ * A number setting's help: its description and its unit in the range
+ * messages' words ("Unit: ×."), with no unit line for a unit that only
+ * names what the number is (Test Engineer on PR 69: "Unit: port.").
+ */
+export function unitHelp(setting: Setting): string {
+  const unit = unitLabel(setting.unit);
+  return unit === undefined
+    ? setting.description
+    : `${setting.description} Unit: ${unit}.`;
+}

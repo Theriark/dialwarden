@@ -265,10 +265,7 @@ function AuditCard({ current }: { current: AuditSettings }) {
       toast.push({
         kind: "success",
         title: "Audit settings saved",
-        description:
-          data.retentionDays === null
-            ? "Every row is kept."
-            : `Rows older than ${countOf(data.retentionDays, "day")} are removed by the daily job, behind a checkpoint that keeps the chain valid.`,
+        description: retentionWords(data.retentionDays),
       });
     },
   });
@@ -467,4 +464,11 @@ export function PrivacyPage() {
       <MyDataCard />
     </>
   );
+}
+
+/** What the audit retention keeps, as the saved toast says it. */
+export function retentionWords(days: number | null): string {
+  return days === null
+    ? "Every row is kept."
+    : `Rows older than ${countOf(days, "day")} are removed by the daily job, behind a checkpoint that keeps the chain valid.`;
 }

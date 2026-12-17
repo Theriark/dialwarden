@@ -111,3 +111,10 @@ export function describeSchedule(cron: string, timezone: string): string {
 export function countOf(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+/** An operating system as a person writes it: "Linux", "Windows". */
+export function osWords(os: string): string {
+  if (os === "linux") return "Linux";
+  if (os === "windows") return "Windows";
+  return os;
+}

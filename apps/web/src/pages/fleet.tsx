@@ -39,7 +39,7 @@ import { PendingBadge } from "../components/pending-badge";
 import { StatusChip } from "../components/status-chip";
 import { Badge } from "../components/ui/badge";
 import { CardSkeleton, EmptyState, ErrorState } from "../components/ui/states";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, osWords } from "../lib/format";
 
 const STAT_ICON = "size-5 shrink-0";
 
@@ -174,7 +174,7 @@ function ServerCard({
               </Link>
             </h2>
             <p className="text-xs break-words text-fg-muted">
-              {server.displayName} · {server.os}
+              {server.displayName} · {osWords(server.os)}
             </p>
           </div>
         </div>

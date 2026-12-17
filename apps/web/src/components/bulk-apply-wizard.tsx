@@ -36,6 +36,7 @@ import type {
   UserPreset,
 } from "../api/schema";
 import { cn } from "../lib/cn";
+import { countOf } from "../lib/format";
 import { ChangeChip } from "./change-chip";
 import { UpgradeHint } from "./upgrade-hint";
 import { Alert } from "./ui/alert";
@@ -376,9 +377,8 @@ export function BulkApplyWizard({
     body = (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-fg-muted">
-          {ready.length} of {drafts.length}{" "}
-          {drafts.length === 1 ? "server has" : "servers have"} a change set
-          ready. The chips show what each server's files will get.
+          {reviewWords(ready.length, drafts.length)} The chips show what each
+          server&apos;s files will get.
         </p>
         <ol className="flex flex-col divide-y divide-border rounded-card border border-border">
           {drafts.map((item) => {
@@ -543,6 +543,12 @@ export function BulkApplyWizard({
     const holding = unchanged.filter(
       (item) => item.error?.code === "no_change",
     ).length;
+    // A server refused at review (not found, not editable on Free, a lint or
+    // connector failure) got no change set and took nothing: it counts as
+    // failed beside the applies that failed (Code Reviewer on PR 69).
+    const refused = unchanged.length - holding;
+    const failed = done.failed + refused;
+    const chosen = done.items.length + refused;
     const tile = (
       icon: React.ReactNode,
       label: string,
@@ -563,21 +569,23 @@ export function BulkApplyWizard({
     );
     body = (
       <div className="flex flex-col gap-4">
-        {done.failed === 0 ? (
+        {failed === 0 ? (
           <Alert kind="success" title="Every server took the preset">
             {done.applied} applied, {done.pending} pending
             {holding > 0 ? `, ${holding} already held these values` : ""}.
           </Alert>
         ) : good === 0 ? (
           <Alert kind="error" title="No server took the preset">
-            Every apply failed; the drafts of the failed servers can be applied
-            again from their history.
+            {countOf(failed, "server")} did not take it; the reasons are below.
+            A failed apply keeps its draft, which can be applied again from the
+            server&apos;s history.
           </Alert>
         ) : (
           <Alert kind="warning" title="Partly applied">
-            {good} of {done.items.length} servers took the preset; {done.failed}{" "}
-            did not. The ones that failed keep their draft and the others are
-            not rolled back.
+            {good} of {countOf(chosen, "server")} took the preset; {failed} did
+            not
+            {holding > 0 ? ` and ${holding} already held these values` : ""}. A
+            failed apply keeps its draft, and the others are not rolled back.
           </Alert>
         )}
         <div className="grid grid-cols-3 gap-2">
@@ -596,7 +604,7 @@ export function BulkApplyWizard({
           {tile(
             <CircleX className="size-3.5" aria-hidden="true" />,
             "Failed",
-            done.failed,
+            failed,
             "border-error/40 bg-error-soft text-error",
           )}
         </div>
@@ -697,4 +705,16 @@ export function BulkApplyWizard({
       </Dialog>
     </ValueWordsProvider>
   );
+}
+
+/**
+ * The review's count, its verb agreeing with the ready count: "1 of 2
+ * servers has a change set ready.", "2 of 3 servers have…", "1 server has…"
+ * (Test Engineer on PR 69).
+ */
+export function reviewWords(ready: number, chosen: number): string {
+  const verb = ready === 1 ? "has" : "have";
+  return chosen === 1
+    ? `The server has ${ready === 1 ? "a" : "no"} change set ready.`
+    : `${ready} of ${countOf(chosen, "server")} ${verb} a change set ready.`;
 }

@@ -467,6 +467,20 @@ describe("ServerSettingsPage", () => {
     expect(result).toEqual({ prevented: true, sent: [] });
   });
 
+  // AppSec on PR 69: the hidden username names the server too, so two
+  // servers' secrets are two saved entries in a password manager.
+  it("names the server and the setting in a secret's hidden username", async () => {
+    stubViewport(1280);
+    stubWorld();
+    startRouter("/servers/home/settings");
+    const field =
+      await screen.findByLabelText<HTMLInputElement>("Admin secret");
+    const username = field
+      .closest("form")
+      ?.querySelector<HTMLInputElement>('input[autocomplete="username"]');
+    expect(username?.value).toBe("Home – Admin secret");
+  });
+
   it("a secret typed and cleared again keeps the stored value", async () => {
     stubViewport(1280);
     stubWorld();

@@ -8,7 +8,7 @@ import { createElement, useCallback, useState } from "react";
 import type { Setting } from "@dialwarden/packs-schema";
 import { GroupSection } from "../../pages/server-settings";
 import { FormScope } from "../ui/form-scope";
-import { SettingField } from "./setting-field";
+import { SettingField, unitHelp } from "./setting-field";
 
 // Every text control the fields draw is counted, so the 400-setting test
 // can tell how many fields one keystroke re-renders without a clock.
@@ -64,6 +64,19 @@ describe("SettingField", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "Must be at most 5 ×.",
     );
+  });
+
+  // Test Engineer on PR 69: the unit line uses the range messages' words,
+  // and drops a unit that only names what the number is.
+  it("words the unit of a number setting as the range messages do", () => {
+    const help = (unit: string | undefined) =>
+      unitHelp(setting({ unit, description: "About it." } as never));
+    expect(help("multiplier")).toBe("About it. Unit: ×.");
+    expect(help("percent")).toBe("About it. Unit: %.");
+    expect(help("seconds")).toBe("About it. Unit: seconds.");
+    expect(help("port")).toBe("About it.");
+    expect(help("count")).toBe("About it.");
+    expect(help(undefined)).toBe("About it.");
   });
 
   // phase-report-07 F-P7-2: a warning is told in the warning colour as a

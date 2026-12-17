@@ -168,6 +168,11 @@ test("the re-walk's web fixes, screen by screen", async ({ page }) => {
     const preset = (await made.json()) as { id: string };
 
     await page.goto("/presets");
+    // "1 value", not "1 values" (Test Engineer on PR 69).
+    await expect(
+      page.getByText("1 value", { exact: true }).first(),
+    ).toBeVisible();
+    await shootHere(page, "presets");
     await page
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: PRESET }) })
@@ -192,6 +197,9 @@ test("the re-walk's web fixes, screen by screen", async ({ page }) => {
       .click();
     await expect(dialog.getByText("Already holds these values")).toBeVisible();
     await expect(
+      dialog.getByText(/1 of 2 servers has a change set ready\./),
+    ).toBeVisible();
+    await expect(
       dialog.getByText("1 need a restart", { exact: true }),
     ).toHaveCount(0);
     await shootHere(page, "bulk-review");
@@ -210,6 +218,7 @@ test("the re-walk's web fixes, screen by screen", async ({ page }) => {
     // F13: the fleet names the cause of each server's last change.
     await page.goto("/");
     await expect(page.getByText(/— preset applied by /).first()).toBeVisible();
+    await expect(page.getByText("Palworld · Linux").first()).toBeVisible();
     // The closed dialog's overlay fades out first.
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.waitForLoadState("networkidle");

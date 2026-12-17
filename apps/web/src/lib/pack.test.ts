@@ -4,7 +4,7 @@
 import type { Pack } from "@dialwarden/packs-schema";
 import { describe, expect, it } from "vitest";
 import type { SettingsMeta } from "../api/schema";
-import { issuesOf, packOf, settingsByKey } from "./pack";
+import { blocksSave, issuesOf, packOf, settingsByKey } from "./pack";
 
 const pack = {
   id: "testpack",
@@ -129,5 +129,21 @@ describe("packOf and settingsByKey", () => {
     expect(cast.version).toBe("1.1");
     expect(cast.settings[0]?.key).toBe("a");
     expect(settingsByKey(cast.settings).get("a")?.type).toBe("bool");
+  });
+});
+
+// Re-walk F1 and the Test Engineer on PR 69: only an error on a changed key
+// blocks the save; a warning never does, nor an error on an untouched key.
+describe("blocksSave", () => {
+  const issues = new Map([
+    ["expRate", { severity: "warning" }],
+    ["serverName", { severity: "error" }],
+  ]);
+
+  it("blocks on an error in a changed key only", () => {
+    expect(blocksSave(issues, new Set(["serverName"]))).toBe(true);
+    expect(blocksSave(issues, new Set(["expRate"]))).toBe(false);
+    expect(blocksSave(issues, new Set(["other"]))).toBe(false);
+    expect(blocksSave(issues, new Set())).toBe(false);
   });
 });

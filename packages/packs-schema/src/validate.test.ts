@@ -92,6 +92,11 @@ describe("validate(pack, values): types and ranges", () => {
     expect(messagesFor("ServerName", "x".repeat(65))).toEqual([
       "Allows at most 64 characters.",
     ]);
+    // The max side counts its noun too (Test Engineer on PR 69).
+    const short = withSetting(pack, "ServerName", { max: 1 } as never);
+    expect(messagesFor("ServerName", "xy", short)).toEqual([
+      "Allows at most 1 character.",
+    ]);
     const list = withSetting(pack, "ServerName", { type: "list", min: 1 });
     expect(messagesFor("ServerName", ["a", 1, true], list)).toEqual([]);
     expect(messagesFor("ServerName", [], list)).toEqual([

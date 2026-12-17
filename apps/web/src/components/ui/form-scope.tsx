@@ -5,6 +5,22 @@ import { createContext, useContext, type ReactNode } from "react";
 import { holdSubmit } from "../../lib/form";
 
 const InForm = createContext(false);
+const Owner = createContext<string | null>(null);
+
+/**
+ * Names whose secrets the fields below hold (a server), so each saved
+ * password is its own: "Lisbon Valheim – Admin password", never one
+ * "Admin password" entry two servers overwrite (AppSec on PR 69).
+ */
+export function SecretOwner({
+  name,
+  children,
+}: {
+  name: string;
+  children: ReactNode;
+}) {
+  return <Owner.Provider value={name}>{children}</Owner.Provider>;
+}
 
 /** Marks the children as inside a form the page renders itself. */
 export function FormScope({ children }: { children: ReactNode }) {
@@ -26,6 +42,7 @@ export function OwnForm({
   children: ReactNode;
 }) {
   const inside = useContext(InForm);
+  const owner = useContext(Owner);
   if (inside) {
     return <>{children}</>;
   }
@@ -35,7 +52,7 @@ export function OwnForm({
         type="text"
         name="username"
         autoComplete="username"
-        value={username}
+        value={owner === null ? username : `${owner} – ${username}`}
         readOnly
         tabIndex={-1}
         aria-hidden="true"

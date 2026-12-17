@@ -212,8 +212,20 @@ describe("switching accounts in one tab", () => {
     const { client } = startRouter("/login");
     client.setQueryData(["servers"], { items: [OWNERS_ONLY] });
     client.setQueryData(["servers", OWNERS_ONLY.id, "status"], {});
+    // A mutation of the previous account (its variables may hold its data)
+    // goes too (Test Engineer on PR 69).
+    void client
+      .getMutationCache()
+      .build(client, {
+        mutationKey: ["presets", "apply"],
+        mutationFn: async () => undefined,
+      })
+      .execute({ server: OWNERS_ONLY.id })
+      .catch(() => undefined);
+    expect(client.getMutationCache().getAll()).toHaveLength(1);
     rememberSession(client, EDITOR);
     expect(cachedBesidesSession(client)).toEqual([]);
+    expect(client.getMutationCache().getAll()).toEqual([]);
     expect(client.getQueryData(keys.session)).toEqual(EDITOR);
   });
 });

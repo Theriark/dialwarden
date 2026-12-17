@@ -89,6 +89,16 @@ function withUnit(setting: Setting, value: number): string {
   return `${value} ${countNoun(unit, value)}`;
 }
 
+/**
+ * A unit as a help line names it, in the words of the range messages: "×"
+ * and "%" for the symbol units, the unit itself otherwise, and nothing for
+ * the units that only name what the number is (count, level, port, share).
+ */
+export function unitLabel(unit: string | undefined): string | undefined {
+  if (unit === undefined || SILENT_UNITS.has(unit)) return undefined;
+  return UNIT_SYMBOLS.get(unit) ?? unit;
+}
+
 /** A plural noun ("seconds", "Pals") in the singular for exactly 1;
  *  abbreviations ("fps", "ms", "KiB/s") stay as they are. */
 function countNoun(noun: string, value: number): string {

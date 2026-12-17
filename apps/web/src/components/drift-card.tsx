@@ -103,7 +103,7 @@ export function DriftCard({ slug }: { slug: string }) {
       toast.push({
         kind: "success",
         title: answer.enabled
-          ? `Background check every ${countOf(answer.intervalMinutes, "minute")}`
+          ? `Background check ${everyWords(answer.intervalMinutes)}`
           : "Background check off",
       });
     },
@@ -188,7 +188,7 @@ export function DriftCard({ slug }: { slug: string }) {
       title="Background drift check"
       description={
         drift?.enabled === true
-          ? `Every ${countOf(drift.intervalMinutes, "minute")}; next ${formatDateTime(drift.nextCheckAt)}.`
+          ? `${capitalise(everyWords(drift.intervalMinutes))}; next ${formatDateTime(drift.nextCheckAt)}.`
           : "Off: an outside edit is found when someone opens the editor."
       }
       aside={<DriftBadge drift={drift} />}
@@ -271,4 +271,13 @@ export function DriftCard({ slug }: { slug: string }) {
       </div>
     </Card>
   );
+}
+
+/** "every 1 minute", "every 15 minutes": the background check's interval. */
+export function everyWords(minutes: number): string {
+  return `every ${countOf(minutes, "minute")}`;
+}
+
+function capitalise(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

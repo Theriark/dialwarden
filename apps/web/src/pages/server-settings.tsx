@@ -7,6 +7,7 @@
 /* eslint-disable security/detect-object-injection -- the keys are the pack's setting keys and the server's own JSON answer, never free-form input */
 import { settingsFileName } from "../lib/file-name";
 import { ValueWordsProvider } from "../lib/value-words";
+import { SecretOwner } from "../components/ui/form-scope";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import * as Collapsible from "@radix-ui/react-collapsible";
@@ -389,155 +390,165 @@ function ServerSettingsView({ slug }: { slug: string }) {
 
   return (
     <ValueWordsProvider settings={meta.data?.settings as Setting[] | undefined}>
-      <PageHeader
-        title={`${server.data.name} settings`}
-        description={`${meta.data.displayName} ${meta.data.version} · ${packLine}`}
-      />
-      <ServerTabs slug={slug} current="settings" />
-      {canWrite ? null : (
-        <ReadOnlyNotice
-          role={user?.role ?? "viewer"}
-          reads="these settings"
-          writes="changes them"
-          grant={grantOnly}
-          className="mb-4"
+      <SecretOwner name={server.data.name}>
+        <PageHeader
+          title={`${server.data.name} settings`}
+          description={`${meta.data.displayName} ${meta.data.version} · ${packLine}`}
         />
-      )}
-      {planEditable ? null : (
-        <div className="mb-4 flex flex-col gap-2">
-          <Alert kind="warning">
-            This server is read-only on the Free plan: the three editable
-            servers are chosen in Settings → Plan.
-          </Alert>
-          <UpgradeHint
-            body={{
-              error: "payment_required",
-              plan: "free",
-              limit: "servers",
-              max: 3,
-            }}
+        <ServerTabs slug={slug} current="settings" />
+        {canWrite ? null : (
+          <ReadOnlyNotice
+            role={user?.role ?? "viewer"}
+            reads="these settings"
+            writes="changes them"
+            grant={grantOnly}
+            className="mb-4"
           />
-        </div>
-      )}
-      <div className="mb-4 flex flex-col gap-3 rounded-card border border-border bg-surface p-3 shadow-card sm:flex-row sm:items-center">
-        <div className="flex-1">
-          <TextField
-            id="setting-search"
-            label="Search settings"
-            placeholder="Name, key or description"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-            }}
-          />
-        </div>
-        <div className="sm:w-64">
-          <SwitchField
-            id="changed-only"
-            label="Changed from default"
-            checked={changedOnly}
-            onCheckedChange={setChangedOnly}
-          />
-        </div>
-      </div>
-      {emptyPack ? (
-        <ErrorState message="This pack has no typed settings. Edit its files in the raw editor." />
-      ) : groups.length === 0 ? (
-        <Alert kind="info">
-          <span className="flex items-center gap-2">
-            <Search className="size-4 shrink-0" aria-hidden="true" />
-            No setting matches the search
-            {changedOnly ? " and the changed-from-default filter" : ""}.
-          </span>
-        </Alert>
-      ) : (
-        // Each secret field carries its own form (setting-field.tsx).
-        <div className="flex flex-col gap-4">
-          {groups.map((group) => (
-            <GroupSection
-              key={group.name}
-              group={group}
-              values={settings.data.values}
-              draft={draft}
-              issues={issues}
-              disabled={!editable}
-              phone={phone}
-              onChange={onFieldChange}
-              onReset={onFieldReset}
+        )}
+        {planEditable ? null : (
+          <div className="mb-4 flex flex-col gap-2">
+            <Alert kind="warning">
+              This server is read-only on the Free plan: the three editable
+              servers are chosen in Settings → Plan.
+            </Alert>
+            <UpgradeHint
+              body={{
+                error: "payment_required",
+                plan: "free",
+                limit: "servers",
+                max: 3,
+              }}
             />
-          ))}
+          </div>
+        )}
+        <div className="mb-4 flex flex-col gap-3 rounded-card border border-border bg-surface p-3 shadow-card sm:flex-row sm:items-center">
+          <div className="flex-1">
+            <TextField
+              id="setting-search"
+              label="Search settings"
+              placeholder="Name, key or description"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+              }}
+            />
+          </div>
+          <div className="sm:w-64">
+            <SwitchField
+              id="changed-only"
+              label="Changed from default"
+              checked={changedOnly}
+              onCheckedChange={setChangedOnly}
+            />
+          </div>
         </div>
-      )}
-      {unknown.length > 0 ? (
-        <section className="mt-4 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">
-          <h2 className="mb-1 flex items-center gap-2 font-heading text-lg font-semibold text-fg">
-            <FileWarning className="size-5 shrink-0" aria-hidden="true" />
-            Not in this pack version
-          </h2>
-          <p className="mb-4 text-sm text-fg-muted">
-            These keys sit in the file but no setting of pack{" "}
-            {meta.data.version} describes them. They are kept exactly as they
-            are by every save.
-          </p>
-          <ul className="flex flex-col gap-2">
-            {unknown.map((key) => (
-              <li
-                key={key}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-2"
-              >
-                <span className="font-mono text-xs break-all text-fg">
-                  {key}
-                </span>
-                <span className="flex items-center gap-2">
-                  <span className="font-mono text-xs break-all text-fg-muted">
-                    {JSON.stringify(settings.data.values[key] ?? null)}
-                  </span>
-                  <Badge kind="neutral" icon={<EyeOff className="size-3.5" />}>
-                    Unknown, kept
-                  </Badge>
-                </span>
-              </li>
+        {emptyPack ? (
+          <ErrorState message="This pack has no typed settings. Edit its files in the raw editor." />
+        ) : groups.length === 0 ? (
+          <Alert kind="info">
+            <span className="flex items-center gap-2">
+              <Search className="size-4 shrink-0" aria-hidden="true" />
+              No setting matches the search
+              {changedOnly ? " and the changed-from-default filter" : ""}.
+            </span>
+          </Alert>
+        ) : (
+          // Each secret field carries its own form (setting-field.tsx).
+          <div className="flex flex-col gap-4">
+            {groups.map((group) => (
+              <GroupSection
+                key={group.name}
+                group={group}
+                values={settings.data.values}
+                draft={draft}
+                issues={issues}
+                disabled={!editable}
+                phone={phone}
+                onChange={onFieldChange}
+                onReset={onFieldReset}
+              />
             ))}
-          </ul>
-        </section>
-      ) : null}
-      <DeleteServerCard slug={slug} name={server.data.name} />
-      {editable && editedCount > 0 ? (
-        <div className="sticky bottom-0 z-20 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface p-4 shadow-card">
-          <span className="flex items-center gap-2 text-sm text-fg">
-            <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
-            {editedCount} {editedCount === 1 ? "setting" : "settings"} changed
-            {blocked ? " — fix the errors first" : ""}
-          </span>
-          <Button
-            variant="primary"
-            loading={save.isPending}
-            disabled={blocked}
-            icon={<Save className="size-4" aria-hidden="true" />}
-            onClick={() => {
-              save.mutate();
+          </div>
+        )}
+        {unknown.length > 0 ? (
+          <section className="mt-4 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">
+            <h2 className="mb-1 flex items-center gap-2 font-heading text-lg font-semibold text-fg">
+              <FileWarning className="size-5 shrink-0" aria-hidden="true" />
+              Not in this pack version
+            </h2>
+            <p className="mb-4 text-sm text-fg-muted">
+              These keys sit in the file but no setting of pack{" "}
+              {meta.data.version} describes them. They are kept exactly as they
+              are by every save.
+            </p>
+            <ul className="flex flex-col gap-2">
+              {unknown.map((key) => (
+                <li
+                  key={key}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-2"
+                >
+                  <span className="font-mono text-xs break-all text-fg">
+                    {key}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-mono text-xs break-all text-fg-muted">
+                      {JSON.stringify(settings.data.values[key] ?? null)}
+                    </span>
+                    <Badge
+                      kind="neutral"
+                      icon={<EyeOff className="size-3.5" />}
+                    >
+                      Unknown, kept
+                    </Badge>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        <DeleteServerCard slug={slug} name={server.data.name} />
+        {editable && editedCount > 0 ? (
+          <div className="sticky bottom-0 z-20 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface p-4 shadow-card">
+            <span className="flex items-center gap-2 text-sm text-fg">
+              <SlidersHorizontal
+                className="size-4 shrink-0"
+                aria-hidden="true"
+              />
+              {editedCount} {editedCount === 1 ? "setting" : "settings"} changed
+              {blocked ? " — fix the errors first" : ""}
+            </span>
+            <Button
+              variant="primary"
+              loading={save.isPending}
+              disabled={blocked}
+              icon={<Save className="size-4" aria-hidden="true" />}
+              onClick={() => {
+                save.mutate();
+              }}
+            >
+              Review and save
+            </Button>
+          </div>
+        ) : null}
+        {changeSet === null ? null : (
+          <SaveDialog
+            slug={slug}
+            changeSet={changeSet}
+            fileLanguage={fileLanguage}
+            fileName={(fileId) =>
+              settingsFileName(settings.data?.files, fileId)
+            }
+            stoppedOnlyFiles={stoppedOnlyFiles}
+            onClose={() => {
+              setChangeSet(null);
             }}
-          >
-            Review and save
-          </Button>
-        </div>
-      ) : null}
-      {changeSet === null ? null : (
-        <SaveDialog
-          slug={slug}
-          changeSet={changeSet}
-          fileLanguage={fileLanguage}
-          fileName={(fileId) => settingsFileName(settings.data?.files, fileId)}
-          stoppedOnlyFiles={stoppedOnlyFiles}
-          onClose={() => {
-            setChangeSet(null);
-          }}
-          onApplied={() => {
-            setChangeSet(null);
-            setDraft({});
-          }}
-        />
-      )}
+            onApplied={() => {
+              setChangeSet(null);
+              setDraft({});
+            }}
+          />
+        )}
+      </SecretOwner>
     </ValueWordsProvider>
   );
 }

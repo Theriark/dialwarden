@@ -255,6 +255,43 @@ describe("ServerLaunchPage", () => {
     ).toBeNull();
   });
 
+  // Test Engineer on PR 69 (F7): the executable is the one for the server's
+  // own operating system.
+  it("runs the Windows executable on a Windows server", async () => {
+    stubViewport(1280);
+    const bothOs = {
+      ...META,
+      os: ["linux", "windows"],
+      files: META.files.map((file) => ({
+        ...file,
+        paths: { ...file.paths, windows: file.paths.linux },
+        ...(file.id === "launch"
+          ? {
+              executables: {
+                linux: "./TestServer.sh",
+                windows: ".\\TestServer.exe",
+              },
+            }
+          : {}),
+      })),
+    };
+    stubWorld("owner", "write", ([method, path]) => {
+      if (method === "GET" && path === "/api/v1/games/testpack/settings-meta") {
+        return { status: 200, body: bothOs };
+      }
+      if (method === "GET" && path === "/api/v1/servers/home") {
+        return { status: 200, body: { ...SERVER, os: "windows" } };
+      }
+      return undefined;
+    });
+    startRouter("/servers/home/launch");
+    const field =
+      await screen.findByLabelText<HTMLInputElement>("Game executable");
+    expect(field.placeholder).toBe(".\\TestServer.exe");
+    expect(document.body.textContent).toContain(".\\TestServer.exe");
+    expect(document.body.textContent).not.toContain("./TestServer.sh");
+  });
+
   it("shows no snippet without an executable until one is typed", async () => {
     stubViewport(1280);
     stubWorld("owner", "write");

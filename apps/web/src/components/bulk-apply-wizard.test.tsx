@@ -206,7 +206,7 @@ describe("BulkApplyWizard", () => {
     });
     expect(
       within(dialog).getByText(
-        "1 of 2 servers took the preset; 1 did not. The ones that failed keep their draft and the others are not rolled back.",
+        "1 of 2 servers took the preset; 1 did not and 1 already held these values. A failed apply keeps its draft, and the others are not rolled back.",
       ),
     ).toBeTruthy();
     const table = within(dialog).getByRole("table", {
@@ -319,6 +319,104 @@ describe("BulkApplyWizard", () => {
     ).toEqual([
       "PortoAppliedThe files hold the new values.",
       "LisbonAlready holds these valuesNothing to write.",
+    ]);
+  });
+
+  // Code Reviewer on PR 69: a server refused at review (here removed in the
+  // meantime) gets no change set. It took nothing, so the result is partly
+  // applied, the Failed tile counts it and its row gives the reason.
+  it("counts a server refused at review as not applied", async () => {
+    stubFetch(([method, path]) => {
+      if (method === "GET" && path === "/api/v1/entitlement") {
+        return { status: 200, body: paidFromUi() };
+      }
+      if (
+        method === "POST" &&
+        path === `/api/v1/presets/${PRESET.id}/bulk-drafts`
+      ) {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                server: "porto",
+                changeSet: changeSet("cs-porto", "porto"),
+                error: null,
+              },
+              {
+                server: "braga",
+                changeSet: null,
+                error: { code: "server_not_found" },
+              },
+            ],
+          },
+        };
+      }
+      if (method === "POST" && path === "/api/v1/presets/bulk-apply") {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                changeSetId: "cs-porto",
+                server: "porto",
+                status: "applied",
+                error: null,
+              },
+            ],
+            applied: 1,
+            pending: 0,
+            failed: 0,
+          },
+        };
+      }
+      return undefined;
+    });
+    const client = testQueryClient();
+    withSession(client);
+    renderWithProviders(
+      <BulkApplyWizard
+        preset={PRESET}
+        servers={[server("porto", "Porto"), server("braga", "Braga")]}
+        onClose={() => undefined}
+      />,
+      client,
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Apply Weekend rates to many servers",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Next: review the diffs" }),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Next: hooks" }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Apply to 1 server" }),
+    );
+    await within(dialog).findByText("Partly applied");
+    expect(
+      within(dialog).queryByText("Every server took the preset"),
+    ).toBeNull();
+    expect(
+      within(dialog).getByText(
+        "1 of 2 servers took the preset; 1 did not. A failed apply keeps its draft, and the others are not rolled back.",
+      ),
+    ).toBeTruthy();
+    const failedTile = within(dialog).getByText("Failed").closest("div");
+    expect(failedTile?.textContent).toBe("Failed1");
+    const table = within(dialog).getByRole("table", {
+      name: "Results by server",
+    });
+    // TE L1 (F9): the row's reason, not only "Not applied".
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual([
+      "PortoAppliedThe files hold the new values.",
+      "BragaNot appliedThis server no longer exists.",
     ]);
   });
 

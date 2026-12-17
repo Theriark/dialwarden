@@ -71,7 +71,8 @@ export function utcWords(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }
 
-function summaryWords(report: Report): string {
+/** The report's heading line: its entries, servers and time range. */
+export function summaryWords(report: Report): string {
   const range =
     report.from === null && report.to === null
       ? ""

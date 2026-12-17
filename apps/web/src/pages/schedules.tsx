@@ -203,7 +203,7 @@ function ScheduleRow({
             <dt className="shrink-0 font-medium">Revert:</dt>
             <dd>
               {schedule.revertAfterMinutes !== null
-                ? `${countOf(schedule.revertAfterMinutes, "minute")} after each run`
+                ? revertAfterWords(schedule.revertAfterMinutes)
                 : formatDateTime(schedule.revertAt)}
               {schedule.revertDueAt !== null
                 ? ` · due ${formatDateTime(schedule.revertDueAt)}`
@@ -713,4 +713,9 @@ export function SchedulesPage() {
       )}
     </>
   );
+}
+
+/** A schedule's revert delay: "1 minute after each run". */
+export function revertAfterWords(minutes: number): string {
+  return `${countOf(minutes, "minute")} after each run`;
 }
