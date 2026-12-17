@@ -131,4 +131,62 @@ describe("readable words in reports (N14, N18)", () => {
       expect(text).not.toMatch(/Difficulty label: None to Hard/);
     }
   });
+
+  // Re-walk F11, Test Engineer gaps: the History wording of change-chip.tsx
+  // for a changed chip from or to "not set", list item labels, and a stored
+  // value matched to its option across string and number.
+  it("words a change from or to nothing as History does", () => {
+    const palworld = t.app.ctx.packs.get("palworld");
+    const difficulty = palworld?.settings.find((s) => s.key === "Difficulty");
+    const changed = (from: unknown, to: unknown) =>
+      chipText(
+        {
+          kind: "changed",
+          fileId: "settings",
+          settingKey: "Difficulty",
+          label: "Difficulty label",
+          from: from as null,
+          to: to as null,
+          restartRequired: false,
+        },
+        false,
+        difficulty,
+      );
+    expect(changed(null, "Hard")).toBe("Difficulty label: set to Hard");
+    expect(changed("Hard", null)).toBe("Difficulty label: removed (was Hard)");
+    expect(changed("Normal", "Hard")).toBe("Difficulty label: Normal → Hard");
+  });
+
+  it("words each list item by its choice label, joined with commas", () => {
+    const palworld = t.app.ctx.packs.get("palworld");
+    const platforms = palworld?.settings.find(
+      (s) => s.key === "CrossplayPlatforms",
+    );
+    expect(valueText(["Steam", "PS5", "Xbox"], platforms)).toBe(
+      "Steam, PlayStation 5, Xbox",
+    );
+    // An item that is no choice keeps its value.
+    expect(valueText(["PS5", "Mac9"], platforms)).toBe("PlayStation 5, Mac9");
+  });
+
+  it("matches a stored value to its option across string and number", () => {
+    const seven = t.app.ctx.packs.get("7dtd");
+    const visibility = seven?.settings.find(
+      (s) => s.key === "ServerVisibility",
+    );
+    // Numeric options, a value stored as text in the file.
+    expect(valueText("1", visibility)).toBe("Friends only");
+    expect(valueText(1, visibility)).toBe("Friends only");
+    if (visibility === undefined) throw new Error("no ServerVisibility");
+    // Text options, a value stored as a number.
+    const textual = {
+      ...visibility,
+      enum: [
+        { value: "0", label: "Hidden" },
+        { value: "2", label: "Everyone" },
+      ],
+    };
+    expect(valueText(2, textual)).toBe("Everyone");
+    expect(valueText(3, textual)).toBe("3");
+  });
 });
