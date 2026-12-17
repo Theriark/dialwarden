@@ -12,7 +12,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { customerLicence } from "@dialwarden/entitlement/testing";
 import type { FastifyInstance } from "fastify";
@@ -1264,6 +1264,38 @@ describe("restore under the stopped-only policy", () => {
     const text = await fileText(root, WORLD_PATH);
     expect(text).toContain("WorldSize=1");
     expect(text).toContain("Difficulty=1");
+  });
+
+  // PR #72 review F1: the rebase follows only Dialwarden's own writes. An
+  // outside edit made while the older pending change is written (the write
+  // retries and merges it in) is no base of the restore: the restore meets a
+  // file that changed outside and ends in a conflict, never an overwrite.
+  it("never overwrites an outside edit made during the pending flush", async () => {
+    const { app, api, root, slug } = await setup();
+    const changed = await writtenWhileDown(api, slug, 4);
+    const snapshot = await worldBefore(api, slug, changed);
+    const waiting = await draft(api, slug, { WorldSize: 3 });
+    expect((await apply(api, waiting.id)).status).toBe("pending");
+    game().takeDown();
+    let edited = false;
+    app.ctx.changes.beforeWrite = async (_server, fileId) => {
+      if (edited || fileId !== "world") return;
+      edited = true;
+      const path = join(root, WORLD_PATH);
+      const text = await readFile(path, "utf8");
+      await writeFile(path, text.replace("Difficulty=1", "Difficulty=2"));
+    };
+    const response = await api.post(`/api/v1/snapshots/${snapshot}/restore`);
+    app.ctx.changes.beforeWrite = null;
+    expect(edited).toBe(true);
+    const restore = response.json<ChangeSetBody>();
+    expect(restore.status).toBe("conflict");
+    // The pending change merged the outside edit in; the restore kept off.
+    const view = await api.get(`/api/v1/change-sets/${waiting.id}`);
+    expect(view.json<ChangeSetBody>().status).toBe("applied");
+    const text = await fileText(root, WORLD_PATH);
+    expect(text).toContain("Difficulty=2");
+    expect(text).toContain("WorldSize=3");
   });
 
   it("runs the stop, write and start cycle when the restore asks for it", async () => {

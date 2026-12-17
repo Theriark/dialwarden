@@ -1355,24 +1355,51 @@ export class ChangeSetService {
   ): Promise<boolean> {
     const flushed = await this.#flushPendingRows(server, pack, actor, written);
     // A restore written right after the older pending changes puts the whole
-    // file back: what Dialwarden itself just wrote is its new base, not a
-    // conflict (an outside edit still is one, as #run reads the file again).
-    if (flushed.wrote && next !== undefined && next.restoreOf !== null) {
-      this.#rebase(next, server.id);
+    // file back: what Dialwarden itself just wrote over the restore's base is
+    // its new base, not a conflict. Only that: an outside edit stays one.
+    if (
+      next !== undefined &&
+      next.restoreOf !== null &&
+      flushed.applied.length > 0
+    ) {
+      this.#rebase(next, flushed.applied);
     }
     return flushed.start;
   }
 
-  /** Moves a change set's base to the files as Dialwarden last wrote them. */
-  #rebase(row: ChangeSetRow, serverId: string): void {
-    const known = this.#known(serverId);
+  /**
+   * Moves a restore's base along Dialwarden's own writes (PR #72 review F1):
+   * a file's base moves to a flushed change set's after version only where
+   * that change set's before version of the file is the base it holds, in
+   * the order they were written. Every other file keeps its base, so an
+   * outside edit, which #recordOutside notes in the known files, still meets
+   * the restore as a change against its base: the three-way check, never an
+   * overwrite.
+   */
+  #rebase(row: ChangeSetRow, applied: readonly string[]): void {
+    const snapshots = this.#snapshots.ofChangeSets(applied);
+    // The last of each: a write that retried (the file changed while it was
+    // written) took a before snapshot per attempt; the last is what it wrote
+    // over.
+    const version = (id: string, fileId: string, kind: "before" | "after") =>
+      snapshots
+        .filter(
+          (snap) =>
+            snap.changeSetId === id &&
+            snap.fileId === fileId &&
+            snap.kind === kind,
+        )
+        .at(-1)?.sha256;
     const base = Object.fromEntries(
       [...baseOf(row)].map(([fileId, file]) => {
-        const now = known.get(fileId);
-        return [
-          fileId,
-          now === undefined ? file : { path: now.path, sha256: now.sha256 },
-        ];
+        let sha256 = file.sha256;
+        for (const id of applied) {
+          const before = version(id, fileId, "before");
+          const after = version(id, fileId, "after");
+          if (before === undefined || after === undefined) continue;
+          if (before === sha256) sha256 = after;
+        }
+        return [fileId, { path: file.path, sha256 }];
       }),
     );
     this.#store.db
@@ -1387,9 +1414,9 @@ export class ChangeSetService {
     pack: Pack,
     actor: string,
     written?: ChangeSetView[],
-  ): Promise<{ start: boolean; wrote: boolean }> {
+  ): Promise<{ start: boolean; applied: string[] }> {
     let start = false;
-    let wrote = false;
+    const applied: string[] = [];
     for (const row of this.#pendingRows(server.id)) {
       const mode = (row.runHooks ?? "none") as RunHooks;
       if (!this.#parkerCanWrite(row, server)) {
@@ -1406,11 +1433,11 @@ export class ChangeSetService {
       }
       const result = await this.#run(row, server, pack, actor);
       written?.push(this.#view(this.#require(row.id)));
-      if (result === "applied") wrote = true;
+      if (result === "applied") applied.push(row.id);
       // A change set parked as none keeps the server down.
       if (mode !== "none" && result === "applied") start = true;
     }
-    return { start, wrote };
+    return { start, applied };
   }
 
   /**
