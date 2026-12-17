@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { entitlementQuery } from "../../api/queries";
-import { signOut, useSessionUser } from "../../api/session";
+import { dropAccountData, signOut, useSessionUser } from "../../api/session";
 import { cn } from "../../lib/cn";
 import { accountLabel, initials } from "../../lib/format";
 import { readStored, writeStored } from "../../lib/storage";
@@ -51,12 +51,17 @@ const NAV_ACTIVE = "border-primary bg-accent-soft text-fg";
  */
 function useSignedOutRedirect(): void {
   const router = useRouter();
+  const client = useQueryClient();
   const user = useSessionUser();
   useEffect(() => {
     if (user === null) {
-      void router.invalidate();
+      // An expired or ended session: once the router has left the signed-in
+      // pages, drop the account's cached answers.
+      void router.invalidate().then(() => {
+        dropAccountData(client);
+      });
     }
-  }, [router, user]);
+  }, [client, router, user]);
 }
 
 function themeIcon(preference: ThemePreference): LucideIcon {
@@ -118,6 +123,8 @@ function UserMenu() {
   const leave = async () => {
     await signOut(client);
     await router.navigate({ to: "/login" });
+    // Off the signed-in pages now, so nothing mounted refetches them.
+    dropAccountData(client);
   };
   // An OIDC account without a usable name claim has name "" (N19-A): the
   // header, avatar and menu then name the person by their own e-mail

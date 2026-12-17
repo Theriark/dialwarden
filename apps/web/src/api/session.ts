@@ -4,8 +4,28 @@ import { api, ApiError, setCsrf } from "./client";
 import { keys, sessionQuery } from "./queries";
 import type { ServerAccess, SignedIn, User } from "./schema";
 
-/** Remembers a fresh sign-in or setup answer as the current session. */
+/**
+ * Drops every cached answer and mutation but the session itself, so nothing
+ * of one account's data survives into the next sign-in (P&RE on Development
+ * 3183f7e: the Owner's cached server list made the Editor's fleet ask for
+ * four servers it is not granted, eight 404s in the console). Call it where
+ * no signed-in page is mounted any more, or a mounted query refetches.
+ */
+export function dropAccountData(client: QueryClient): void {
+  const other = (query: { queryKey: readonly unknown[] }) =>
+    query.queryKey[0] !== keys.session[0];
+  void client.cancelQueries({ predicate: other });
+  client.removeQueries({ predicate: other });
+  client.getMutationCache().clear();
+}
+
+/**
+ * Remembers a fresh sign-in or setup answer as the current session. Every
+ * sign-in starts from an empty cache: a previous account's answers (one that
+ * signed out, or whose session expired) are dropped first.
+ */
 export function rememberSession(client: QueryClient, session: SignedIn): void {
+  dropAccountData(client);
   setCsrf(session.csrfToken);
   client.setQueryData(keys.session, session);
   void client.invalidateQueries({ queryKey: keys.entitlement });
