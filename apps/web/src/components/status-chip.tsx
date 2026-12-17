@@ -4,6 +4,14 @@
 // card: the reason sits in the title. A demo server carries the simulated
 // badge, because its status never comes from a real game.
 import { sourceWord } from "../lib/probe-words";
+
+/** The tooltip of a running or stopped chip, naming the probe in words
+ *  (re-walk F2: it read "Reported by the palworldRest probe"). */
+function reportedBy(source: string | null | undefined): string {
+  return source == null
+    ? "Reported by the status probe"
+    : `Reported by the ${sourceWord(source)} probe`;
+}
 import { FlaskConical, Play, Square } from "lucide-react";
 import type { ServerStatus } from "../api/schema";
 import { errorMessage } from "../api/errors";
@@ -77,7 +85,7 @@ export function StatusChip({
     );
   } else if (status.state === "running") {
     chip = (
-      <span title={`Reported by the ${status.source ?? "probe"} probe`}>
+      <span title={reportedBy(status.source)}>
         <Badge
           kind="success"
           icon={<Play className="size-3.5 shrink-0" aria-hidden="true" />}
@@ -88,7 +96,7 @@ export function StatusChip({
     );
   } else if (status.state === "stopped") {
     chip = (
-      <span title={`Reported by the ${status.source ?? "probe"} probe`}>
+      <span title={reportedBy(status.source)}>
         <Badge
           kind="neutral"
           icon={<Square className="size-3.5 shrink-0" aria-hidden="true" />}

@@ -204,7 +204,7 @@ describe("P10-E walk fixes", () => {
     expect(chipRow).not.toBeNull();
     expect(chipRow?.querySelector("h2")).toBeNull();
     // The pack line wraps instead of cutting.
-    const pack = within(card).getByText(/^Test Pack · linux$/);
+    const pack = within(card).getByText(/^Test Pack · Linux$/);
     expect(pack.className).not.toContain("truncate");
   });
 

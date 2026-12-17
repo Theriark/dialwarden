@@ -39,7 +39,7 @@ import { ConfirmDialog } from "../components/ui/dialog";
 import { SelectField, TextField } from "../components/ui/field";
 import { EmptyState, ErrorState, RowsSkeleton } from "../components/ui/states";
 import { useToast } from "../components/ui/toast";
-import { formatDate } from "../lib/format";
+import { countOf, formatDate } from "../lib/format";
 import type { PackFile, Setting } from "@dialwarden/packs-schema";
 
 /**
@@ -86,7 +86,7 @@ function PresetCard({
       description={preset.description}
       aside={
         <Badge kind="neutral" icon={<Layers className="size-3.5" />}>
-          {Object.keys(preset.values).length} values
+          {countOf(Object.keys(preset.values).length, "value")}
         </Badge>
       }
     >

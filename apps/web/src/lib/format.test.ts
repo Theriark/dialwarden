@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   accountLabel,
+  countOf,
   daysUntil,
   describeSchedule,
   formatBytes,
   formatDate,
   formatDateTime,
   initials,
+  osWords,
 } from "./format";
+import { everyWords } from "../components/drift-card";
+import { reviewWords } from "../components/bulk-apply-wizard";
+import { summaryWords } from "../pages/reports";
+import { revertAfterWords } from "../pages/schedules";
+import { retentionWords } from "../pages/settings/privacy";
 
 describe("format helpers", () => {
   it("formats sizes with a unit", () => {
@@ -77,5 +84,49 @@ describe("format helpers", () => {
     expect(accountLabel({ name: "Ann Lee", email: "a@example.test" })).toBe(
       "Ann Lee",
     );
+  });
+});
+
+// Re-walk F8 and the Test Engineer on PR 69: a count with its noun, and the
+// sentences that use it.
+describe("countOf", () => {
+  it("names a count in the singular only for exactly 1", () => {
+    expect(countOf(0, "server")).toBe("0 servers");
+    expect(countOf(1, "server")).toBe("1 server");
+    expect(countOf(2, "server")).toBe("2 servers");
+    expect(countOf(1, "change set")).toBe("1 change set");
+    expect(countOf(2, "entry", "entries")).toBe("2 entries");
+  });
+
+  it("words an operating system", () => {
+    expect(osWords("linux")).toBe("Linux");
+    expect(osWords("windows")).toBe("Windows");
+  });
+
+  it("counts in each sentence that uses it", () => {
+    expect(everyWords(1)).toBe("every 1 minute");
+    expect(everyWords(15)).toBe("every 15 minutes");
+    expect(revertAfterWords(1)).toBe("1 minute after each run");
+    expect(revertAfterWords(90)).toBe("90 minutes after each run");
+    expect(retentionWords(1)).toMatch(/^Rows older than 1 day are removed/);
+    expect(retentionWords(30)).toMatch(/^Rows older than 30 days are removed/);
+    expect(retentionWords(null)).toBe("Every row is kept.");
+    const report = (entryCount: number, servers: number) =>
+      summaryWords({
+        entryCount,
+        truncated: false,
+        servers: Array.from({ length: servers }, (_, index) => ({
+          id: `s${index}`,
+          name: `S${index}`,
+        })),
+        from: null,
+        to: null,
+      } as unknown as Parameters<typeof summaryWords>[0]);
+    expect(report(1, 1)).toBe("1 change set on 1 server");
+    expect(report(2, 3)).toBe("2 change sets on 3 servers");
+    expect(reviewWords(1, 2)).toBe("1 of 2 servers has a change set ready.");
+    expect(reviewWords(2, 3)).toBe("2 of 3 servers have a change set ready.");
+    expect(reviewWords(1, 1)).toBe("The server has a change set ready.");
+    expect(reviewWords(0, 1)).toBe("The server has no change set ready.");
   });
 });

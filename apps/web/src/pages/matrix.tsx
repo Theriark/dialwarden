@@ -5,6 +5,7 @@
 // server and to the differences only. Designed states for no server, one
 // server (nothing to compare, the values are listed) and the Free plan.
 /* eslint-disable security/detect-object-injection -- the keys are the server ids of the server's own JSON answer, never free-form input */
+import { countOf } from "../lib/format";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -485,10 +486,11 @@ export function MatrixPage() {
                   <Badge
                     kind={matrix.data.differing > 0 ? "warning" : "success"}
                   >
-                    {matrix.data.differing} of {matrix.data.rows.length}{" "}
-                    settings differ
+                    {matrix.data.differing} of{" "}
+                    {countOf(matrix.data.rows.length, "setting")}{" "}
+                    {matrix.data.differing === 1 ? "differs" : "differ"}
                   </Badge>
-                  across {matrix.data.servers.length} servers of{" "}
+                  across {countOf(matrix.data.servers.length, "server")} of{" "}
                   {matrix.data.displayName}
                   {matrix.data.group === null ? "" : ` in ${matrix.data.group}`}
                   .

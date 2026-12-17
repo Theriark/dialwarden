@@ -32,6 +32,30 @@ describe("StatusChip", () => {
     expect(screen.getByText("Stopped")).toBeTruthy();
   });
 
+  // Re-walk F2: the tooltip named the probe by its id ("Reported by the
+  // palworldRest probe").
+  it("names the reporting probe in words in the tooltip", () => {
+    const titleOf = (overrides: Partial<ServerStatus>) => {
+      const { container, unmount } = render(
+        <StatusChip status={status(overrides)} />,
+      );
+      const title = container.querySelector("[title]")?.getAttribute("title");
+      unmount();
+      return title;
+    };
+    expect(titleOf({ source: "palworldRest" })).toBe(
+      "Reported by the Palworld REST API probe",
+    );
+    expect(titleOf({ source: "a2s" })).toBe("Reported by the A2S query probe");
+    expect(titleOf({ source: "rustWebRcon" })).toBe(
+      "Reported by the WebRCON probe",
+    );
+    expect(titleOf({ source: "telnet7dtd", state: "stopped" })).toBe(
+      "Reported by the Telnet probe",
+    );
+    expect(titleOf({ source: null })).toBe("Reported by the status probe");
+  });
+
   it("explains an unknown state in the title, never as an error", () => {
     const { container } = render(
       <StatusChip

@@ -134,6 +134,11 @@ export function TextField({
         className={cn(CONTROL, "h-10", className)}
         aria-invalid={invalid ? true : undefined}
         aria-describedby={describedBy(id, help, error, warning)}
+        // Most fields hold a game's value or an instance setting, nothing a
+        // browser should fill in: off unless the field says otherwise
+        // (re-walk F5, Chrome: "Input elements should have autocomplete
+        // attributes").
+        autoComplete="off"
         {...rest}
       />
     </FieldFrame>
@@ -225,6 +230,7 @@ export function TextAreaField({
         className={cn(CONTROL, "min-h-28 py-2 font-mono text-sm", className)}
         aria-invalid={invalid ? true : undefined}
         aria-describedby={describedBy(id, help, error, warning)}
+        autoComplete="off"
         {...rest}
       />
     </FieldFrame>
@@ -278,6 +284,8 @@ export function SelectField({
     >
       <select
         id={id}
+        name={id}
+        autoComplete="off"
         value={value}
         disabled={disabled}
         onChange={(event) => {

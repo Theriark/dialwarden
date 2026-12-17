@@ -13,7 +13,7 @@ export function sourceWord(source: string): string {
     case "rustWebRcon":
       return "WebRCON";
     case "telnet7dtd":
-      return "telnet";
+      return "Telnet";
     case "a2s":
       return "A2S query";
     case "sshCommand":

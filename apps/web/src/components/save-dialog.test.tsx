@@ -164,6 +164,42 @@ describe("SaveDialog", () => {
     expect(screen.getByText("settings")).toBeTruthy();
   });
 
+  // Re-walk F1 (Test Engineer on PR 69): an error on a setting this change
+  // set does not touch is shown as "Error" and lets the save go; one on a
+  // setting it sets still "Blocks the save".
+  it("blocks only on an error in a setting the change set sets", () => {
+    stubFetch(() => ({ status: 404, body: { error: "not_found" } }));
+    const error = (settingKey: string, message: string) => ({
+      fileId: "settings",
+      settingKey,
+      code: "range",
+      severity: "error" as const,
+      message,
+      line: null,
+      column: null,
+      serverEvaluated: false,
+    });
+    const { unmount } = dialog({
+      lint: [error("serverName", "Must not contain a line break.")],
+    });
+    const untouched = screen
+      .getByText("Must not contain a line break.")
+      .closest("p");
+    expect(untouched?.textContent).toBe("ErrorMust not contain a line break.");
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled,
+    ).toBe(false);
+    unmount();
+
+    dialog({ lint: [error("expRate", "Must be at most 20×.")] });
+    expect(
+      screen.getByText("Must be at most 20×.").closest("p")?.textContent,
+    ).toBe("Blocks the saveMust be at most 20×.");
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled,
+    ).toBe(true);
+  });
+
   // Gate 2 H1-b: the headings name the file, never the pack's file id.
   const NAMES = (fileId: string) =>
     fileId === "settings" ? "PalWorldSettings.ini" : `${fileId}.txt`;
@@ -326,6 +362,73 @@ describe("SaveDialog", () => {
       expect(String(call?.[1]?.body)).toContain('"runHooks":"stop-start"');
     });
     await screen.findByRole("heading", { name: "Saved as pending" });
+  });
+
+  // Re-walk F6: after "Save only" made a pending change, the badge (which
+  // counts from the status answer) showed it only after a reload. The cache
+  // now counts it at once, before the slow probe answers again.
+  it("counts a new pending change in the status at once", async () => {
+    let applied = false;
+    stubWorld(([method, path]) => {
+      if (method === "POST" && path === "/api/v1/change-sets/cs-1/apply") {
+        applied = true;
+        return { status: 200, body: changeSet({ status: "pending" }) };
+      }
+      if (
+        applied &&
+        method === "GET" &&
+        path === "/api/v1/servers/home/status"
+      ) {
+        // The probe has not answered yet.
+        return new Promise<never>(() => undefined);
+      }
+      return undefined;
+    });
+    const { client } = dialog({}, { stoppedOnlyFiles: ["settings"] });
+    await waitFor(() => {
+      expect(
+        client.getQueryData<{ pending: number }>(["servers", "home", "status"])
+          ?.pending,
+      ).toBe(0);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("heading", { name: "Saved as pending" });
+    expect(
+      client.getQueryData<{ pending: number }>(["servers", "home", "status"])
+        ?.pending,
+    ).toBe(1);
+  });
+
+  // Test Engineer on PR 69 (F6): an applied change adds nothing pending.
+  it("counts nothing pending for a change that was applied", async () => {
+    let applied = false;
+    stubWorld(([method, path]) => {
+      if (method === "POST" && path === "/api/v1/change-sets/cs-1/apply") {
+        applied = true;
+        return { status: 200, body: changeSet({ status: "applied" }) };
+      }
+      if (
+        applied &&
+        method === "GET" &&
+        path === "/api/v1/servers/home/status"
+      ) {
+        return new Promise<never>(() => undefined);
+      }
+      return undefined;
+    });
+    const { client } = dialog();
+    await waitFor(() => {
+      expect(
+        client.getQueryData<{ pending: number }>(["servers", "home", "status"])
+          ?.pending,
+      ).toBe(0);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("heading", { name: "Changes saved" });
+    expect(
+      client.getQueryData<{ pending: number }>(["servers", "home", "status"])
+        ?.pending,
+    ).toBe(0);
   });
 
   it("explains a hook_not_configured refusal and keeps the dialog open", async () => {

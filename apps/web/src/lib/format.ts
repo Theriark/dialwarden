@@ -106,3 +106,15 @@ export function describeSchedule(cron: string, timezone: string): string {
   }
   return `On the schedule ${cron} (${timezone})`;
 }
+
+/** "1 server", "2 servers": a count with its noun (re-walk F8). */
+export function countOf(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** An operating system as a person writes it: "Linux", "Windows". */
+export function osWords(os: string): string {
+  if (os === "linux") return "Linux";
+  if (os === "windows") return "Windows";
+  return os;
+}

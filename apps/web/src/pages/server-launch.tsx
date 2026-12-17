@@ -10,6 +10,7 @@
 // (dw.launch.SLUG) until the server records it per server.
 /* eslint-disable security/detect-object-injection -- the keys are the pack's setting keys and the server's own JSON answer, never free-form input */
 import { settingsFileName } from "../lib/file-name";
+import { SecretOwner } from "../components/ui/form-scope";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
@@ -25,6 +26,7 @@ import {
 import { useCallback, useMemo, useState } from "react";
 import {
   launchPanelWarnings,
+  defaultExecutable,
   launchSourcePaths,
   launchSourceViews,
   renderLaunchLine,
@@ -64,8 +66,7 @@ import { TextField } from "../components/ui/field";
 import { EmptyState, ErrorState, RowsSkeleton } from "../components/ui/states";
 import { useToast } from "../components/ui/toast";
 import { languageOf } from "../lib/file-language";
-import { holdSubmit } from "../lib/form";
-import { issuesOf, packOf } from "../lib/pack";
+import { blocksSave, issuesOf, packOf } from "../lib/pack";
 import { readStored, writeStored } from "../lib/storage";
 import { useMediaQuery } from "../lib/use-media-query";
 import { GroupSection } from "./server-settings";
@@ -247,21 +248,22 @@ function ServerLaunchView({ slug }: { slug: string }) {
     () => (pack === null ? new Map() : issuesOf(pack, effective)),
     [pack, effective],
   );
-  const blocked = useMemo(
-    () => [...issues.values()].some((issue) => issue.severity === "error"),
-    [issues],
-  );
-  const editedCount = useMemo(
+  const changed = useMemo(
     () =>
-      Object.keys(draft).filter(
-        (key) =>
-          !sameJson(
-            (draft[key] ?? null) as JsonValue,
-            (settings.data?.values[key] ?? null) as JsonValue,
-          ),
-      ).length,
+      new Set(
+        Object.keys(draft).filter(
+          (key) =>
+            !sameJson(
+              (draft[key] ?? null) as JsonValue,
+              (settings.data?.values[key] ?? null) as JsonValue,
+            ),
+        ),
+      ),
     [draft, settings.data],
   );
+  const editedCount = changed.size;
+  // Only an error on a flag the draft changes blocks the save (re-walk F1).
+  const blocked = useMemo(() => blocksSave(issues, changed), [issues, changed]);
   const onFieldChange = useCallback(
     (key: string, value: unknown) => {
       // A reader's fields are disabled; no edit reaches the draft either.
@@ -373,6 +375,11 @@ function ServerLaunchView({ slug }: { slug: string }) {
     launchSourcePaths(pack, launchFile.id, { kind: "args" }, data.os).at(0) ??
     "dialwarden-args.txt";
   const preview = previewLine(pack, launchFile.id, effective);
+  // The pack's own executable for this os (re-walk F7: every game showed
+  // the same made-up binary). Without one, and without the user's, the card shows
+  // no snippet: a customer never copies a command that cannot work.
+  const packExecutable = defaultExecutable(pack, launchFile.id, data.os);
+  const runs = executable.trim() === "" ? packExecutable : executable.trim();
   const warnings = launchPanelWarnings(pack, launchFile.id);
   const planEditable = settings.data.editable;
   const editable = planEditable && canWrite;
@@ -386,7 +393,7 @@ function ServerLaunchView({ slug }: { slug: string }) {
     );
 
   return (
-    <>
+    <SecretOwner name={data.name}>
       <PageHeader
         title={title}
         description="Where the launch line lives and how the start command reads it."
@@ -500,9 +507,7 @@ function ServerLaunchView({ slug }: { slug: string }) {
                 id="launch-executable"
                 label="Game executable"
                 help="The command the snippet runs, as the start script sees it."
-                placeholder={
-                  data.os === "windows" ? ".\\server.exe" : "./server_binary"
-                }
+                placeholder={packExecutable}
                 className="font-mono"
                 value={executable}
                 onChange={(event) => {
@@ -514,17 +519,17 @@ function ServerLaunchView({ slug }: { slug: string }) {
                 }}
               />
             </div>
-            <LaunchSnippetPanel
-              fileName={argsFile}
-              executable={
-                executable.trim() === ""
-                  ? data.os === "windows"
-                    ? ".\\server.exe"
-                    : "./server_binary"
-                  : executable.trim()
-              }
-              os={data.os}
-            />
+            {runs === undefined ? (
+              <p className="mt-4 text-sm text-fg-muted">
+                Enter the game executable to see the start command.
+              </p>
+            ) : (
+              <LaunchSnippetPanel
+                fileName={argsFile}
+                executable={runs}
+                os={data.os}
+              />
+            )}
           </Card>
         ) : null}
 
@@ -560,13 +565,8 @@ function ServerLaunchView({ slug }: { slug: string }) {
               description="This pack declares no typed flag for the launch line."
             />
           ) : (
-            // A form only for the secret fields' sake (Chrome wants
-            // password fields in one); saving goes through the review bar.
-            <form
-              className="flex flex-col gap-4"
-              noValidate
-              onSubmit={holdSubmit}
-            >
+            // Each secret field carries its own form (setting-field.tsx).
+            <div className="flex flex-col gap-4">
               {groups.map((group) => (
                 <GroupSection
                   key={group.name}
@@ -580,7 +580,7 @@ function ServerLaunchView({ slug }: { slug: string }) {
                   onReset={onFieldReset}
                 />
               ))}
-            </form>
+            </div>
           )}
         </section>
       </div>
@@ -620,7 +620,7 @@ function ServerLaunchView({ slug }: { slug: string }) {
           }}
         />
       )}
-    </>
+    </SecretOwner>
   );
 }
 

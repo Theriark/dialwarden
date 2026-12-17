@@ -84,6 +84,8 @@ describe("PresetsPage", () => {
     )) as HTMLSelectElement;
     expect(select.value).toBe("");
     expect(select.options[0]?.textContent).toBe("Choose a server");
+    // Test Engineer on PR 69: one value reads "1 value".
+    expect(screen.getByText("1 value")).toBeTruthy();
     const apply = screen.getByRole("button", {
       name: "Apply with diff",
     }) as HTMLButtonElement;

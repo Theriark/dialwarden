@@ -661,6 +661,31 @@ describe("Gate 2 web findings", () => {
     expect(screen.queryByText("Read only for you")).toBeNull();
     expect(screen.queryByText(/your role and grants decide/)).toBeNull();
   });
+
+  // Test Engineer on PR 69: the plan page names the operating system as a
+  // person writes it, on Paid's list and on Free's chooser.
+  it("words the operating system on the Plan page", async () => {
+    stubViewport(1280);
+    stubWorld("owner");
+    startRouter("/settings/plan");
+    await screen.findByRole("heading", {
+      name: "Every server is editable on this plan",
+    });
+    expect(screen.getAllByText(/ · Linux$/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/ · linux$/)).toBeNull();
+    resetAfterEach();
+    stubViewport(1280);
+
+    stubWorld("owner", ([method, path]) =>
+      method === "GET" && path === "/api/v1/entitlement"
+        ? { status: 200, body: entitlement() }
+        : undefined,
+    );
+    startRouter("/settings/plan");
+    const choice = await screen.findByRole("checkbox", { name: /Alpha/ });
+    expect(choice.closest("div")?.textContent).toMatch(/ · Linux/);
+    expect(document.body.textContent).not.toMatch(/ · linux/);
+  });
 });
 
 describe("Gate 2 web wording", () => {

@@ -2,6 +2,7 @@
 // three servers the Free plan edits; every other server renders read-only in
 // the fleet and the editors. On Paid every server is editable, so the page
 // only confirms that.
+import { osWords } from "../../lib/format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, Gamepad2, Lock } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -78,7 +79,7 @@ function ServerRow({
         >
           <span className="truncate">{server.name}</span>
           <span className="truncate text-xs font-normal text-fg-muted">
-            {server.displayName} · {server.os}
+            {server.displayName} · {osWords(server.os)}
           </span>
         </label>
       </div>
@@ -206,7 +207,7 @@ export function PlanPage() {
                   <span className="flex min-w-0 flex-col gap-0.5 text-sm font-medium text-fg">
                     <span className="truncate">{server.name}</span>
                     <span className="truncate text-xs font-normal text-fg-muted">
-                      {server.displayName} · {server.os}
+                      {server.displayName} · {osWords(server.os)}
                     </span>
                   </span>
                   <EditableBadge yours={yours(server)} />

@@ -39,7 +39,7 @@ import { PendingBadge } from "../components/pending-badge";
 import { StatusChip } from "../components/status-chip";
 import { Badge } from "../components/ui/badge";
 import { CardSkeleton, EmptyState, ErrorState } from "../components/ui/states";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, osWords } from "../lib/format";
 
 const STAT_ICON = "size-5 shrink-0";
 
@@ -106,8 +106,20 @@ export function pulseOf(
     case "import":
       lastChange = `${at} — imported by ${latest.author}`;
       break;
+    // Every line names its cause, as History does (re-walk F13: an app
+    // change and a scheduled revert both read "09:17 by Owner"). A revert
+    // runs as the schedule's author, so it names the schedule, not a person.
+    case "schedule":
+      lastChange = `${at} — scheduled change by ${latest.author}`;
+      break;
+    case "schedule_revert":
+      lastChange = `${at} — scheduled change reverted`;
+      break;
+    case "preset":
+      lastChange = `${at} — preset applied by ${latest.author}`;
+      break;
     default:
-      lastChange = `${at} by ${latest.author}`;
+      lastChange = `${at} — changed by ${latest.author}`;
   }
   return { drift, pending, lastChange };
 }
@@ -162,7 +174,7 @@ function ServerCard({
               </Link>
             </h2>
             <p className="text-xs break-words text-fg-muted">
-              {server.displayName} · {server.os}
+              {server.displayName} · {osWords(server.os)}
             </p>
           </div>
         </div>

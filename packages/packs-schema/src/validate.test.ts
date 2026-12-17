@@ -48,6 +48,29 @@ describe("validate(pack, values): types and ranges", () => {
     expect(messagesFor("DayLength", 5)).toEqual(["Must be at least 10 min."]);
   });
 
+  // Re-walk F4: the unit reads as a sentence does ("Must be at most 20
+  // multiplier." before).
+  it("words a range with its unit as a sentence reads it", () => {
+    const unit = (u: string, extra: Record<string, unknown> = {}) =>
+      withSetting(pack, "DayLength", { unit: u, ...extra } as never);
+    const over = (u: string, max: number) =>
+      messagesFor("DayLength", max + 1, unit(u, { min: 0, max }));
+    expect(over("multiplier", 20)).toEqual(["Must be at most 20×."]);
+    expect(over("percent", 50)).toEqual(["Must be at most 50%."]);
+    expect(over("seconds", 30)).toEqual(["Must be at most 30 seconds."]);
+    expect(over("seconds", 1)).toEqual(["Must be at most 1 second."]);
+    expect(over("Pals", 1)).toEqual(["Must be at most 1 Pal."]);
+    expect(over("fps", 1)).toEqual(["Must be at most 1 fps."]);
+    expect(over("ms", 1)).toEqual(["Must be at most 1 ms."]);
+    expect(over("KiB/s", 1)).toEqual(["Must be at most 1 KiB/s."]);
+    expect(over("count", 64)).toEqual(["Must be at most 64."]);
+    expect(over("port", 65535)).toEqual(["Must be at most 65535."]);
+    expect(over("level", 10)).toEqual(["Must be at most 10."]);
+    expect(
+      messagesFor("DayLength", 0.25, unit("multiplier", { min: 0, step: 0.5 })),
+    ).toEqual(["Must be a multiple of 0.5×."]);
+  });
+
   it("checks steps from the minimum", () => {
     expect(messagesFor("Difficulty", 1.5)).toEqual([]);
     expect(messagesFor("Difficulty", 1.25)).toEqual([
@@ -69,10 +92,15 @@ describe("validate(pack, values): types and ranges", () => {
     expect(messagesFor("ServerName", "x".repeat(65))).toEqual([
       "Allows at most 64 characters.",
     ]);
+    // The max side counts its noun too (Test Engineer on PR 69).
+    const short = withSetting(pack, "ServerName", { max: 1 } as never);
+    expect(messagesFor("ServerName", "xy", short)).toEqual([
+      "Allows at most 1 character.",
+    ]);
     const list = withSetting(pack, "ServerName", { type: "list", min: 1 });
     expect(messagesFor("ServerName", ["a", 1, true], list)).toEqual([]);
     expect(messagesFor("ServerName", [], list)).toEqual([
-      "Needs at least 1 items.",
+      "Needs at least 1 item.",
     ]);
     expect(messagesFor("ServerName", "a", list)).toEqual(["Must be a list."]);
     expect(messagesFor("ServerName", [["a"]], list)).toEqual([

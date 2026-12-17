@@ -66,6 +66,7 @@ export {
   hasArgsShellCharacters,
   hasShellCharacters,
   SHELL_ADAPTERS,
+  unitLabel,
   validate,
 } from "./validate.js";
 export type { ValidateOptions, Values } from "./validate.js";

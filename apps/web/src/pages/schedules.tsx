@@ -65,7 +65,7 @@ import { SelectField } from "../components/ui/field";
 import { EmptyState, ErrorState, RowsSkeleton } from "../components/ui/states";
 import { useToast } from "../components/ui/toast";
 import { cn } from "../lib/cn";
-import { describeSchedule, formatDateTime } from "../lib/format";
+import { countOf, describeSchedule, formatDateTime } from "../lib/format";
 import { settingsByKey } from "../lib/pack";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -203,7 +203,7 @@ function ScheduleRow({
             <dt className="shrink-0 font-medium">Revert:</dt>
             <dd>
               {schedule.revertAfterMinutes !== null
-                ? `${schedule.revertAfterMinutes} minutes after each run`
+                ? revertAfterWords(schedule.revertAfterMinutes)
                 : formatDateTime(schedule.revertAt)}
               {schedule.revertDueAt !== null
                 ? ` · due ${formatDateTime(schedule.revertDueAt)}`
@@ -713,4 +713,9 @@ export function SchedulesPage() {
       )}
     </>
   );
+}
+
+/** A schedule's revert delay: "1 minute after each run". */
+export function revertAfterWords(minutes: number): string {
+  return `${countOf(minutes, "minute")} after each run`;
 }

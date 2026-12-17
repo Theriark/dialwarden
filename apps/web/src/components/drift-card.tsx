@@ -13,7 +13,7 @@ import { checkDrift, setDrift } from "../api/fleet";
 import { driftQuery, p4keys, p9keys } from "../api/queries";
 import { DRIFT_INTERVAL, type Drift } from "../api/schema";
 import { useCanConfigureHooks } from "../api/session";
-import { formatDateTime } from "../lib/format";
+import { countOf, formatDateTime } from "../lib/format";
 import { UpgradeHint } from "./upgrade-hint";
 import { Alert } from "./ui/alert";
 import { Badge, type BadgeKind } from "./ui/badge";
@@ -103,7 +103,7 @@ export function DriftCard({ slug }: { slug: string }) {
       toast.push({
         kind: "success",
         title: answer.enabled
-          ? `Background check every ${answer.intervalMinutes} minutes`
+          ? `Background check ${everyWords(answer.intervalMinutes)}`
           : "Background check off",
       });
     },
@@ -188,7 +188,7 @@ export function DriftCard({ slug }: { slug: string }) {
       title="Background drift check"
       description={
         drift?.enabled === true
-          ? `Every ${drift.intervalMinutes} minutes; next ${formatDateTime(drift.nextCheckAt)}.`
+          ? `${capitalise(everyWords(drift.intervalMinutes))}; next ${formatDateTime(drift.nextCheckAt)}.`
           : "Off: an outside edit is found when someone opens the editor."
       }
       aside={<DriftBadge drift={drift} />}
@@ -271,4 +271,13 @@ export function DriftCard({ slug }: { slug: string }) {
       </div>
     </Card>
   );
+}
+
+/** "every 1 minute", "every 15 minutes": the background check's interval. */
+export function everyWords(minutes: number): string {
+  return `every ${countOf(minutes, "minute")}`;
+}
+
+function capitalise(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

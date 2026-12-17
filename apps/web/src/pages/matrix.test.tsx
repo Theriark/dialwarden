@@ -115,6 +115,30 @@ const THREE = [
 ];
 
 describe("MatrixPage", () => {
+  // Test Engineer on PR 69 (F8): one setting reads "1 setting", one that
+  // differs "differs". The line needs two servers or more (one alone gets
+  // its own notice), so "servers" is always plural there.
+  it("counts one setting in the singular", async () => {
+    stubViewport(1440);
+    stubWorld(THREE, ([method, path]) =>
+      method === "GET" && path.startsWith("/api/v1/fleet/matrix?")
+        ? {
+            status: 200,
+            body: {
+              ...MANY,
+              servers: MANY.servers.slice(0, 2),
+              rows: MANY.rows.slice(0, 1),
+              differing: 1,
+            },
+          }
+        : undefined,
+    );
+    startRouter("/matrix");
+    await screen.findByRole("table", { name: "Palworld settings by server" });
+    expect(screen.getByText("1 of 1 setting differs")).toBeTruthy();
+    expect(document.body.textContent).toMatch(/across 2 servers of\s*Palworld/);
+  });
+
   it("marks the differing rows with a badge and narrows to them", async () => {
     stubViewport(1440);
     const seen = stubWorld(THREE);
@@ -124,7 +148,7 @@ describe("MatrixPage", () => {
       name: "Palworld settings by server",
     });
     expect(seen[0]).toBe("/api/v1/fleet/matrix?game=palworld");
-    expect(screen.getByText("1 of 3 settings differ")).toBeTruthy();
+    expect(screen.getByText("1 of 3 settings differs")).toBeTruthy();
     const rows = within(table).getAllByRole("row");
     // The header row, then one row per setting.
     expect(rows.length).toBe(4);
