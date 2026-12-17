@@ -339,6 +339,12 @@ describe("ScheduleForm", () => {
     const password = (await screen.findByLabelText(
       "Admin password",
     )) as HTMLInputElement;
+    // The secret sits in the schedule's own form, never in a nested one
+    // (re-walk F5: a secret elsewhere gets a form of its own).
+    expect(document.querySelectorAll("form form")).toHaveLength(0);
+    expect(password.closest("form")?.getAttribute("aria-label")).toMatch(
+      /schedule$/,
+    );
     expect(password.value).toBe("");
     expect(screen.getByText(SECRET_RETYPE)).toBeTruthy();
     const replace = screen.getByRole("button", {

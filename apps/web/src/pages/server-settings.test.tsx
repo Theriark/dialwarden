@@ -279,6 +279,45 @@ describe("ServerSettingsPage", () => {
     );
   });
 
+  // Re-walk F1 (Rust could not save at all): a stored value that is
+  // already invalid shows its error but does not block an edit elsewhere;
+  // an invalid value the user typed still blocks.
+  it("blocks the save only on an error in a setting the user changed", async () => {
+    stubViewport(1280);
+    stubWorld(([method, path]) =>
+      method === "GET" && path === "/api/v1/servers/home/settings"
+        ? {
+            status: 200,
+            body: settingsAnswer({
+              values: { expRate: 99, adminSecret: "••••••" },
+            }),
+          }
+        : undefined,
+    );
+    startRouter("/servers/home/settings");
+    const rate = await screen.findByLabelText<HTMLInputElement>("Exp rate");
+    // The stored 99 is over the maximum: shown, not blocking.
+    expect(rate.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(screen.getByLabelText("Admin secret"), {
+      target: { value: "a new secret" },
+    });
+    const review = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Review and save",
+    });
+    expect(review.disabled).toBe(false);
+    expect(screen.queryByText(/fix the errors first/)).toBeNull();
+    // Typing another invalid rate makes it the user's own error: blocked.
+    fireEvent.change(rate, { target: { value: "98" } });
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", {
+          name: "Review and save",
+        }).disabled,
+      ).toBe(true);
+    });
+    expect(screen.getByText(/fix the errors first/)).toBeTruthy();
+  });
+
   it("lets an editor edit where the plan allows edits", async () => {
     stubViewport(1280);
     stubWorld(([method, path]) =>

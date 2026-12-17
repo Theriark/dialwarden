@@ -124,7 +124,7 @@ describe("MatrixPage", () => {
       name: "Palworld settings by server",
     });
     expect(seen[0]).toBe("/api/v1/fleet/matrix?game=palworld");
-    expect(screen.getByText("1 of 3 settings differ")).toBeTruthy();
+    expect(screen.getByText("1 of 3 settings differs")).toBeTruthy();
     const rows = within(table).getAllByRole("row");
     // The header row, then one row per setting.
     expect(rows.length).toBe(4);

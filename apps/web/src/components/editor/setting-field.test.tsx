@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, useCallback, useState } from "react";
 import type { Setting } from "@dialwarden/packs-schema";
 import { GroupSection } from "../../pages/server-settings";
+import { FormScope } from "../ui/form-scope";
 import { SettingField } from "./setting-field";
 
 // Every text control the fields draw is counted, so the 400-setting test
@@ -296,6 +297,87 @@ describe("SettingField", () => {
     ).toBeTruthy();
     fireEvent.change(input, { target: { value: "new-secret" } });
     expect(onChange).toHaveBeenCalledWith("adminPassword", "new-secret");
+  });
+
+  // Re-walk F5: Chrome wants each password field in a form of its own, with
+  // a username; a page with several secrets logged "Multiple forms should
+  // be contained in their own form elements".
+  it("puts a secret in a form of its own, named by a hidden username", () => {
+    const secret = (key: string, label: string) => (
+      <SettingField
+        key={key}
+        setting={setting({ key, label, type: "string", secret: true })}
+        value="••••••"
+        edited={false}
+        issue={undefined}
+        disabled={false}
+        onChange={vi.fn()}
+        onReset={vi.fn()}
+      />
+    );
+    render(
+      <div>
+        {secret("adminPassword", "Admin password")}
+        {secret("serverPassword", "Server password")}
+        <SettingField
+          setting={setting({ key: "expRate", label: "Exp rate" })}
+          value={1}
+          edited={false}
+          issue={undefined}
+          disabled={false}
+          onChange={vi.fn()}
+          onReset={vi.fn()}
+        />
+      </div>,
+    );
+    const admin = screen.getByLabelText<HTMLInputElement>("Admin password");
+    const server = screen.getByLabelText<HTMLInputElement>("Server password");
+    const adminForm = admin.closest("form");
+    expect(adminForm).not.toBeNull();
+    expect(server.closest("form")).not.toBe(adminForm);
+    expect(adminForm?.querySelectorAll('input[type="password"]')).toHaveLength(
+      1,
+    );
+    const username = adminForm?.querySelector<HTMLInputElement>(
+      'input[autocomplete="username"]',
+    );
+    expect(username?.value).toBe("Admin password");
+    expect(username?.readOnly).toBe(true);
+    expect(username?.tabIndex).toBe(-1);
+    expect(username?.getAttribute("aria-hidden")).toBe("true");
+    // A plain setting is in no form and asks the browser for nothing.
+    const rate = screen.getByLabelText<HTMLInputElement>("Exp rate");
+    expect(rate.closest("form")).toBeNull();
+    expect(rate.getAttribute("autocomplete")).toBe("off");
+    // The form only groups: a submit does nothing.
+    expect(fireEvent.submit(adminForm as HTMLFormElement)).toBe(false);
+  });
+
+  it("never nests a secret's form in a form the page declared", () => {
+    render(
+      <form aria-label="Schedule">
+        <FormScope>
+          <SettingField
+            setting={setting({
+              key: "adminPassword",
+              label: "Admin password",
+              type: "string",
+              secret: true,
+            })}
+            value="••••••"
+            edited={false}
+            issue={undefined}
+            disabled={false}
+            onChange={vi.fn()}
+            onReset={vi.fn()}
+          />
+        </FormScope>
+      </form>,
+    );
+    expect(document.querySelectorAll("form")).toHaveLength(1);
+    expect(screen.getByLabelText("Admin password").closest("form")).toBe(
+      screen.getByRole("form", { name: "Schedule" }),
+    );
   });
 
   // Typing into a secret and clearing it again must not queue an empty

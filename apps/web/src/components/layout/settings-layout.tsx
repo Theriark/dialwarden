@@ -53,6 +53,9 @@ export function SettingsLayout() {
           <label className="flex flex-col gap-1.5 md:hidden">
             <span className="text-sm font-medium text-fg">Section</span>
             <select
+              id="settings-section"
+              name="settings-section"
+              autoComplete="off"
               className="h-10 rounded-control border border-border-strong bg-surface px-3 text-base text-fg"
               value={current}
               onChange={(event) => {

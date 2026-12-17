@@ -59,3 +59,19 @@ export function issuesOf(
   }
   return issues;
 }
+
+/**
+ * Whether the draft's issues stop the save: an error on a setting the draft
+ * changes. A stored value that is already invalid (a panel-managed name the
+ * user cannot edit, say) shows inline but never blocks, the same rule as the
+ * server's blockingIssues (re-walk F1: Rust could not save at all).
+ */
+export function blocksSave(
+  issues: ReadonlyMap<string, { readonly severity: string }>,
+  changed: ReadonlySet<string>,
+): boolean {
+  for (const [key, issue] of issues) {
+    if (issue.severity === "error" && changed.has(key)) return true;
+  }
+  return false;
+}

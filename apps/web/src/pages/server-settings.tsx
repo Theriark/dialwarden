@@ -56,8 +56,7 @@ import { TextField } from "../components/ui/field";
 import { SwitchField } from "../components/ui/switch";
 import { useToast } from "../components/ui/toast";
 import { languageOf } from "../lib/file-language";
-import { holdSubmit } from "../lib/form";
-import { issuesOf, packOf, settingsByKey } from "../lib/pack";
+import { blocksSave, issuesOf, packOf, settingsByKey } from "../lib/pack";
 import { cn } from "../lib/cn";
 import type { ChangeSet } from "../api/schema";
 import { canWriteServer, readGrantOnly, useSessionUser } from "../api/session";
@@ -236,23 +235,26 @@ function ServerSettingsView({ slug }: { slug: string }) {
     () => settingsByKey((meta.data?.settings ?? []) as Setting[]),
     [meta.data],
   );
-  // Only the draft's own issues block the save; the server's lint of the
-  // stored values informs, and the save dialog reviews the after-state.
-  const blocked = useMemo(
+  const changed = useMemo(
     () =>
-      [...browserIssues.values()].some((issue) => issue.severity === "error"),
-    [browserIssues],
-  );
-  const editedCount = useMemo(
-    () =>
-      Object.keys(draft).filter(
-        (key) =>
-          !sameJson(
-            (draft[key] ?? null) as JsonValue,
-            (settings.data?.values[key] ?? null) as JsonValue,
-          ),
-      ).length,
+      new Set(
+        Object.keys(draft).filter(
+          (key) =>
+            !sameJson(
+              (draft[key] ?? null) as JsonValue,
+              (settings.data?.values[key] ?? null) as JsonValue,
+            ),
+        ),
+      ),
     [draft, settings.data],
+  );
+  const editedCount = changed.size;
+  // Only an error on a setting the draft changes blocks the save; the
+  // server's lint of the stored values and an invalid stored value inform,
+  // and the save dialog reviews the after-state.
+  const blocked = useMemo(
+    () => blocksSave(browserIssues, changed),
+    [browserIssues, changed],
   );
   const unknown = useMemo(
     () =>
@@ -449,9 +451,8 @@ function ServerSettingsView({ slug }: { slug: string }) {
           </span>
         </Alert>
       ) : (
-        // A form only for the secret fields' sake (Chrome wants password
-        // fields in one); saving goes through the review bar, not Enter.
-        <form className="flex flex-col gap-4" noValidate onSubmit={holdSubmit}>
+        // Each secret field carries its own form (setting-field.tsx).
+        <div className="flex flex-col gap-4">
           {groups.map((group) => (
             <GroupSection
               key={group.name}
@@ -465,7 +466,7 @@ function ServerSettingsView({ slug }: { slug: string }) {
               onReset={onFieldReset}
             />
           ))}
-        </form>
+        </div>
       )}
       {unknown.length > 0 ? (
         <section className="mt-4 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">

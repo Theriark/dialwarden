@@ -39,7 +39,7 @@ import { CopyButton } from "../components/ui/code-block";
 import { TextField } from "../components/ui/field";
 import { EmptyState, ErrorState, RowsSkeleton } from "../components/ui/states";
 import { Tabs } from "../components/ui/tabs";
-import { DISPLAY_ZONE, formatDateTime } from "../lib/format";
+import { DISPLAY_ZONE, countOf, formatDateTime } from "../lib/format";
 import { isoOfLocalInput, localInputValue } from "../lib/time";
 
 /** The local datetime value of now minus some days, in the display zone. */
@@ -78,7 +78,7 @@ function summaryWords(report: Report): string {
       : `, ${report.from === null ? "start" : utcWords(report.from)} to ${
           report.to === null ? "now" : utcWords(report.to)
         }`;
-  return `${report.entryCount} change sets${report.truncated ? " (first 500)" : ""} on ${report.servers.length} servers${range}`;
+  return `${countOf(report.entryCount, "change set")}${report.truncated ? " (first 500)" : ""} on ${countOf(report.servers.length, "server")}${range}`;
 }
 
 /** The preview that looks like the export: a white sheet, one table per server. */

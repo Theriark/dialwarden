@@ -3,6 +3,7 @@
 // long the audit log is kept, and whether the audit log stores the client
 // address in full, truncated or not at all. The owner and admins set them;
 // everyone can download their own data here.
+import { countOf } from "../../lib/format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, History, MapPinOff, ScrollText } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -267,7 +268,7 @@ function AuditCard({ current }: { current: AuditSettings }) {
         description:
           data.retentionDays === null
             ? "Every row is kept."
-            : `Rows older than ${data.retentionDays} days are removed by the daily job, behind a checkpoint that keeps the chain valid.`,
+            : `Rows older than ${countOf(data.retentionDays, "day")} are removed by the daily job, behind a checkpoint that keeps the chain valid.`,
       });
     },
   });

@@ -14,7 +14,6 @@ import {
   type Handler,
 } from "../test/render";
 import { dialogWorld, textDraft } from "../test/change-set";
-import { submitAndWatch } from "../test/forms";
 import { startRouter } from "../test/start";
 
 afterEach(resetAfterEach);
@@ -181,20 +180,97 @@ describe("ServerLaunchPage", () => {
     expect(screen.queryByText(/read-only on the Free plan/)).toBeNull();
   });
 
-  // E3 (PR 67 L1): the flags' form only groups them; it never submits.
-  it("never submits the launch form itself", async () => {
+  // Re-walk F5: only a secret gets a form (each its own, in
+  // setting-field.tsx). Plain flags sit in none, so Chrome sees no complex
+  // form and the switches render no hidden form inputs.
+  it("keeps the plain flags out of any form", async () => {
     stubViewport(1280);
-    const fetchMock = stubWorld("owner", "write");
+    stubWorld("owner", "write");
     startRouter("/servers/home/launch");
     const port = await screen.findByLabelText<HTMLInputElement>("Game port");
-    fireEvent.change(port, { target: { value: "7778" } });
-    await screen.findByText("1 flag changed");
-    const result = await submitAndWatch(
-      port.closest("form") as HTMLFormElement,
-      fetchMock,
+    expect(port.closest("form")).toBeNull();
+    expect(port.getAttribute("autocomplete")).toBe("off");
+  });
+
+  // Re-walk F1: a stored flag that is already invalid shows its error but
+  // does not block an edit of another flag; the user's own invalid edit does.
+  it("blocks the save only on an error in a flag the user changed", async () => {
+    stubViewport(1280);
+    stubWorld("owner", "write", ([method, path]) =>
+      method === "GET" && path === "/api/v1/servers/home/settings"
+        ? {
+            status: 200,
+            body: {
+              ...settingsAnswer("write"),
+              values: { Port: 80, ServerName: "Home" },
+            },
+          }
+        : undefined,
     );
-    expect(result).toEqual({ prevented: true, sent: [] });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    startRouter("/servers/home/launch");
+    const port = await screen.findByLabelText<HTMLInputElement>("Game port");
+    expect(port.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(screen.getByLabelText("Server name"), {
+      target: { value: "Home 2" },
+    });
+    await screen.findByText("1 flag changed");
+    const review = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Review and save",
+    });
+    expect(review.disabled).toBe(false);
+    fireEvent.change(port, { target: { value: "81" } });
+    await screen.findByText(/fix the errors first/);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Review and save" })
+        .disabled,
+    ).toBe(true);
+  });
+
+  // Re-walk F7: the snippets ran a made-up binary for every game. They use
+  // the pack's executable for the server's os, the one typed in its place,
+  // or, with neither, no snippet at all.
+  it("runs the pack's executable in the snippets, or none without one", async () => {
+    stubViewport(1280);
+    const withExecutable = {
+      ...META,
+      files: META.files.map((file) =>
+        file.id === "launch"
+          ? { ...file, executables: { linux: "./TestServer.sh" } }
+          : file,
+      ),
+    };
+    stubWorld("owner", "write", ([method, path]) =>
+      method === "GET" && path === "/api/v1/games/testpack/settings-meta"
+        ? { status: 200, body: withExecutable }
+        : undefined,
+    );
+    startRouter("/servers/home/launch");
+    const field =
+      await screen.findByLabelText<HTMLInputElement>("Game executable");
+    expect(field.placeholder).toBe("./TestServer.sh");
+    expect(document.body.textContent).toContain("./TestServer.sh");
+    expect(document.body.textContent).not.toMatch(/server_binary|server\.exe/);
+    expect(
+      screen.queryByText("Enter the game executable to see the start command."),
+    ).toBeNull();
+  });
+
+  it("shows no snippet without an executable until one is typed", async () => {
+    stubViewport(1280);
+    stubWorld("owner", "write");
+    startRouter("/servers/home/launch");
+    const field =
+      await screen.findByLabelText<HTMLInputElement>("Game executable");
+    expect(field.placeholder).toBe("");
+    expect(
+      screen.getByText("Enter the game executable to see the start command."),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/server_binary|server\.exe/);
+    fireEvent.change(field, { target: { value: "./MyServer" } });
+    expect(
+      screen.queryByText("Enter the game executable to see the start command."),
+    ).toBeNull();
+    expect(document.body.textContent).toContain("./MyServer");
   });
 
   it("lets the owner edit a flag and offers the save bar", async () => {
@@ -207,10 +283,6 @@ describe("ServerLaunchPage", () => {
       "Game port",
     )) as HTMLInputElement;
     expect(port.disabled).toBe(false);
-    // The flags sit in a form, for a secret flag's sake (Chrome wants
-    // password fields in one); Enter there saves nothing by itself.
-    const form = port.closest("form");
-    expect(form).not.toBeNull();
     fireEvent.change(port, { target: { value: "7778" } });
     await screen.findByText("1 flag changed");
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -185,7 +185,7 @@ describe("BulkApplyWizard", () => {
       2,
     );
     expect(within(dialog).getByText("Already holds these values")).toBeTruthy();
-    expect(within(dialog).getAllByText("1 need a restart").length).toBe(2);
+    expect(within(dialog).getAllByText("1 needs a restart").length).toBe(2);
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Next: hooks" }),
     );
@@ -217,10 +217,109 @@ describe("BulkApplyWizard", () => {
     expect(
       within(table).getByText("No hook can run this action on this server."),
     ).toBeTruthy();
+    // Re-walk F9: every chosen server has a row, Far (already holding the
+    // values) included, with its outcome.
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "HomeAppliedThe files hold the new values.",
+      "AwayRefusedNo hook can run this action on this server.",
+      "FarAlready holds these valuesNothing to write.",
+    ]);
     // The footer's Close and the dialog's own close control.
     expect(
       within(dialog).getAllByRole("button", { name: "Close" }).length,
     ).toBe(2);
+  });
+
+  // Re-walk F9 (Lisbon already held the values, Porto changed): the success
+  // report counts and lists both chosen servers.
+  it("lists a server that already held the values in a full success", async () => {
+    stubFetch(([method, path]) => {
+      if (method === "GET" && path === "/api/v1/entitlement") {
+        return { status: 200, body: paidFromUi() };
+      }
+      if (
+        method === "POST" &&
+        path === `/api/v1/presets/${PRESET.id}/bulk-drafts`
+      ) {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                server: "lisbon",
+                changeSet: null,
+                error: { code: "no_change" },
+              },
+              {
+                server: "porto",
+                changeSet: changeSet("cs-porto", "porto"),
+                error: null,
+              },
+            ],
+          },
+        };
+      }
+      if (method === "POST" && path === "/api/v1/presets/bulk-apply") {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                changeSetId: "cs-porto",
+                server: "porto",
+                status: "applied",
+                error: null,
+              },
+            ],
+            applied: 1,
+            pending: 0,
+            failed: 0,
+          },
+        };
+      }
+      return undefined;
+    });
+    const client = testQueryClient();
+    withSession(client);
+    renderWithProviders(
+      <BulkApplyWizard
+        preset={PRESET}
+        servers={[server("lisbon", "Lisbon"), server("porto", "Porto")]}
+        onClose={() => undefined}
+      />,
+      client,
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Apply Weekend rates to many servers",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Next: review the diffs" }),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Next: hooks" }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Apply to 1 server" }),
+    );
+    await within(dialog).findByText("Every server took the preset");
+    expect(
+      within(dialog).getByText(
+        "1 applied, 0 pending, 1 already held these values.",
+      ),
+    ).toBeTruthy();
+    const table = within(dialog).getByRole("table", {
+      name: "Results by server",
+    });
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual([
+      "PortoAppliedThe files hold the new values.",
+      "LisbonAlready holds these valuesNothing to write.",
+    ]);
   });
 
   // PR 46: each server's draft names the panel-managed settings the preset

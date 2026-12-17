@@ -66,8 +66,33 @@ function isRecord(value: JsonValue): boolean {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function describeNumber(setting: Setting): string {
-  return setting.unit === undefined ? "" : ` ${setting.unit}`;
+// Units read as a symbol after the number ("20×", "50%").
+const UNIT_SYMBOLS: ReadonlyMap<string, string> = new Map([
+  ["multiplier", "×"],
+  ["percent", "%"],
+]);
+
+// Units that only name what the number is, and read better left out
+// ("Must be at most 64.", not "64 count" or "65535 port").
+const SILENT_UNITS = new Set(["count", "level", "port", "share"]);
+
+/**
+ * The number with its unit, as a sentence reads it: "20×", "50%",
+ * "1 second" and "10 seconds", "1 min" (re-walk F4: "Must be at most 20
+ * multiplier.").
+ */
+function withUnit(setting: Setting, value: number): string {
+  const unit = setting.unit;
+  if (unit === undefined || SILENT_UNITS.has(unit)) return String(value);
+  const symbol = UNIT_SYMBOLS.get(unit);
+  if (symbol !== undefined) return `${value}${symbol}`;
+  return `${value} ${countNoun(unit, value)}`;
+}
+
+/** A plural noun ("seconds", "Pals") in the singular for exactly 1;
+ *  abbreviations ("fps", "ms", "KiB/s") stay as they are. */
+function countNoun(noun: string, value: number): string {
+  return value === 1 && /^[a-z]{3,}s$/i.test(noun) ? noun.slice(0, -1) : noun;
 }
 
 /** A step is met when (value - min) / step is a whole number. */
@@ -81,16 +106,15 @@ function checkNumber(setting: Setting, value: number): string | undefined {
   if (setting.type === "int" && !Number.isInteger(value)) {
     return "Must be a whole number.";
   }
-  const unit = describeNumber(setting);
   if (setting.min !== undefined && value < setting.min) {
-    return `Must be at least ${setting.min}${unit}.`;
+    return `Must be at least ${withUnit(setting, setting.min)}.`;
   }
   if (setting.max !== undefined && value > setting.max) {
-    return `Must be at most ${setting.max}${unit}.`;
+    return `Must be at most ${withUnit(setting, setting.max)}.`;
   }
   const step = setting.step;
   if (step !== undefined && !onStep(value, step, setting.min ?? 0)) {
-    return `Must be a multiple of ${step}${unit}.`;
+    return `Must be a multiple of ${withUnit(setting, step)}.`;
   }
   return undefined;
 }
@@ -114,10 +138,10 @@ function itemsAreChoices(
 
 function checkLength(setting: Setting, length: number, noun: string) {
   if (setting.min !== undefined && length < setting.min) {
-    return `Needs at least ${setting.min} ${noun}.`;
+    return `Needs at least ${setting.min} ${countNoun(noun, setting.min)}.`;
   }
   if (setting.max !== undefined && length > setting.max) {
-    return `Allows at most ${setting.max} ${noun}.`;
+    return `Allows at most ${setting.max} ${countNoun(noun, setting.max)}.`;
   }
   return undefined;
 }

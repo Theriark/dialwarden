@@ -18,7 +18,7 @@ import {
   type Handler,
 } from "../test/render";
 import { startRouter } from "../test/start";
-import { dueThisWeek, serversCaption } from "./fleet";
+import { dueThisWeek, pulseOf, serversCaption } from "./fleet";
 
 afterEach(resetAfterEach);
 
@@ -247,5 +247,40 @@ describe("FleetPage", () => {
       ),
     ).toBe(2);
     expect(dueThisWeek(undefined, now)).toBe(0);
+  });
+});
+
+// Re-walk F13: every "Last change" line names its cause, as History does.
+describe("pulseOf", () => {
+  const entry = (cause: string) => ({
+    entries: [
+      {
+        changeSetId: "cs",
+        at: "2026-12-17T09:17:00Z",
+        author: "Owner",
+        cause,
+        status: "applied",
+        chips: [],
+        snapshots: [],
+      },
+    ],
+    visibleLimit: null,
+    hiddenCount: 0,
+  });
+  const line = (cause: string) =>
+    pulseOf(entry(cause) as Parameters<typeof pulseOf>[0]).lastChange.replace(
+      /^.* — /,
+      "",
+    );
+
+  it("words each cause on the card", () => {
+    expect(line("app")).toBe("changed by Owner");
+    expect(line("schedule")).toBe("scheduled change by Owner");
+    expect(line("schedule_revert")).toBe("scheduled change reverted");
+    expect(line("preset")).toBe("preset applied by Owner");
+    expect(line("rollback")).toBe("rolled back by Owner");
+    expect(line("import")).toBe("imported by Owner");
+    expect(line("external")).toBe("edited outside Dialwarden");
+    expect(line("a-newer-cause")).toBe("changed by Owner");
   });
 });

@@ -414,7 +414,8 @@ export function BulkApplyWizard({
                           kind="pending"
                           icon={<RotateCw className="size-3.5" />}
                         >
-                          {restarts} need a restart
+                          {restarts} {restarts === 1 ? "needs" : "need"} a
+                          restart
                         </Badge>
                       ) : null}
                     </span>
@@ -535,6 +536,13 @@ export function BulkApplyWizard({
   } else {
     const done = report ?? { items: [], applied: 0, pending: 0, failed: 0 };
     const good = done.applied + done.pending;
+    // Every chosen server is in the result (re-walk F9): the ones that got
+    // no change set (already holding the values, or refused at review) sit
+    // beside the applied ones with their outcome.
+    const unchanged = drafts.filter((item) => item.changeSet === null);
+    const holding = unchanged.filter(
+      (item) => item.error?.code === "no_change",
+    ).length;
     const tile = (
       icon: React.ReactNode,
       label: string,
@@ -557,7 +565,8 @@ export function BulkApplyWizard({
       <div className="flex flex-col gap-4">
         {done.failed === 0 ? (
           <Alert kind="success" title="Every server took the preset">
-            {done.applied} applied, {done.pending} pending.
+            {done.applied} applied, {done.pending} pending
+            {holding > 0 ? `, ${holding} already held these values` : ""}.
           </Alert>
         ) : good === 0 ? (
           <Alert kind="error" title="No server took the preset">
@@ -624,6 +633,28 @@ export function BulkApplyWizard({
                       <Badge kind={words.kind}>{words.word}</Badge>
                       <span className="text-xs text-fg-muted">
                         {words.detail}
+                      </span>
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+            {unchanged.map((item) => {
+              const holds = item.error?.code === "no_change";
+              return (
+                <tr key={`unchanged-${item.server}`}>
+                  <td className="border-b border-border py-2 pr-3 align-top font-medium text-fg">
+                    {nameOf(item.server)}
+                  </td>
+                  <td className="border-b border-border py-2 align-top">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge kind={holds ? "info" : "error"}>
+                        {holds ? "Already holds these values" : "Not applied"}
+                      </Badge>
+                      <span className="text-xs text-fg-muted">
+                        {holds
+                          ? "Nothing to write."
+                          : codeWords(item.error?.code ?? "internal")}
                       </span>
                     </span>
                   </td>

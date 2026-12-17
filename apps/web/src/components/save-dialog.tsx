@@ -12,7 +12,12 @@ import { applyChangeSet, type RunHooks } from "../api/changes";
 import { ApiError } from "../api/client";
 import { errorMessage } from "../api/errors";
 import { hooksQuery, p4keys, p6keys, serverStatusQuery } from "../api/queries";
-import type { ChangeSet, HooksView, LintEntry } from "../api/schema";
+import type {
+  ChangeSet,
+  HooksView,
+  LintEntry,
+  ServerStatus,
+} from "../api/schema";
 import { Alert } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -39,8 +44,8 @@ export function distinctLint(lint: readonly LintEntry[]): LintEntry[] {
   });
 }
 
-function lintWord(severity: string): string {
-  if (severity === "error") return "Blocks the save";
+function lintWord(severity: string, blocks: boolean): string {
+  if (severity === "error") return blocks ? "Blocks the save" : "Error";
   if (severity === "warning") return "Warning";
   return "Note";
 }
@@ -169,6 +174,14 @@ export function SaveDialog({
     onSuccess: (applied) => {
       setReturned(applied);
       setRefused(null);
+      if (applied.status === "pending") {
+        // The badge counts from the status answer: count the new pending
+        // change at once, so it shows without waiting for the probe (re-walk
+        // F6: it appeared only after a reload). The refetch below confirms.
+        client.setQueryData<ServerStatus>(p6keys.status(slug), (old) =>
+          old === undefined ? old : { ...old, pending: old.pending + 1 },
+        );
+      }
       void client.invalidateQueries({ queryKey: p4keys.settings(slug) });
       void client.invalidateQueries({ queryKey: p4keys.history(slug) });
       void client.invalidateQueries({ queryKey: p4keys.servers });
@@ -221,11 +234,10 @@ export function SaveDialog({
   const changedKeys = new Set(
     current.diff.semantic.map((chip) => chip.settingKey),
   );
-  const blocking = current.lint.some(
-    (entry) =>
-      entry.severity === "error" &&
-      (entry.settingKey === null || changedKeys.has(entry.settingKey)),
-  );
+  const blocksWrite = (entry: LintEntry) =>
+    entry.severity === "error" &&
+    (entry.settingKey === null || changedKeys.has(entry.settingKey));
+  const blocking = current.lint.some(blocksWrite);
   // The server message may already end in a full stop; one sentence keeps
   // exactly one (the live check saw a double full stop here).
   const failedReason = (
@@ -451,13 +463,14 @@ export function SaveDialog({
         <div className="flex flex-col gap-1.5">
           {distinctLint(current.lint).map((entry, index) => {
             const kind = lintKind(entry.severity);
+            const blocks = blocksWrite(entry);
             return (
               <p
                 key={`${current.id}-lint-${index}`}
                 className="flex items-start gap-2 text-sm"
               >
                 {kind === undefined ? null : (
-                  <Badge kind={kind}>{lintWord(entry.severity)}</Badge>
+                  <Badge kind={kind}>{lintWord(entry.severity, blocks)}</Badge>
                 )}
                 <span>
                   {entry.message}

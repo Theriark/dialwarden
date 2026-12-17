@@ -106,8 +106,20 @@ export function pulseOf(
     case "import":
       lastChange = `${at} — imported by ${latest.author}`;
       break;
+    // Every line names its cause, as History does (re-walk F13: an app
+    // change and a scheduled revert both read "09:17 by Owner"). A revert
+    // runs as the schedule's author, so it names the schedule, not a person.
+    case "schedule":
+      lastChange = `${at} — scheduled change by ${latest.author}`;
+      break;
+    case "schedule_revert":
+      lastChange = `${at} — scheduled change reverted`;
+      break;
+    case "preset":
+      lastChange = `${at} — preset applied by ${latest.author}`;
+      break;
     default:
-      lastChange = `${at} by ${latest.author}`;
+      lastChange = `${at} — changed by ${latest.author}`;
   }
   return { drift, pending, lastChange };
 }

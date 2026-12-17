@@ -10,6 +10,7 @@ import { PasswordField, SelectField, TextField } from "../ui/field";
 import { SwitchField } from "../ui/switch";
 import { Button } from "../ui/button";
 import { cn } from "../../lib/cn";
+import { OwnForm } from "../ui/form-scope";
 import { AccessListField } from "./access-list-field";
 
 const BADGE =
@@ -214,32 +215,38 @@ export const SettingField = memo(function SettingField({
           }}
         />
       ) : setting.secret === true && setting.type === "string" ? (
-        <PasswordField
-          id={id}
-          label={label}
-          autoComplete="new-password"
-          help={
-            secretHelp ??
-            `${setting.description} Leave empty to keep the stored value.`
-          }
-          error={error}
-          warning={warning}
-          disabled={locked}
-          value={edited ? String(value ?? "") : ""}
-          placeholder={edited ? undefined : "Unchanged"}
-          onChange={(event) => {
-            // An empty box means what the help text says: keep the stored
-            // value. Typing and then clearing hands the key back to the
-            // server answer instead of queueing an empty string, which the
-            // server would write over the stored secret (it only drops an
-            // edit that equals its mask).
-            if (event.target.value === "") {
-              onReset(setting.key);
-              return;
+        // Each secret in a form of its own: Chrome wants password fields
+        // in a form, and one form per password (re-walk F5: "Multiple forms
+        // should be contained in their own form elements" on a page with
+        // several secrets). Saving goes through the review bar, never Enter.
+        <OwnForm username={label}>
+          <PasswordField
+            id={id}
+            label={label}
+            autoComplete="new-password"
+            help={
+              secretHelp ??
+              `${setting.description} Leave empty to keep the stored value.`
             }
-            onChange(setting.key, event.target.value);
-          }}
-        />
+            error={error}
+            warning={warning}
+            disabled={locked}
+            value={edited ? String(value ?? "") : ""}
+            placeholder={edited ? undefined : "Unchanged"}
+            onChange={(event) => {
+              // An empty box means what the help text says: keep the stored
+              // value. Typing and then clearing hands the key back to the
+              // server answer instead of queueing an empty string, which the
+              // server would write over the stored secret (it only drops an
+              // edit that equals its mask).
+              if (event.target.value === "") {
+                onReset(setting.key);
+                return;
+              }
+              onChange(setting.key, event.target.value);
+            }}
+          />
+        </OwnForm>
       ) : setting.type === "list" && setting.secret === true ? (
         <AccessListField
           setting={setting}

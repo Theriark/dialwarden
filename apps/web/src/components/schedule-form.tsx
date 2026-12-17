@@ -10,6 +10,7 @@
 // again (replace) or starts it empty (new) and refuses to send a mask.
 /* eslint-disable security/detect-object-injection -- the keys are the pack's setting keys and the server's own JSON answer, never free-form input */
 import { useQuery } from "@tanstack/react-query";
+import { FormScope } from "./ui/form-scope";
 import { CalendarClock, Plus, Repeat, Undo2 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import {
@@ -685,40 +686,43 @@ export function ScheduleForm({
                   }
                   return (
                     <li key={edit.settingKey} className="flex flex-col gap-1.5">
-                      <SettingField
-                        setting={setting}
-                        // The server's mask is not a value: the box starts
-                        // empty and the issue below it asks for the secret.
-                        value={edit.value === SECRET_MASK ? "" : edit.value}
-                        edited={editMoved(setting, edit.value, current)}
-                        issue={issues.get(edit.settingKey)?.message}
-                        severity={issues.get(edit.settingKey)?.severity}
-                        secretHelp={`${setting.description} Type the secret this run writes; the stored one is never copied into a schedule.`}
-                        disabled={pending}
-                        onChange={(key, value) => {
-                          patch({
-                            edits: state.edits.map((item) =>
-                              item.settingKey === key
-                                ? { settingKey: key, value }
-                                : item,
-                            ),
-                          });
-                        }}
-                        // Reset puts the start value back; the row stays
-                        // (Remove below takes it out of the schedule).
-                        onReset={(key) => {
-                          patch({
-                            edits: state.edits.map((item) =>
-                              item.settingKey === key
-                                ? {
-                                    settingKey: key,
-                                    value: startValueOf(setting, current),
-                                  }
-                                : item,
-                            ),
-                          });
-                        }}
-                      />
+                      {/* Inside this form already: no form of its own. */}
+                      <FormScope>
+                        <SettingField
+                          setting={setting}
+                          // The server's mask is not a value: the box starts
+                          // empty and the issue below it asks for the secret.
+                          value={edit.value === SECRET_MASK ? "" : edit.value}
+                          edited={editMoved(setting, edit.value, current)}
+                          issue={issues.get(edit.settingKey)?.message}
+                          severity={issues.get(edit.settingKey)?.severity}
+                          secretHelp={`${setting.description} Type the secret this run writes; the stored one is never copied into a schedule.`}
+                          disabled={pending}
+                          onChange={(key, value) => {
+                            patch({
+                              edits: state.edits.map((item) =>
+                                item.settingKey === key
+                                  ? { settingKey: key, value }
+                                  : item,
+                              ),
+                            });
+                          }}
+                          // Reset puts the start value back; the row stays
+                          // (Remove below takes it out of the schedule).
+                          onReset={(key) => {
+                            patch({
+                              edits: state.edits.map((item) =>
+                                item.settingKey === key
+                                  ? {
+                                      settingKey: key,
+                                      value: startValueOf(setting, current),
+                                    }
+                                  : item,
+                              ),
+                            });
+                          }}
+                        />
+                      </FormScope>
                       <div className="flex justify-end">
                         {/* The setting's name is read after the visible
                             words, not put in an aria-label: a label holding

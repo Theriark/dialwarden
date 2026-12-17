@@ -328,6 +328,41 @@ describe("SaveDialog", () => {
     await screen.findByRole("heading", { name: "Saved as pending" });
   });
 
+  // Re-walk F6: after "Save only" made a pending change, the badge (which
+  // counts from the status answer) showed it only after a reload. The cache
+  // now counts it at once, before the slow probe answers again.
+  it("counts a new pending change in the status at once", async () => {
+    let applied = false;
+    stubWorld(([method, path]) => {
+      if (method === "POST" && path === "/api/v1/change-sets/cs-1/apply") {
+        applied = true;
+        return { status: 200, body: changeSet({ status: "pending" }) };
+      }
+      if (
+        applied &&
+        method === "GET" &&
+        path === "/api/v1/servers/home/status"
+      ) {
+        // The probe has not answered yet.
+        return new Promise<never>(() => undefined);
+      }
+      return undefined;
+    });
+    const { client } = dialog({}, { stoppedOnlyFiles: ["settings"] });
+    await waitFor(() => {
+      expect(
+        client.getQueryData<{ pending: number }>(["servers", "home", "status"])
+          ?.pending,
+      ).toBe(0);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("heading", { name: "Saved as pending" });
+    expect(
+      client.getQueryData<{ pending: number }>(["servers", "home", "status"])
+        ?.pending,
+    ).toBe(1);
+  });
+
   it("explains a hook_not_configured refusal and keeps the dialog open", async () => {
     stubWorld(([method, path]) => {
       if (method === "POST" && path === "/api/v1/change-sets/cs-1/apply") {

@@ -386,6 +386,8 @@ describe("ServerHooksPage", () => {
       hooksErrorMessage(new ApiError(409, { error: "hook_not_configured" })),
     ).toContain("No hook can run this action");
     expect(sourceWord("sshCommand")).toBe("SSH command");
+    // Re-walk F3: "Telnet", in the case of the other probe names.
+    expect(sourceWord("telnet7dtd")).toBe("Telnet");
     expect(sourceWord("other")).toBe("other");
   });
 });
