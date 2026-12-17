@@ -3,7 +3,13 @@
 // Rules marked serverEvaluated are the one exception: only the server runs
 // them, because the browser sees secrets masked (THE-2361).
 import { ruleData, ruleFires } from "./rules.js";
-import type { JsonValue, Pack, Setting, ValidationIssue } from "./types.js";
+import type {
+  JsonValue,
+  Pack,
+  PackFile,
+  Setting,
+  ValidationIssue,
+} from "./types.js";
 
 /** Adapters whose files a shell reads (LinuxGSM runs them through sh -c). */
 const SHELL_ADAPTER_IDS = ["launch", "shellvar", "shellvar-systemd"];
@@ -27,6 +33,21 @@ const VARIABLE_REFERENCE = /\$\{[A-Za-z_]\w*\}|\$[A-Za-z_]\w*/g;
 
 const SHELL_MESSAGE =
   "Must not contain ; & | ` ( ) < > \\, a line break or a $ other than a plain $NAME or ${NAME} reference: the server start script passes this value to a shell.";
+
+/**
+ * The characters that stay unsafe in a value of the app-managed args file
+ * (Gate 2 re-walk F1). The launch writer puts every value that is not a
+ * plain word in double quotes and escapes \ " $ ` there (formats
+ * launch.ts encodeWord, encodeIn), and the start snippets read the file
+ * through eval of those words (launchsources.ts), so ; & | ( ) < > inside
+ * the value stay literal text: "Rust Monthly Vanilla | EU" is a fine server
+ * name. ` $ \ and line breaks are still refused, as a second guard beside
+ * the writer's escaping and the args file lint.
+ */
+const ARGS_CHARACTERS = /[`$\\\n\r]/;
+
+const ARGS_MESSAGE =
+  "Must not contain ` \\, a line break or a $ other than a plain $NAME or ${NAME} reference: the start command reads this value through the shell.";
 
 /** Values by setting key; a plain object from JSON or a Map. */
 export type Values =
@@ -166,6 +187,25 @@ export function hasShellCharacters(value: JsonValue): boolean {
   });
 }
 
+/** hasShellCharacters for a value of the app-managed args file (F1). */
+export function hasArgsShellCharacters(value: JsonValue): boolean {
+  return strings(value).some((text) => {
+    return ARGS_CHARACTERS.test(text.replace(VARIABLE_REFERENCE, ""));
+  });
+}
+
+/**
+ * True for a launch file whose line lives only in the app-managed args file
+ * (no LinuxGSM, env or panel source): Dialwarden writes it and the start
+ * snippets read it, so a value is always quoted there. A file with another
+ * source composes its line into a shell variable a start script expands,
+ * which keeps the full shell check.
+ */
+export function argsOnlyLaunch(file: PackFile): boolean {
+  if (file.adapter !== "launch") return false;
+  return (file.launchSources ?? []).every((source) => source.kind === "args");
+}
+
 /** The settings of a pack by key. */
 export function settingsByKey(pack: Pack): Map<string, Setting> {
   return new Map(pack.settings.map((setting) => [setting.key, setting]));
@@ -211,8 +251,10 @@ export function validate(
   const given = valueMap(values);
   const settings = settingsByKey(pack);
   const shellFiles = new Set<string>();
+  const argsFiles = new Set<string>();
   for (const file of pack.files) {
-    if (SHELL_ADAPTERS.has(file.adapter)) shellFiles.add(file.id);
+    if (argsOnlyLaunch(file)) argsFiles.add(file.id);
+    else if (SHELL_ADAPTERS.has(file.adapter)) shellFiles.add(file.id);
   }
   const issues: ValidationIssue[] = [];
   for (const key of given.keys()) {
@@ -227,6 +269,9 @@ export function validate(
     if (problem !== undefined) issues.push(issue(setting, problem));
     if (shellFiles.has(setting.file) && hasShellCharacters(value)) {
       issues.push(issue(setting, SHELL_MESSAGE));
+    }
+    if (argsFiles.has(setting.file) && hasArgsShellCharacters(value)) {
+      issues.push(issue(setting, ARGS_MESSAGE));
     }
   }
   const known = new Map([...given].filter(([key]) => settings.has(key)));

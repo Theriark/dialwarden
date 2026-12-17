@@ -135,7 +135,7 @@ const EMPTY: Report = {
 describe("report renderers", () => {
   it("writes chips as text and never a secret's values", () => {
     expect(chipText(chip({}), false)).toBe(
-      "Max players: 32 to 20 (restart required)",
+      "Max players: 32 → 20 (restart required)",
     );
     const secret = chipText(chip({ from: "old-pass", to: "new-pass" }), true);
     expect(secret).toBe(
@@ -275,7 +275,7 @@ describe("the reports API", () => {
     const onA = body.servers[0]?.entries ?? [];
     expect(onA.map((entry) => entry.changeSetId)[1]).toBe(first.id);
     expect(onA[1]?.chips).toEqual([
-      "Chat messages per minute: 30 to 20 (restart required)",
+      "Chat messages per minute: 30 → 20 (restart required)",
     ]);
     expect(onA[0]?.chips.join(" ")).toContain("(secret, hidden)");
     for (const text of [

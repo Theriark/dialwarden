@@ -312,7 +312,7 @@ describe("delivery", () => {
     });
     expect(String(applied?.["title"])).toMatch(/^Change applied on /);
     expect(applied?.["lines"]).toEqual([
-      "Chat messages per minute: 30 to 17 (restart required)",
+      "Chat messages per minute: 30 → 17 (restart required)",
     ]);
   });
 

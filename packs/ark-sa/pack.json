@@ -49,6 +49,9 @@
       "adapter": "launch",
       "encoding": "utf-8",
       "applyPolicy": "anytime",
+      "executables": {
+        "windows": ".\\ShooterGame\\Binaries\\Win64\\ArkAscendedServer.exe"
+      },
       "launchSources": [
         {
           "kind": "args"

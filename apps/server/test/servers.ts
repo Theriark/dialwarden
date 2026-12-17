@@ -84,6 +84,33 @@ export async function sevenDaysFolder(
   return root;
 }
 
+/**
+ * A Rust server folder from the pack's fixtures, at base/name. args, when
+ * given, replaces the launch line (the args file).
+ */
+export async function rustFolder(
+  base: string,
+  name = "rust",
+  args?: string,
+): Promise<string> {
+  const root = join(base, name);
+  const fixtures = join(PACKS_DIR, "rust", "fixtures");
+  const cfg = join(root, "server", "rustserver", "cfg");
+  await mkdir(cfg, { recursive: true });
+  await copyFile(join(fixtures, "server.cfg"), join(cfg, "server.cfg"));
+  await copyFile(join(fixtures, "users.cfg"), join(cfg, "users.cfg"));
+  if (args === undefined) {
+    await copyFile(
+      join(fixtures, "dialwarden-args.txt"),
+      join(root, "dialwarden-args.txt"),
+    );
+  } else {
+    await writeFile(join(root, "dialwarden-args.txt"), args);
+  }
+  await writeFile(join(root, "RustDedicated"), "");
+  return root;
+}
+
 /** A secret setting of the Enshrouded pack that is not panel-managed. */
 export const ENSHROUDED_SECRET = "userGroups.slot1.password";
 

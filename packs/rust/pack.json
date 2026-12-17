@@ -50,6 +50,10 @@
       "adapter": "launch",
       "encoding": "utf-8",
       "applyPolicy": "anytime",
+      "executables": {
+        "linux": "./RustDedicated",
+        "windows": ".\\RustDedicated.exe"
+      },
       "launchSources": [
         {
           "kind": "args"

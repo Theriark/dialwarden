@@ -44,6 +44,15 @@ export interface PackFile {
    * live instead of the file itself. The args source is always available.
    */
   readonly launchSources?: readonly LaunchSource[];
+  /**
+   * The game executable a start command runs, per operating system, relative
+   * to the server root (re-walk F7): the start command snippets of the args
+   * file use it while the user has not entered one. Launch files only.
+   */
+  readonly executables?: {
+    readonly linux?: string;
+    readonly windows?: string;
+  };
 }
 
 export interface EnumOption {

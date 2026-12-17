@@ -143,17 +143,26 @@ describe("Palworld pack", () => {
     expect(validate(pack, fixture)).toEqual([]);
   });
 
-  it("refuses a launch flag value with a semicolon (X1)", () => {
-    const value = "Lighthouse; rm -rf /";
-    expect(issuesWith({ "Launch.ServerName": value })).toEqual([
-      {
-        key: "Launch.ServerName",
-        severity: "error",
-        message: expect.stringContaining("passes this value to a shell"),
-      },
-    ]);
+  // Re-walk F1: the args file holds the value in double quotes and the start
+  // snippets eval those words, so ; & | stay literal and pass; a command
+  // substitution or a backtick is still refused.
+  it("refuses a command substitution in a launch flag value, not a semicolon (X1, F1)", () => {
+    expect(issuesWith({ "Launch.ServerName": "Lighthouse; EU | PvE" })).toEqual(
+      [],
+    );
+    for (const value of ["Lighthouse $(id)", "Lighthouse `id`"]) {
+      expect(issuesWith({ "Launch.ServerName": value })).toEqual([
+        {
+          key: "Launch.ServerName",
+          severity: "error",
+          message: expect.stringContaining(
+            "reads this value through the shell",
+          ),
+        },
+      ]);
+    }
     // The settings file is read by the game, not a shell: no X1 issue there.
-    expect(issuesWith({ ServerName: value })).toEqual([]);
+    expect(issuesWith({ ServerName: "Lighthouse $(id)" })).toEqual([]);
   });
 
   it("refuses a platform the game does not know as an error", () => {

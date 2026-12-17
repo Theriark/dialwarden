@@ -447,3 +447,27 @@ describe("Free fallback: editable servers", () => {
     expect(gate.isServerEditable("gamma")).toBe(true);
   });
 });
+
+// Re-walk F10: About's plan table showed "Settings assistant (not in this
+// version)". The registry lists only what this version has.
+describe("plan registry", () => {
+  it("lists only the features this version has", async () => {
+    current = await testApp();
+    const { app } = current;
+    const owner = await setupOwner(app);
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/plan/registry",
+      headers: headersOf(owner),
+    });
+    expect(response.statusCode).toBe(200);
+    const { features } = response.json<{
+      features: { key: string; label: string; available: boolean }[];
+    }>();
+    expect(features.length).toBeGreaterThan(0);
+    expect(features.every((feature) => feature.available)).toBe(true);
+    expect(features.map((feature) => feature.key)).not.toContain("assistant");
+    const labels = features.map((feature) => feature.label).join("\n");
+    expect(labels).not.toMatch(/not in this version|assistant/i);
+  });
+});

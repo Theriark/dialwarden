@@ -45,7 +45,11 @@
       },
       "adapter": "launch",
       "encoding": "utf-8",
-      "applyPolicy": "stopped-only"
+      "applyPolicy": "stopped-only",
+      "executables": {
+        "linux": "./PalServer.sh",
+        "windows": ".\\PalServer.exe"
+      }
     }
   ],
   "settings": [

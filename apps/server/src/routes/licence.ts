@@ -124,11 +124,12 @@ export function licenceRoutes(app: FastifyInstance): void {
       },
     },
     async () => ({
-      features: FEATURES.map(({ key, label, available }) => ({
-        key,
-        label,
-        available,
-      })),
+      // Re-walk F10: the plan table a customer sees lists only what this
+      // version has; a feature planned for later is left out, not shown as
+      // "not in this version".
+      features: FEATURES.filter(({ available }) => available).map(
+        ({ key, label, available }) => ({ key, label, available }),
+      ),
       limits: [...LIMITS],
       alwaysFree: [...ALWAYS_FREE],
     }),

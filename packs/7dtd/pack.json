@@ -53,6 +53,10 @@
       "adapter": "launch",
       "encoding": "utf-8",
       "applyPolicy": "anytime",
+      "executables": {
+        "linux": "./7DaysToDieServer.x86_64",
+        "windows": ".\\7DaysToDieServer.exe"
+      },
       "launchSources": [
         {
           "kind": "args"

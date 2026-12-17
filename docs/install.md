@@ -53,7 +53,6 @@ An invalid `APP_SECRET_KEY`, `SESSION_SECRET`, `BASE_URL`, `TRUSTED_PROXIES`,
 Leave these unset on a real instance. They exist for development and test
 setups only:
 
-- `DEMO_SEED` and `DEMO_SERVERS_DIR`: create demo servers in `/demo-servers`.
 - `DEV_SEED_OWNER_EMAIL` and `DEV_SEED_OWNER_PASSWORD`: create the owner at
   first start without the setup page. Remove them after the first start.
 - `WEB_DIST` and `PACKS_DIR`: other locations for the web app and the game

@@ -32,3 +32,13 @@ I, Your Name <you@example.com>, hereby add my Signed-off-by to this commit: <ful
   person must review before merge.
 - Never commit credentials, private keys or real server passwords. Test fixtures use
   obvious placeholders.
+
+## Developer settings
+
+These environment variables are for a development instance only; the customer
+install guide does not list them.
+
+- `DEMO_SEED=true` creates demo servers from the game packs' synthetic fixtures
+  in `DEMO_SERVERS_DIR` (default `/demo-servers`) at start, plus the demo drift
+  job. Development and Stage run with `DEMO_SEED=false` (see
+  [docs/ci-cd.md](docs/ci-cd.md)).
