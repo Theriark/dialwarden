@@ -153,7 +153,7 @@ export function restoreLabel(entry: Entry): string {
     return "Restore this edited version";
   }
   if (entry.cause === "import" || kinds.has("import")) {
-    return "Restore this first imported version";
+    return "Restore this imported version";
   }
   return "Restore this version";
 }
@@ -703,7 +703,7 @@ export function ServerHistoryPage() {
     <ValueWordsProvider settings={meta.data?.settings as Setting[] | undefined}>
       <PageHeader
         title={`${server.data.name} history`}
-        description="Every change of this server, newest first. A change made in Dialwarden can be undone by restoring the version before it; an outside edit or a first import restores the version it recorded."
+        description="Every change of this server, newest first. A change made in Dialwarden can be undone by restoring the version before it; an outside edit or an import restores the version it recorded."
       />
       <ServerTabs slug={slug} current="history" />
       {canRestore ? null : (

@@ -79,7 +79,7 @@ describe("restore wording and withdrawn entries", () => {
     ).toBe("Restore this edited version");
     expect(
       restoreLabel(entry({ cause: "import", snapshots: [snap("import")] })),
-    ).toBe("Restore this first imported version");
+    ).toBe("Restore this imported version");
     expect(
       restoreLabel(entry({ cause: "app", snapshots: [snap("after")] })),
     ).toBe("Restore this version");

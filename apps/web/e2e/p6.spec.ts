@@ -368,4 +368,11 @@ test("a restore on the running server waits as pending and can be withdrawn", as
     page.getByText(/^Pending change withdrawn by /).first(),
   ).toBeVisible();
   await shoot(page, "withdrawn");
+
+  // Left as found: the simulated server stopped, and the stored status says
+  // so, so the later walks restore and write on a server seen stopped.
+  sim.running = false;
+  const status = await page.request.get("/api/v1/servers/palworld-home/status");
+  expect(status.ok()).toBeTruthy();
+  expect(((await status.json()) as { state: string }).state).toBe("stopped");
 });
