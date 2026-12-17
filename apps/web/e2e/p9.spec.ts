@@ -524,11 +524,7 @@ test("every P9 screen at 1440, 768 and 390 in light and dark, on Paid", async ({
       await dialog
         .getByRole("button", { name: "Next: review the diffs" })
         .click();
-      await expect(
-        dialog.getByText(
-          /servers have a change set ready|server has a change set ready/,
-        ),
-      ).toBeVisible();
+      await expect(dialog.getByText(/change set ready\./)).toBeVisible();
     },
     "/presets",
     false,
