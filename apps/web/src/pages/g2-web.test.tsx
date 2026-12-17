@@ -518,7 +518,7 @@ describe("Gate 2 web findings", () => {
     startRouter("/servers/alpha/history");
     await screen.findByText("Scheduled change reverted");
     fireEvent.click(
-      screen.getByRole("button", { name: "Restore this version" }),
+      screen.getByRole("button", { name: /^Restore (this|the version)/ }),
     );
     await screen.findByText("This version is already in the file");
     expect(
@@ -625,7 +625,9 @@ describe("Gate 2 web findings", () => {
     });
     startRouter("/servers/alpha/history");
     fireEvent.click(
-      await screen.findByRole("button", { name: "Restore this version" }),
+      await screen.findByRole("button", {
+        name: /^Restore (this|the version)/,
+      }),
     );
     await screen.findByText("Version restored");
     expect(posts).toEqual(["snap-a", "snap-b"]);

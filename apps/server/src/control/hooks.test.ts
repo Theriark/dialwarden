@@ -12,7 +12,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { customerLicence } from "@dialwarden/entitlement/testing";
 import type { FastifyInstance } from "fastify";
@@ -35,6 +35,7 @@ import {
   applyHooks,
   draft,
   fileText,
+  history,
   hooksOf,
   pendingOf,
   putHooks,
@@ -1152,5 +1153,219 @@ describe("the hook run API and its roles (contract C7)", () => {
       error: { code: "author_cannot_write" },
     });
     expect(await appliedOn(api, slug)).toHaveLength(0);
+  });
+});
+
+/**
+ * Restores a version the way History does: the before snapshot of the
+ * world file of a change set, through POST /snapshots/ID/restore.
+ */
+async function worldBefore(api: Api, slug: string, changeSetId: string) {
+  const entries = (await history(api, slug)).entries;
+  const entry = entries.find((item) => item.changeSetId === changeSetId);
+  const snapshot = entry?.snapshots.find(
+    (item) => item.fileId === "world" && item.kind === "before",
+  );
+  if (snapshot === undefined) throw new Error("no before snapshot");
+  return snapshot.id;
+}
+
+/** A world change written while the server was down; then it runs again. */
+async function writtenWhileDown(api: Api, slug: string, size: number) {
+  game().takeDown();
+  const made = await draft(api, slug, { WorldSize: size });
+  const written = await apply(api, made.id);
+  expect(written.status).toBe("applied");
+  game().bringUp();
+  return made.id;
+}
+
+// Gate 2 re-walk (Test Engineer, Development 614eb44, HIGH): a restore went
+// straight to the write path and wrote a stopped-only file while the game
+// ran. It now takes the same apply policy as a change.
+describe("restore under the stopped-only policy", () => {
+  it("parks a restore of a stopped-only file on a running server as pending", async () => {
+    const { api, root, slug } = await setup();
+    const changed = await writtenWhileDown(api, slug, 4);
+    const snapshot = await worldBefore(api, slug, changed);
+    const response = await api.post(`/api/v1/snapshots/${snapshot}/restore`);
+    expect(response.statusCode).toBe(200);
+    const restore = response.json<ChangeSetBody>();
+    expect(restore.status).toBe("pending");
+    // Nothing is written while the game runs, and the change it would undo
+    // stays applied until the bytes are written.
+    expect(await fileText(root, WORLD_PATH)).toContain("WorldSize=4");
+    expect((await pendingOf(api, slug)).map((item) => item.id)).toEqual([
+      restore.id,
+    ]);
+    const entries = (await history(api, slug)).entries;
+    const statusOfEntry = (id: string) =>
+      entries.find((entry) => entry.changeSetId === id)?.status;
+    expect(statusOfEntry(restore.id)).toBe("pending");
+    expect(statusOfEntry(changed)).toBe("applied");
+    expect(await statusOf(api, slug)).toMatchObject({ pending: 1 });
+
+    // Once the server is seen stopped the restore is written, and only then
+    // does History say Applied and the undone change Reverted.
+    game().takeDown();
+    await statusOf(api, slug);
+    expect(await fileText(root, WORLD_PATH)).toContain("WorldSize=1");
+    const after = (await history(api, slug)).entries;
+    const later = (id: string) =>
+      after.find((entry) => entry.changeSetId === id)?.status;
+    expect(later(restore.id)).toBe("applied");
+    expect(later(changed)).toBe("reverted");
+  });
+
+  it("applies a restore at once on a stopped server", async () => {
+    const { api, root, slug } = await setup();
+    const changed = await writtenWhileDown(api, slug, 3);
+    const snapshot = await worldBefore(api, slug, changed);
+    game().takeDown();
+    const response = await api.post(`/api/v1/snapshots/${snapshot}/restore`);
+    expect(response.json<ChangeSetBody>().status).toBe("applied");
+    expect(await fileText(root, WORLD_PATH)).toContain("WorldSize=1");
+    const entries = (await history(api, slug)).entries;
+    const changedEntry = entries.find((e) => e.changeSetId === changed);
+    expect(changedEntry?.status).toBe("reverted");
+  });
+
+  it("applies a restore of an any-time file at once while the game runs", async () => {
+    const { api, root, slug } = await setup();
+    const made = await draft(api, slug, { Slots: 40 });
+    expect((await apply(api, made.id)).status).toBe("applied");
+    const entry = (await history(api, slug)).entries.find(
+      (item) => item.changeSetId === made.id,
+    );
+    const before = entry?.snapshots.find((item) => item.kind === "before");
+    if (before === undefined) throw new Error("no before snapshot");
+    const response = await api.post(`/api/v1/snapshots/${before.id}/restore`);
+    expect(response.json<ChangeSetBody>().status).toBe("applied");
+    expect(await fileText(root, "Config/Server.ini")).toContain("Slots=32");
+    expect(await pendingOf(api, slug)).toEqual([]);
+  });
+
+  // The older pending changes are written first (contract C5); the restore
+  // that follows puts the whole file back over what Dialwarden just wrote,
+  // never a conflict with it.
+  it("writes the older pending change first, then the restore, on a stopped server", async () => {
+    const { api, root, slug } = await setup();
+    const changed = await writtenWhileDown(api, slug, 4);
+    const snapshot = await worldBefore(api, slug, changed);
+    const waiting = await draft(api, slug, { Difficulty: 3 });
+    expect((await apply(api, waiting.id)).status).toBe("pending");
+    game().takeDown();
+    const response = await api.post(`/api/v1/snapshots/${snapshot}/restore`);
+    const restore = response.json<ChangeSetBody>();
+    expect(restore.status).toBe("applied");
+    expect(restore.conflict).toBeNull();
+    const view = await api.get(`/api/v1/change-sets/${waiting.id}`);
+    expect(view.json<ChangeSetBody>().status).toBe("applied");
+    const text = await fileText(root, WORLD_PATH);
+    expect(text).toContain("WorldSize=1");
+    expect(text).toContain("Difficulty=1");
+  });
+
+  // PR #72 review F1: the rebase follows only Dialwarden's own writes. An
+  // outside edit made while the older pending change is written (the write
+  // retries and merges it in) is no base of the restore: the restore meets a
+  // file that changed outside and ends in a conflict, never an overwrite.
+  it("never overwrites an outside edit made during the pending flush", async () => {
+    const { app, api, root, slug } = await setup();
+    const changed = await writtenWhileDown(api, slug, 4);
+    const snapshot = await worldBefore(api, slug, changed);
+    const waiting = await draft(api, slug, { WorldSize: 3 });
+    expect((await apply(api, waiting.id)).status).toBe("pending");
+    game().takeDown();
+    let edited = false;
+    app.ctx.changes.beforeWrite = async (_server, fileId) => {
+      if (edited || fileId !== "world") return;
+      edited = true;
+      const path = join(root, WORLD_PATH);
+      const text = await readFile(path, "utf8");
+      await writeFile(path, text.replace("Difficulty=1", "Difficulty=2"));
+    };
+    const response = await api.post(`/api/v1/snapshots/${snapshot}/restore`);
+    app.ctx.changes.beforeWrite = null;
+    expect(edited).toBe(true);
+    const restore = response.json<ChangeSetBody>();
+    expect(restore.status).toBe("conflict");
+    // The pending change merged the outside edit in; the restore kept off.
+    const view = await api.get(`/api/v1/change-sets/${waiting.id}`);
+    expect(view.json<ChangeSetBody>().status).toBe("applied");
+    const text = await fileText(root, WORLD_PATH);
+    expect(text).toContain("Difficulty=2");
+    expect(text).toContain("WorldSize=3");
+  });
+
+  it("runs the stop, write and start cycle when the restore asks for it", async () => {
+    const { api, root, slug } = await setup(PAID);
+    await putHooks(api, slug, dockerHook(game()));
+    const changed = await writtenWhileDown(api, slug, 5);
+    const snapshot = await worldBefore(api, slug, changed);
+    const response = await api.post(`/api/v1/snapshots/${snapshot}/restore`, {
+      runHooks: "stop-start",
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json<ChangeSetBody>().status).toBe("applied");
+    expect(await fileText(root, WORLD_PATH)).toContain("WorldSize=1");
+    expect(sim?.dockerCalls.at(-1)).toBe("start");
+  });
+});
+
+// DIAL-27: a pending change can be withdrawn before it is written, which
+// matters most on a server without a stop hook.
+describe("withdrawing a pending change", () => {
+  it("drops the change, writes nothing and keeps it in History", async () => {
+    const { app, api, root, slug } = await setup(PAID);
+    const made = await draft(api, slug, { WorldSize: 3 });
+    expect((await apply(api, made.id)).status).toBe("pending");
+    const editor = await roleUser(app, "editor", slug);
+    const byEditor = apiOf(app, editor);
+    const url = `/api/v1/change-sets/${made.id}/withdraw`;
+    const viewer = await roleUser(app, "viewer", slug);
+    expect((await apiOf(app, viewer).post(url)).statusCode).toBe(403);
+    const response = await byEditor.post(url);
+    expect(response.statusCode).toBe(200);
+    expect(response.json<ChangeSetBody>().status).toBe("withdrawn");
+    expect(await pendingOf(api, slug)).toEqual([]);
+    expect(await statusOf(api, slug)).toMatchObject({ pending: 0 });
+    // A stop no longer writes it.
+    game().takeDown();
+    await statusOf(api, slug);
+    expect(await fileText(root, WORLD_PATH)).toContain("WorldSize=1");
+    const entry = (await history(api, slug)).entries.find(
+      (item) => item.changeSetId === made.id,
+    );
+    expect(entry).toMatchObject({ status: "withdrawn", withdrawnBy: "editor" });
+    // Only a pending change can be withdrawn.
+    const again = await api.post(url);
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ error: "invalid_state" });
+    // The audit log names the request.
+    const audit = await api.get("/api/v1/audit?limit=20");
+    const actions = audit
+      .json<{ items: { action: string }[] }>()
+      .items.map((item) => item.action);
+    expect(actions).toContain("POST /api/v1/change-sets/:id/withdraw");
+  });
+
+  it("withdraws a pending restore, which then never reverts anything", async () => {
+    const { api, root, slug } = await setup();
+    const changed = await writtenWhileDown(api, slug, 2);
+    const snapshot = await worldBefore(api, slug, changed);
+    const restore = (
+      await api.post(`/api/v1/snapshots/${snapshot}/restore`)
+    ).json<ChangeSetBody>();
+    expect(restore.status).toBe("pending");
+    const out = await api.post(`/api/v1/change-sets/${restore.id}/withdraw`);
+    expect(out.json<ChangeSetBody>().status).toBe("withdrawn");
+    game().takeDown();
+    await statusOf(api, slug);
+    expect(await fileText(root, WORLD_PATH)).toContain("WorldSize=2");
+    const entries = (await history(api, slug)).entries;
+    expect(entries.find((e) => e.changeSetId === changed)?.status).toBe(
+      "applied",
+    );
   });
 });

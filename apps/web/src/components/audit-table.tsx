@@ -100,6 +100,10 @@ const ACTION_WORDS: readonly [RegExp, ActionWords][] = [
     { word: "Change applied", kind: "success" },
   ],
   [
+    /^POST \/api\/v1\/change-sets\/:id\/withdraw$/,
+    { word: "Pending change withdrawn", kind: "neutral" },
+  ],
+  [
     /^POST \/api\/v1\/change-sets\/:id\/restore$/,
     { word: "Version restored", kind: "info" },
   ],

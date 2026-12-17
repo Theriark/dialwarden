@@ -35,6 +35,8 @@ export function statusWords(status: ChangeSetStatus | string): string {
       return "Scheduled";
     case "reverted":
       return "Undone by a rollback";
+    case "withdrawn":
+      return "Withdrawn before it was written";
     case "draft":
       return "Draft";
     default:

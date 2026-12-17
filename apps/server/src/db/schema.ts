@@ -211,6 +211,8 @@ export const changeSets = sqliteTable(
     parkedBy: text("parked_by"),
     /** The snapshot a rollback restores. */
     restoreOf: text("restore_of"),
+    /** Who withdrew a pending change before it was written (DIAL-27). */
+    withdrawnBy: text("withdrawn_by"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
     appliedAt: text("applied_at"),

@@ -87,6 +87,16 @@ export function restoreSnapshot(snapshotId: string): Promise<ChangeSet> {
   });
 }
 
+/**
+ * POST /api/v1/change-sets/:id/withdraw (DIAL-27): a pending change is
+ * dropped before it is written; History keeps it as withdrawn.
+ */
+export function withdrawChangeSet(id: string): Promise<ChangeSet> {
+  return api<ChangeSet>(`/api/v1/change-sets/${id}/withdraw`, {
+    method: "POST",
+  });
+}
+
 export interface CreateServerBody {
   readonly name: string;
   readonly id?: string;

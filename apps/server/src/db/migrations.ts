@@ -435,6 +435,11 @@ const tokenExpiry = `
 ALTER TABLE api_tokens ADD COLUMN expires_at TEXT;
 `;
 
+// DIAL-27: who withdrew a pending change before it was written.
+const withdrawnBy = `
+ALTER TABLE change_sets ADD COLUMN withdrawn_by TEXT;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: init },
   { id: "0002_recovery_key", sql: recoveryKey },
@@ -448,6 +453,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0010_notifications", sql: notifications },
   { id: "0011_parked_by", sql: parkedBy },
   { id: "0012_token_expiry", sql: tokenExpiry },
+  { id: "0013_withdrawn_by", sql: withdrawnBy },
 ];
 
 /** The id of the newest migration this build knows. */

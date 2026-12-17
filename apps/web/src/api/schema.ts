@@ -341,6 +341,7 @@ export const CHANGE_SET_STATUSES = [
   "failed",
   "scheduled",
   "reverted",
+  "withdrawn",
 ] as const;
 
 export type ChangeSetStatus = (typeof CHANGE_SET_STATUSES)[number];
@@ -463,6 +464,8 @@ export interface HistoryEntry {
   readonly author: string;
   readonly cause: Cause;
   readonly status: ChangeSetStatus;
+  /** Who withdrew a pending change (DIAL-27); null otherwise. */
+  readonly withdrawnBy?: string | null;
   readonly chips: readonly Chip[];
   readonly snapshots: readonly HistorySnapshot[];
 }

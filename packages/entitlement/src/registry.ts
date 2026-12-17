@@ -254,6 +254,7 @@ export const ALWAYS_FREE_ROUTES: readonly string[] = [
   "POST /api/v1/servers/:slug/change-sets",
   "GET /api/v1/change-sets/:id",
   "POST /api/v1/change-sets/:id/apply",
+  "POST /api/v1/change-sets/:id/withdraw",
   "POST /api/v1/snapshots/:id/restore",
   // Presets up to limit(presets); apply hooks and server status.
   "GET /api/v1/presets",

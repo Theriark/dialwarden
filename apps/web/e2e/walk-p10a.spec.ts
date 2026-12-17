@@ -18,6 +18,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page, type Request } from "@playwright/test";
 
+// The restore action names what it puts back (Gate 2 re-walk wording).
+const RESTORE_ACTION = /^Restore (this|the version)/;
+
 const SHOTS = "e2e-shots";
 const WIDTHS = [1440, 768, 390] as const;
 const THEMES = ["light", "dark"] as const;
@@ -280,10 +283,7 @@ test("a restore that puts a secret back says so on the page", async ({
   // The older of the two holds the older secret. On a phone the notice
   // above the timeline is brought into view after the click.
   await page.setViewportSize({ width: 390, height: 844 });
-  await outside
-    .nth(1)
-    .getByRole("button", { name: "Restore this version" })
-    .click();
+  await outside.nth(1).getByRole("button", { name: RESTORE_ACTION }).click();
   await expect(
     page
       .getByText("This restore put back 1 secret setting to an earlier value.")

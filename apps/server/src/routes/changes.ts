@@ -104,6 +104,7 @@ export const historySchema = z.object({
       author: z.string(),
       cause: z.enum(CAUSES),
       status: z.enum(CHANGE_SET_STATUSES),
+      withdrawnBy: z.string().nullable(),
       chips: z.array(chipSchema),
       snapshots: z.array(
         z.object({
@@ -254,6 +255,22 @@ export function changeRoutes(app: FastifyInstance): void {
     },
   );
 
+  // DIAL-27: a pending change is withdrawn before it is written. The audit
+  // log records the request; History keeps the entry as withdrawn.
+  api.post(
+    "/api/v1/change-sets/:id/withdraw",
+    {
+      config: onChangeSet("write"),
+      schema: {
+        tags: ["changes"],
+        params: idParams,
+        response: { 200: changeSetSchema },
+      },
+    },
+    async (request) =>
+      app.ctx.changes.withdraw(request.params.id, actorOf(request)),
+  );
+
   api.post(
     "/api/v1/snapshots/:id/restore",
     {
@@ -261,6 +278,10 @@ export function changeRoutes(app: FastifyInstance): void {
       schema: {
         tags: ["changes"],
         params: idParams,
+        // The same hook choice as an apply (restore policy fix): none waits
+        // as pending on a running server when a stopped-only file changes.
+        // No body at all (the clients before this) is the same as none.
+        body: applyBodySchema.nullish(),
         response: { 200: restoreSchema },
       },
     },
@@ -271,7 +292,11 @@ export function changeRoutes(app: FastifyInstance): void {
       }
       const actor = actorOf(request);
       try {
-        const restored = await app.ctx.changes.restore(id, actor);
+        const restored = await app.ctx.changes.restore(
+          id,
+          actor,
+          request.body?.runHooks ?? "none",
+        );
         // L9: a restore that puts back other secret values says how many,
         // in the answer and in its audit event.
         if (restored.secretsRestored > 0) {
@@ -279,6 +304,8 @@ export function changeRoutes(app: FastifyInstance): void {
         }
         return restored;
       } catch (error) {
+        // A restore with a hook choice runs the hooks as an apply does.
+        if (error instanceof ControlError) throw controlFailure(error);
         throw connectorFailure(error);
       }
     },

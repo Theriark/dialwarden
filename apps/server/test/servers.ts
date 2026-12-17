@@ -398,6 +398,7 @@ export interface HistoryBody {
     author: string;
     cause: string;
     status: string;
+    withdrawnBy: string | null;
     chips: ChipBody[];
     snapshots: { id: string; fileId: string; kind: string }[];
   }[];
